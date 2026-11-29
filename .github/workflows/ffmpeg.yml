@@ -24,6 +24,19 @@ jobs:
     - name: Build
       run: plugins/video/ffmpeg/build.sh binaries "${GITHUB_REF_NAME#ffmpeg-}" out
 
+    # The build runs on the runner it was made on before it is uploaded, the one place each runtime's runs before a
+    # release: it encodes a clip as the plugin's stream is made, tiles its frames into a WebP as its storyboard is, and
+    # ffprobe reads both back. Any of it failing stops the release.
+    - name: Run what was built
+      run: |
+        CHECK="$(mktemp -d)"
+        tar -xJf out/ffmpeg-*.tar.xz -C "$CHECK" --strip-components=1
+        "$CHECK/ffmpeg" -v error -f lavfi -i testsrc2=size=320x240:rate=30:duration=2 -f lavfi -i sine=frequency=440:duration=2 \
+          -c:v libx264 -c:a aac -movflags +faststart "$CHECK/clip.mp4"
+        "$CHECK/ffmpeg" -v error -i "$CHECK/clip.mp4" -vf scale=160:120,tile=2x2 -frames:v 1 -c:v libwebp -f image2 "$CHECK/tile.webp"
+        test "$("$CHECK/ffprobe" -v error -show_entries stream=codec_name -of csv=p=0 "$CHECK/clip.mp4")" = "$(printf 'h264\naac')"
+        test "$("$CHECK/ffprobe" -v error -show_entries stream=codec_name,width,height -of csv=p=0 "$CHECK/tile.webp")" = "webp,320,240"
+
     - uses: actions/upload-artifact@v4
       with:
         name: ${{ matrix.runner }}
