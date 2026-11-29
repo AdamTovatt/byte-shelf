@@ -12,15 +12,15 @@
     <FfmpegRelease>ffmpeg-1</FfmpegRelease>
     <FfmpegReleaseUrl>https://github.com/AdamTovatt/byte-shelf/releases/download/$(FfmpegRelease)</FfmpegReleaseUrl>
     <FfmpegSourceAsset>$(FfmpegRelease)-source</FfmpegSourceAsset>
-    <FfmpegSourceSha256>not-published-yet</FfmpegSourceSha256>
+    <FfmpegSourceSha256>209b3da5cf498d187866c3f4fa67a7bf2cf7bd2c35d99c05b5a4b6b8bc564b86</FfmpegSourceSha256>
     <FfmpegCache>$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)ffmpeg/$(FfmpegRelease)/</FfmpegCache>
     <FfmpegHostRuntime Condition="$([MSBuild]::IsOSPlatform('Linux')) And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'X64'">linux-x64</FfmpegHostRuntime>
     <FfmpegHostRuntime Condition="$([MSBuild]::IsOSPlatform('Linux')) And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">linux-arm64</FfmpegHostRuntime>
   </PropertyGroup>
 
   <ItemGroup>
-    <FfmpegBuild Include="linux-x64" Runtime="linux-x64" Asset="$(FfmpegRelease)-linux-x64" Sha256="not-published-yet" />
-    <FfmpegBuild Include="linux-arm64" Runtime="linux-arm64" Asset="$(FfmpegRelease)-linux-arm64" Sha256="not-published-yet" />
+    <FfmpegBuild Include="linux-x64" Runtime="linux-x64" Asset="$(FfmpegRelease)-linux-x64" Sha256="7eecfafb2e6beac90ac99b836c477c4e8882b2d8678fc0dea35c91b7f5b699a7" />
+    <FfmpegBuild Include="linux-arm64" Runtime="linux-arm64" Asset="$(FfmpegRelease)-linux-arm64" Sha256="f7f5cab323f942799dd4f992088cc8193bae09c9b8e1d9bf37f7147fc790fc0c" />
     <!-- Which source the plugin's ffmpeg is of, for its tests to hold BUILD.txt to. -->
     <AssemblyMetadata Include="FfmpegSourceAsset" Value="$(FfmpegSourceAsset).tar.xz" />
   </ItemGroup>
