@@ -2,25 +2,23 @@
 
   <PropertyGroup>
     <AssemblyName>ByteShelf.Server</AssemblyName>
-    <Version>3.1.0</Version>
+    <Version>3.2.0</Version>
     <!-- The GitHub release's notes (release.yml), above the list of pull requests it generates. -->
     <PackageReleaseNotes>
 **Upgrading**
 
-- After the upgrade, the images plugin makes every image's thumbnail, preview and picture for agents once more, as its reader and makers are at a new version, so a server with many images is busy for a while. Raw photos it failed on before get theirs that way.
+- Update apps that use ByteShelfClient to 4.1.0 before installing the video plugin: 4.0.x fails to list a folder that holds a video with a copy made for streaming.
+- Install the video plugin with `updaemon install byteshelf/video`. It then makes a poster and seek-bar frames of every stored video, and, of each one that does not already stream well, a copy for streaming. That copy counts toward the shelf's quota, and a long video's may take hours, made at the lowest CPU priority.
+- Migration v0017 lets the database count copies made for streaming.
 
 **New**
 
-- Previews of cameras' raw photos in the images plugin: ARW, DNG, CR2, NEF and the other TIFF-based raws LibRaw reads, told by their contents. They are made from the JPEG the camera put in the file when it is at least 1568 pixels on its long side, else from the raw itself. No full-size copy of a raw is made; the viewer shows its preview. An upload without a type whose name ends in `.arw`, `.dng`, `.cr2` or `.nef` is stored as that kind of image.
-- On a phone, a swipe down closes the preview, a zoomed image moves on to the next or previous file once it is swiped past its edge, and the preview's controls are larger and further from the screen's edges. The page does not pull to refresh while a preview is open.
-- Uploads show as rows in the folder they go into, among its files, with their progress, instead of as toasts.
-- For plugins, `DRAGS_ITSELF` from `@byteshelf/plugin` marks an element that moves with a drag of its own, which the preview's swipes then leave alone.
+- The video plugin (`byteshelf-video.zip`): a player in the preview that plays a copy made for streaming, with a keyframe every second at about 6 Mbps, so a jump plays at once. Frames show on the seek bar as it is hovered, a poster shows in listings, and the player has keys (Space or K, J and L, the arrows on the seek bar), playback speed, full screen and remembers where you stopped. Its ffmpeg is built from source for it; each release carries that build's source (`ffmpeg-1-source.tar.xz`).
+- For plugins, a maker can make copies for streaming (`DerivedKind.Stream`) in long runs of up to 24 hours at the lowest CPU priority, apart from its quick runs. `@byteshelf/plugin` gives viewers the preview's controls bar, its keys and full screen.
 
 **Changed**
 
-- The startup log names each migration a start applies, and says the database is up to date only when none ran.
-- A server stops at once while the web UI is open. Its live-update stream now ends as the server begins to stop; it held the stop for the 30-second shutdown timeout.
-- The images viewer no longer downloads the whole of a file the browser cannot show when no full-size copy was made of it.
+- Copies made for streaming are a cache, as thumbnails are: not backed up or replicated, so after a restore or a promotion they are made again over time.
     </PackageReleaseNotes>
     <SpaRoot>..\byteshelf.client</SpaRoot>
     <SpaProxyLaunchCommand>npm run dev</SpaProxyLaunchCommand>

@@ -18,8 +18,8 @@
     <PackageTags>storage, api, client, byteshelf, byte shelf, file storage</PackageTags>
     <Description>Client for ByteShelf, a self-hosted file store: an interface over shelves, files and directories, an HTTP implementation, and an in-memory one for tests.</Description>
     <Copyright>MIT</Copyright>
-    <Version>4.0.1</Version>
-    <PackageReleaseNotes>Built on ByteShelfCommon 4.0.1, so an upload whose name ends in .arw, .dng, .cr2 or .nef and that is given no type is stored as a camera raw image rather than application/octet-stream. Nothing else changes. See https://github.com/AdamTovatt/byte-shelf/blob/client-v$(Version)/ByteShelfClient/README.md</PackageReleaseNotes>
+    <Version>4.1.0</Version>
+    <PackageReleaseNotes>Built on ByteShelfCommon 4.1.0, so it lists folders of a server with the video plugin, which 4.0.x fails on, and leaves out kinds of derived files it does not know. OpenDerivedAsync takes DerivedKind.Stream, which is not made when asked for: it is not_ready while the server makes it in the background. See https://github.com/AdamTovatt/byte-shelf/blob/client-v$(Version)/ByteShelfClient/README.md</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>
