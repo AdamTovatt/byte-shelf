@@ -16,12 +16,15 @@ started from; `--contentRoot` and `ASPNETCORE_CONTENTROOT` are ignored.
 Pushing a tag `server-v<version>`, such as `server-v2.0.0`, runs `.github/workflows/release.yml`.
 The tag's version must equal `<Version>` in `ByteShelf.Server.csproj`, or nothing is released. The
 release holds `byteshelf-linux-arm64.zip` and `byteshelf-linux-x64.zip`, each a self-contained
-publish with `updaemon.json` at its root, `byteshelf-<id>.zip` for each plugin in `plugins/`, and a
-`SHA256SUMS` that updaemon checks each download against. Its notes are `<PackageReleaseNotes>` in
-the same csproj, above the pull requests GitHub lists since the last release. The `client-v` and
-`cli-v` tags publish to NuGet and make no GitHub release, so the latest release is always the
-server's, which is the one updaemon installs and updates to. Each package's `<PackageReleaseNotes>`
-is its release notes on nuget.org.
+publish with `updaemon.json` at its root, `byteshelf-<id>.zip` for each plugin in `plugins/`, the
+source of the ffmpeg the video plugin carries (`ffmpeg-<build>-source.tar.xz`), and a `SHA256SUMS`
+that updaemon checks each download against. Its notes are `<PackageReleaseNotes>` in the same
+csproj, above the pull requests GitHub lists since the last release. The `client-v` and `cli-v`
+tags publish to NuGet and make no GitHub release. An `ffmpeg-<build>` tag publishes the video
+plugin's ffmpeg as a release of its own (`.github/workflows/ffmpeg.yml`, [video](plugins/video/README.md)),
+which is never marked latest. So the latest release is always the server's, which is the one
+updaemon installs and updates to. Each package's `<PackageReleaseNotes>` is its release notes on
+nuget.org.
 
 ## Installing
 
@@ -228,7 +231,7 @@ server has those installed on it. What they keep about files is both: it is in t
 signed-in user can and reads what the page holds, the session and unlocked passwords included; on the
 server it can do what the server can. Install only what you trust that far, at your own risk. On a machine others
 use, run the server with systemd's `PrivateTmp=yes`: the images plugin's ImageMagick reads settings from `/tmp`.
-The video plugin brings its own ffmpeg, for Linux x64 and arm64, so its zip is a few hundred MB; it serves the contents
+The video plugin brings its own ffmpeg, for Linux x64 and arm64, so its zip is some 45 MB; it serves the contents
 it reads to ffmpeg on the loopback, on a port of the moment and at an address no one can guess, which a firewall
 that blocks the loopback stops ([video](plugins/video/README.md)).
 

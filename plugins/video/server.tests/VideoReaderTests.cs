@@ -95,7 +95,8 @@ namespace ByteShelf.Plugins.Video.Tests
         /// <summary>
         /// ffmpeg would open what a playlist names: another server, or a file of the machine's. A DASH manifest it takes by
         /// what it says alone (an HLS playlist only by its address's extension or its media type, which the contents'
-        /// address has neither of).
+        /// address has neither of). The plugin's ffmpeg has no DASH demuxer, as it is built without libxml2, so this
+        /// holds the format whitelist to it only once one is built with it.
         /// </summary>
         [FfmpegFact]
         public async Task ReadAsync_APlaylist_IsNoVideoAndNothingItNamesIsOpened()

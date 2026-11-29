@@ -84,6 +84,12 @@ jobs:
           (cd "${FOLDER}/dist" && zip -qr "$ZIP" .)
         done
 
+    # The video plugin's zip carries ffmpeg, under the GPL, so each release that ships it carries its source too: the
+    # source asset of the ffmpeg release Ffmpeg.targets pins, checked against the SHA-256 pinned there, which the
+    # BUILD.txt beside ffmpeg names.
+    - name: Attach ffmpeg's source
+      run: dotnet msbuild plugins/video/server/ByteShelf.Plugins.Video.csproj -t:FetchFfmpegSource -p:FfmpegSourceFolder=release
+
     - name: Write SHA256SUMS
       working-directory: release
       run: |

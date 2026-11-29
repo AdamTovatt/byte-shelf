@@ -45,7 +45,7 @@ namespace ByteShelf.Plugins.Video.Tests.TestUtilities
         /// <summary>A WebM that does not say how long it plays, as one a browser records: written as it is made, as a live stream.</summary>
         public static Task<byte[]> NoKnownLengthAsync()
         {
-            return MakeAsync(".webm", "-f", "lavfi", "-i", Picture, "-c:v", "libvpx", "-b:v", "200k", "-live", "1");
+            return MakeAsync(".webm", "-f", "lavfi", "-i", Picture, "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "200k", "-live", "1");
         }
 
         /// <summary>A video of <paramref name="picture"/>, a lavfi source, with whatever <paramref name="arguments"/> add, in an MP4.</summary>

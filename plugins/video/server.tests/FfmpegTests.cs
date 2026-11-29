@@ -1,3 +1,4 @@
+using System.Reflection;
 using ByteShelf.Plugins.Video.Tests.TestUtilities;
 
 namespace ByteShelf.Plugins.Video.Tests
@@ -34,18 +35,95 @@ namespace ByteShelf.Plugins.Video.Tests
             Assert.Equal((Path.Combine(folder, "ffmpeg"), Path.Combine(folder, "ffprobe")), (ffmpeg.FfmpegPath, ffmpeg.FfprobePath));
         }
 
-        /// <summary>The zip carries ffmpeg's licence and which build it is.</summary>
-        [FfmpegFact]
-        public void Locate_ThisMachine_HasTheLicenceAndWhatBuildItIs()
+        /// <summary>The zip carries the licence of ffmpeg and of each library it is built with, musl's too, as each asks.</summary>
+        [FfmpegTheory]
+        [InlineData("GNU GENERAL PUBLIC LICENSE")]
+        [InlineData("Copyright (c) 2010, Google Inc.")]
+        [InlineData("VideoLAN and dav1d authors")]
+        [InlineData("Jean-loup Gailly and Mark Adler")]
+        [InlineData("The WebM Project authors")]
+        [InlineData("Rich Felker")]
+        public void Locate_ThisMachine_HasTheLicenceOfEach(string licence)
         {
             string folder = Path.GetDirectoryName(Ffmpeg.Locate().FfmpegPath)!;
 
-            Assert.Contains("GNU GENERAL PUBLIC LICENSE", File.ReadAllText(Path.Combine(folder, "LICENSE.txt")));
-            string build = File.ReadAllText(Path.Combine(folder, "BUILD.txt"));
-            Assert.Contains("SHA-256", build);
+            Assert.Contains(licence, File.ReadAllText(Path.Combine(folder, "LICENSE.txt")));
+        }
 
-            // Each library it is built with and where its source is, as its licence asks: libx264 among them.
-            Assert.Contains("x264: https://code.videolan.org/videolan/x264.git at ", build);
+        /// <summary>What build it is names its source, the asset Ffmpeg.targets pins, as its licence asks.</summary>
+        [FfmpegFact]
+        public void Locate_ThisMachine_NamesItsSource()
+        {
+            string folder = Path.GetDirectoryName(Ffmpeg.Locate().FfmpegPath)!;
+            string source = typeof(Ffmpeg).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(each => each.Key == "FfmpegSourceAsset").Value!;
+
+            Assert.Contains(source, File.ReadAllText(Path.Combine(folder, "BUILD.txt")));
+        }
+
+        /// <summary>The decoders of what people store: the video and sound it comes in, AV1 by dav1d among them.</summary>
+        [FfmpegTheory]
+        [InlineData("h264")]
+        [InlineData("hevc")]
+        [InlineData("libdav1d")]
+        [InlineData("vp8")]
+        [InlineData("vp9")]
+        [InlineData("mpeg4")]
+        [InlineData("mpeg2video")]
+        [InlineData("mjpeg")]
+        [InlineData("prores")]
+        [InlineData("dvvideo")]
+        [InlineData("theora")]
+        [InlineData("wmv3")]
+        [InlineData("aac")]
+        [InlineData("mp3float")]
+        [InlineData("opus")]
+        [InlineData("vorbis")]
+        [InlineData("ac3")]
+        [InlineData("flac")]
+        [InlineData("pcm_s16le")]
+        public async Task Build_HasTheDecoder(string decoder)
+        {
+            Assert.Contains(decoder, await ListedAsync("-decoders"));
+        }
+
+        public static TheoryData<string> Demuxers => [.. Ffmpeg.Containers.Split(',')];
+
+        /// <summary>The demuxer of each container the plugin lets ffmpeg read.</summary>
+        [FfmpegTheory]
+        [MemberData(nameof(Demuxers))]
+        public async Task Build_HasTheDemuxerOf(string container)
+        {
+            Assert.Contains(container, await ListedAsync("-demuxers"));
+        }
+
+        /// <summary>file, without which <see cref="Input_AnyButHttp_IsRefused"/> refuses what was never there to take.</summary>
+        [FfmpegTheory]
+        [InlineData("http")]
+        [InlineData("tcp")]
+        [InlineData("file")]
+        public async Task Build_HasTheProtocol(string protocol)
+        {
+            string listed = await TestVideos.Ffmpeg.RunFfprobeAsync(["-hide_banner", "-protocols"]);
+            string input = listed[listed.IndexOf("Input:", StringComparison.Ordinal)..listed.IndexOf("Output:", StringComparison.Ordinal)];
+
+            Assert.Contains(protocol, input.Split('\n', StringSplitOptions.TrimEntries));
+        }
+
+        /// <summary>How a video is checked by hand: decoded to nothing.</summary>
+        [FfmpegFact]
+        public async Task RunFfmpegAsync_ToNull_Decodes()
+        {
+            string file = Path.GetTempFileName();
+            try
+            {
+                await File.WriteAllBytesAsync(file, await TestVideos.StreamingWellAsync());
+
+                await TestVideos.Ffmpeg.RunFfmpegAsync(["-i", file, "-f", "null", "-"]);
+            }
+            finally
+            {
+                File.Delete(file);
+            }
         }
 
         [FfmpegFact]
@@ -99,6 +177,15 @@ namespace ByteShelf.Plugins.Video.Tests
 
             Assert.Equal(printed, (await TestVideos.Ffmpeg.RunFfprobeAsync(arguments, maxAnswerChars: printed)).Length);
             await Assert.ThrowsAsync<FfmpegFailedException>(() => TestVideos.Ffmpeg.RunFfprobeAsync(arguments, maxAnswerChars: printed - 1));
+        }
+
+        /// <summary>The names ffprobe lists of <paramref name="what"/> (-decoders, -demuxers), each of a name of several (mov,mp4) too.</summary>
+        private static async Task<HashSet<string>> ListedAsync(string what)
+        {
+            string listed = await TestVideos.Ffmpeg.RunFfprobeAsync(["-hide_banner", what]);
+            IEnumerable<string> rows = listed.Split('\n').SkipWhile(line => !line.TrimStart().StartsWith("--", StringComparison.Ordinal)).Skip(1);
+
+            return [.. rows.Select(row => row.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Where(fields => fields.Length > 1).SelectMany(fields => fields[1].Split(','))];
         }
     }
 }

@@ -87,33 +87,39 @@ contents once.
 
 ## ffmpeg
 
-Static ffmpeg and ffprobe of a dated build of [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) (GPL,
-with libx264), for Linux x64 and arm64, each in `ffmpeg/<runtime>/` of the plugin's zip with ffmpeg's licence
-(`LICENSE.txt`) and what build it is and where its source is (`BUILD.txt`), with each library it is built with
-and where that one's source is, at the revision it was built of (`server/FfmpegLibraries.txt`). They are downloaded
-as the plugin builds, by `server/Ffmpeg.targets`, and kept under `server/obj`: a build takes the one of the machine
-it is on, a publish both. One whose SHA-256 is not the pinned one, or that is not there to download, fails the build and says why. On
-any other platform the reader and maker cannot be made, so the plugin does not run, which admins see as its
-problem; nothing is installed on the host.
+Static ffmpeg and ffprobe of our own, for Linux x64 and arm64, built by `ffmpeg/build.sh` against musl in a pinned
+Alpine image (`ffmpeg/inside.sh`). They read whatever video is stored, so they have every decoder and demuxer ffmpeg
+has of its own, and of everything else only what the plugin and its tests use, which `inside.sh`'s configure names.
+GPL, as libx264 is. The tarballs they are built of are pinned by URL and SHA-256 in `ffmpeg/sources.txt`; the image is
+pinned by its digest, but the build tools it installs are the newest of its Alpine branch, as Alpine keeps no older
+ones. `ffmpeg.yml` publishes a build as the release `ffmpeg-<build>`, never the repository's latest: one
+`ffmpeg-<build>-<runtime>.tar.xz` per runtime and their source, `ffmpeg-<build>-source.tar.xz`, the tarballs with
+the scripts. `release.yml` attaches that source to each server release too, so it is beside each plugin zip that
+carries ffmpeg.
 
-To move to a newer build, or when the pinned one is gone from BtbN's releases:
+Each is in `ffmpeg/<runtime>/` of the plugin's zip with its licences (`LICENSE.txt`) and what it is, what it is built
+of and where its source is (`BUILD.txt`). They are downloaded as the plugin builds, by `server/Ffmpeg.targets`, and
+kept under `server/obj`: a build takes the one of the machine it is on, a publish both. One whose SHA-256 is not the
+pinned one, or that is not there to download, fails the build and says why. On any other platform the reader and
+maker cannot be made, so the plugin does not run, which admins see as its problem; nothing is installed on the host.
 
-1. Pick a month-end release of `BtbN/FFmpeg-Builds`, which are kept longest, as `autobuild-YYYY-MM-DD-HH-MM`,
-   and of it the two `ffmpeg-n<version>-…-linux64-gpl-<branch>.tar.xz` and `…-linuxarm64-gpl-<branch>.tar.xz`
-   assets.
-2. Take each asset's SHA-256 from the release (`gh release view <tag> --repo BtbN/FFmpeg-Builds --json assets`
-   lists their digests), or from a download of it.
-3. Put the tag in `FfmpegRelease` and each asset's name, without `.tar.xz`, and SHA-256 in `server/Ffmpeg.targets`,
-   and run the plugin's tests, which make their videos with it.
-4. List again in `server/FfmpegLibraries.txt` what it is built with: of each script in `scripts.d` of
-   `BtbN/FFmpeg-Builds` at the tag whose `ffbuild_enabled` holds for `linux64` and `linuxarm64` of the `gpl`
-   variant at that ffmpeg's version, its `SCRIPT_REPO` and `SCRIPT_COMMIT` (or tag), as `name: repo at revision`,
-   in the scripts' order, marked `(linux-x64 alone)` where it holds for that one alone. `ffmpeg -buildconf` of each
-   says which libraries it was configured with.
+To move to a newer build:
+
+1. Put each newer tarball's URL and SHA-256 in `ffmpeg/sources.txt`, checked against what its project publishes:
+   ffmpeg's, libwebp's, zlib's and musl's signatures (`.asc`), dav1d's `.sha256`, and for x264 and libvpx, which
+   publish no tarballs of their own, Debian's original tarball and the SHA-256 its `.dsc` lists. musl's is the
+   version the image links, which the build checks.
+2. Run `ffmpeg/build.sh binaries <build> <out>` (it needs Docker). Put `ffmpeg-<build>` in `FfmpegRelease`, unpack
+   what it made into `server/obj/ffmpeg/ffmpeg-<build>/<runtime>/` without its top folder
+   (`tar -xJf … --strip-components=1`), touch `.fetched` there, and run the plugin's tests, which then take it as
+   downloaded.
+3. Push the tag `ffmpeg-<build>`, which publishes the release, then put each asset's SHA-256, and the source's, from
+   the release's `SHA256SUMS` in `server/Ffmpeg.targets`.
 
 ## Building and testing
 
-Its first build downloads ffmpeg, so it needs the network, some 580 MB under `server/obj`, and a `tar` that reads
+Its first build downloads ffmpeg, so it needs the network, about 17 MB for one runtime, kept unpacked under
+`server/obj` (some 45 MB, and twice that once a publish has taken both), and a `tar` that reads
 xz (`tar -xJ`); later ones use what was kept. `npm test` in `plugins/video` runs the player's tests, and
 `dotnet test plugins/video/server.tests` the maker's and the reader's, which make their videos with the plugin's
 ffmpeg and are skipped on a platform it has none for.

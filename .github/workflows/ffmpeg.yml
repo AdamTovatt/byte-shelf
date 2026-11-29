@@ -1,0 +1,63 @@
+name: Release ffmpeg
+
+# ffmpeg-<build> publishes the video plugin's static ffmpeg and ffprobe as a GitHub release, built by
+# plugins/video/ffmpeg/build.sh of the tarballs its sources.txt pins: one ffmpeg-<build>-<runtime>.tar.xz per
+# runtime, each built on a runner of its own architecture, ffmpeg-<build>-source.tar.xz with their source, and a
+# SHA256SUMS over them. plugins/video/server/Ffmpeg.targets pins these by URL and SHA-256. The release is never the
+# repository's latest, which is what updaemon installs, so it never takes this one for a server.
+on:
+  push:
+    tags:
+      - 'ffmpeg-*'
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+
+    # The build number comes from the tag through env, never pasted in with ${{ }}, so its text is data to the shell.
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Build
+      run: plugins/video/ffmpeg/build.sh binaries "${GITHUB_REF_NAME#ffmpeg-}" out
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: ${{ matrix.runner }}
+        path: out/*.tar.xz
+        if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+
+    # contents: write lets gh create the release and upload its assets.
+    permissions:
+      contents: write
+
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Gather the source
+      run: plugins/video/ffmpeg/build.sh source "${GITHUB_REF_NAME#ffmpeg-}" out
+
+    - uses: actions/download-artifact@v4
+      with:
+        path: out
+        merge-multiple: true
+
+    - name: Write SHA256SUMS
+      working-directory: out
+      run: |
+        sha256sum *.tar.xz > SHA256SUMS
+        cat SHA256SUMS
+
+    - name: Create GitHub release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        gh release create "$GITHUB_REF_NAME" out/*.tar.xz out/SHA256SUMS --title "$GITHUB_REF_NAME" --latest=false --verify-tag \
+          --notes "The video plugin's static ffmpeg and ffprobe, built by plugins/video/ffmpeg/build.sh, with their source. Not a server release."

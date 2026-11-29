@@ -1,0 +1,10 @@
+# What ffmpeg and ffprobe are built of (build.sh): each source's name, the URL of its tarball and that tarball's SHA-256.
+# A tarball whose SHA-256 is not the one here fails the build. ../README.md says how each was checked and how to move to a newer one.
+ffmpeg https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
+x264 https://deb.debian.org/debian/pool/main/x/x264/x264_0.165.3223+git20250910.0480cb0.orig.tar.xz de68ca43d0c6e09baeb86a38ed5cde86b0a84a21d6babcc569804201dc9df133
+libwebp https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564
+dav1d https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e
+zlib https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.xz 4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c
+libvpx https://deb.debian.org/debian/pool/main/libv/libvpx/libvpx_1.17.0.orig.tar.gz 1020f184046187baa2985dbde38e0691f49c44088bca7a1842b0236c6081dc0a
+# The C library they are linked with is the image's own musl of this version, which this is the source and licence of.
+musl https://musl.libc.org/releases/musl-1.2.5.tar.gz a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4

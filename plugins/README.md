@@ -34,7 +34,7 @@ plugins/<id>/
 ```
 
 It takes Node 24, and the .NET SDK for a server assembly; the video plugin's first build also downloads its ffmpeg,
-some 580 MB, with a `tar` that reads xz ([its README](video/README.md)). `npm ci` in `byteshelf.client`, whose tools it
+about 17 MB for one runtime, with a `tar` that reads xz ([its README](video/README.md)). `npm ci` in `byteshelf.client`, whose tools it
 uses, and in the plugin, then `npm run build` in the plugin makes `dist/`, a plugin folder: copy or link it into the folder
 `BYTESHELF_PLUGINS` names and restart the server. `npm test` runs its tests, with the app's own React
 and UI library, and `@byteshelf/plugin/testing`, stand-ins for what the app and the browser give a viewer, which only

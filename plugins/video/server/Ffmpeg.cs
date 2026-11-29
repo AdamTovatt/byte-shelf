@@ -16,7 +16,7 @@ namespace ByteShelf.Plugins.Video
         /// Containers a video comes in, by ffmpeg's demuxers. Others, such as a playlist (HLS, concat), would have ffmpeg
         /// open the addresses or files they name.
         /// </summary>
-        private const string Containers = "mov,matroska,avi,mpegts,mpeg,flv,asf,ogg,mxf,dv";
+        internal const string Containers = "mov,matroska,avi,mpegts,mpeg,flv,asf,ogg,mxf,dv";
 
         /// <summary>More than ffprobe says of any video; past it, what is read is not taken.</summary>
         private const int MaxAnswerChars = 4 * 1024 * 1024;
