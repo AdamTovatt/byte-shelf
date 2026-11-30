@@ -66,6 +66,31 @@ namespace ByteShelf.Server.Metadata.Services
         }
 
         /// <summary>
+        /// What installed plugins' readers found in <paramref name="file"/>'s contents, by plugin id, and nothing
+        /// else: none of what the server read of them (when or where it was taken, the camera), and none of what
+        /// plugins keep about the file itself. Nothing for an encrypted file.
+        /// </summary>
+        public async Task<IReadOnlyDictionary<string, PluginDocument>> GetContentsDocumentsAsync(FileRecord file)
+        {
+            Dictionary<string, PluginDocument> documents = new Dictionary<string, PluginDocument>(StringComparer.Ordinal);
+            if (file.Encrypted)
+            {
+                return documents;
+            }
+
+            await using IDbSession session = await _sessionFactory.CreateSessionAsync();
+            foreach (PluginDeclaration plugin in _plugins.All)
+            {
+                if ((await _contentDocuments.GetAsync(plugin.Id, file.Sha256, session))?.Document is PluginDocument document)
+                {
+                    documents.Add(plugin.Id, document);
+                }
+            }
+
+            return documents;
+        }
+
+        /// <summary>
         /// Writes a plugin's document about a file, or removes it, over the version the request names; answers
         /// what the plugin keeps about the file then. Removing one that was never written changes nothing. The
         /// file's record stays as it is.

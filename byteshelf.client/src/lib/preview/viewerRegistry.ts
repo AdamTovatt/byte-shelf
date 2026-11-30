@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react';
-import type { ShelfFile } from '../../services/shelfService';
+import type { ViewedFile } from '../../services/shelfService';
 import { UNTYPED, mediaTypeOf } from '../mediaTypes';
 import type { ContentReader } from '../content/contentReader';
 import type { DerivedReader } from '../derived/derivedReader';
@@ -7,7 +7,7 @@ import { logFailureOnce } from '../logFailureOnce';
 
 /** What a viewer's component is given: the file's record and its contents, whatever they are read from. */
 export interface ViewerProps {
-  file: ShelfFile;
+  file: ViewedFile;
   content: ContentReader;
   /** What plugins made from its contents. */
   derived: DerivedReader;
@@ -22,7 +22,7 @@ export interface ViewerProps {
 
 /** A file beside the previewed one, whose viewer is not shown yet but may be soon. */
 export interface Neighbour {
-  file: ShelfFile;
+  file: ViewedFile;
   /** What plugins made from its contents, to load ahead. */
   derived: DerivedReader;
 }
@@ -91,7 +91,7 @@ export class ViewerRegistry {
   }
 
   /** The viewers that take `file`; null when none does. */
-  viewerFor(file: ShelfFile): ViewerMatch | null {
+  viewerFor(file: ViewedFile): ViewerMatch | null {
     const taking = this.registered
       .map((each) => ({ ...each, match: matchOf(each, file) }))
       .filter((each) => each.match !== MATCH.none);
@@ -124,7 +124,7 @@ function folded(text: string): string {
   return text.toLowerCase();
 }
 
-function matchOf({ mediaTypes, extensions }: Registered, file: ShelfFile): number {
+function matchOf({ mediaTypes, extensions }: Registered, file: ViewedFile): number {
   const type = mediaTypeOf(file.contentType);
   const name = folded(file.name);
   if (type === UNTYPED && extensions.some((extension) => name.endsWith(extension))) return MATCH.exact;

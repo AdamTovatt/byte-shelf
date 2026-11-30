@@ -7,6 +7,13 @@ export type DirectoryListing = components['schemas']['DirectoryListing'];
 export type DirectoryTree = components['schemas']['DirectoryTree'];
 export type ShelfFile = components['schemas']['ShelfFile'];
 
+/**
+ * A file as a viewer is given it, wherever it is shown from: a shelf's file, one a deletion took, or one a
+ * share link reaches, whose page names no shelf or folder. Its path is from the root of what it is shown
+ * from. A shelf's file is one.
+ */
+export type ViewedFile = Pick<ShelfFile, 'id' | 'name' | 'path' | 'contentType' | 'sizeBytes' | 'sha256' | 'updatedAt' | 'encrypted' | 'derived'>;
+
 /** The kinds of files plugins make from a file's contents. */
 export type DerivedKind = keyof NonNullable<ShelfFile['derived']>;
 export type ShelfDirectory = components['schemas']['ShelfDirectory'];

@@ -17,8 +17,8 @@ import {
   getErrorMessage,
   iconMap,
 } from '../ui';
+import { EntryRow } from './EntryRow';
 import { FileDetailsDialog } from './FileDetailsDialog';
-import { FileThumbnail } from './FileThumbnail';
 import { FolderIcon } from './FolderIcon';
 import { FormDialog } from './FormDialog';
 import { LoadError } from './LoadError';
@@ -29,7 +29,7 @@ import { ShelfHeader } from './ShelfHeader';
 import { PREFETCHED_SUBFOLDERS, useCreateDirectory, useDeleteEntry, useDuplicateSearch, useFileSearch, useListing, useMoveEntry, usePrefetchListing, useRestoreDeletion, useSetDescription } from '../hooks/useShelfQueries';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useCreateShareLink } from '../hooks/useLinkQueries';
-import { useSelection, type SelectionClickModifiers } from '../hooks/useSelection';
+import { useSelection } from '../hooks/useSelection';
 import { useFoundFiles } from '../hooks/useFoundFiles';
 import { useFolderRows, useUploadFiles } from '../contexts/UploadHost';
 import { UploadRow } from './UploadRow';
@@ -42,10 +42,9 @@ import { usePluginHost } from '../hooks/usePluginHost';
 import type { ShelfWork } from '../hooks/useShelfWork';
 import { FileActionItems } from './FileActionItems';
 import { openFile, opensInTab, saveFiles } from './fileOpening';
-import { FilePreview } from './preview/FilePreview';
+import { LiveFilePreview } from './preview/FilePreview';
 import { useShelfPreview } from '../hooks/useShelfPreview';
 import { isTypingTarget } from '../lib/keys';
-import type { ContentSource } from '../services/contentService';
 import { openable } from '../services/fileReading';
 import { showActionToast } from './actionToast';
 import { NameAndReason, NameLine } from './MiddleTruncatedName';
@@ -56,7 +55,6 @@ import { useEntryDragAndDrop } from '../hooks/useEntryDragAndDrop';
 import { formatBytes, formatTime } from '../lib/format';
 import type { ShareLinkOptions } from '../services/linkService';
 import { ShareDialog } from './ShareDialog';
-import type { FolderType } from '../lib/plugins/folderType';
 import { folderTypeOf } from '../lib/plugins/folderTypeLookup';
 import { listedFolder } from '../lib/openFolder';
 import { folderListingRoute, joinPath, parentPath, relativeTo, shelfRoute } from '../lib/shelfPaths';
@@ -65,7 +63,6 @@ import { runOrToast } from '../lib/utils';
 import { useIsOverlayOpen } from '../ui/hooks/useOverlay';
 import { useSubmit } from '../hooks/useSubmit';
 import { entrySizeBytes, nameOrCount, type DuplicateGroup, type DuplicateSearchResults, type Entry, type FileSearchResults, type ShelfFile } from '../services/shelfService';
-import { RowIcon } from './RowIcon';
 import { SearchOptions } from './SearchOptions';
 import { NO_SEARCH_FILTERS, isSearch, searchCriteria } from '../lib/searchFilters';
 
@@ -255,19 +252,29 @@ export function FolderListing({ shelf, path, work: { encryption, reading, fileAc
         opensIn={entry.kind === 'file' && preview.showsInPreview(entry.value) ? 'preview' : 'tab'}
         type={type}
         onOpen={() => open(entry)}
-        onShowContents={type ? () => navigate(folderListingRoute(shelf, entry.value.path)) : undefined}
-        onOpenInTab={entry.kind === 'file' && opensInTab(entry.value) ? () => void openFile(openableHere(entry.value)) : undefined}
         onPrefetch={entry.kind === 'directory' ? () => prefetchListing(entry.value.path) : undefined}
-        onDownload={entry.kind === 'file' ? () => void saveFiles([openableHere(entry.value)]) : undefined}
-        onDescribe={entry.kind === 'file' ? () => setDescribing(entry.value) : undefined}
-        onShowDetails={entry.kind === 'file' ? () => setDetailing(entry.value) : undefined}
-        onShare={!encrypted && !listing?.encryptedBy ? () => setSharing(entry) : undefined}
-        onEncrypt={encrypting.encrypt ? () => void encryption.encrypt(entry) : undefined}
-        onRemoveEncryption={encrypting.removeEncryption ? () => void encryption.removeEncryption(entry) : undefined}
-        pluginItems={entry.kind === 'file' && <FileActionItems actions={fileActions} target={openableHere(entry.value)} />}
-        onRename={() => setRenaming(entry)}
-        onMove={() => setMoving([entry])}
-        onDelete={() => void remove([entry])}
+        facts={entry.kind === 'file' && (
+          <span className={cn(FILE_ROW.size, 'hidden sm:inline')}>
+            {formatBytes(entry.value.sizeBytes)} · {formatTime(entry.value.updatedAt)}
+          </span>
+        )}
+        actions={(
+          <EntryMenu
+            name={entry.value.name}
+            onShowContents={type ? () => navigate(folderListingRoute(shelf, entry.value.path)) : undefined}
+            onOpenInTab={entry.kind === 'file' && opensInTab(entry.value) ? () => void openFile(openableHere(entry.value)) : undefined}
+            onDownload={entry.kind === 'file' ? () => void saveFiles([openableHere(entry.value)]) : undefined}
+            onDescribe={entry.kind === 'file' ? () => setDescribing(entry.value) : undefined}
+            onShowDetails={entry.kind === 'file' ? () => setDetailing(entry.value) : undefined}
+            onShare={!encrypted && !listing?.encryptedBy ? () => setSharing(entry) : undefined}
+            onEncrypt={encrypting.encrypt ? () => void encryption.encrypt(entry) : undefined}
+            onRemoveEncryption={encrypting.removeEncryption ? () => void encryption.removeEncryption(entry) : undefined}
+            pluginItems={entry.kind === 'file' && <FileActionItems actions={fileActions} target={openableHere(entry.value)} />}
+            onRename={() => setRenaming(entry)}
+            onMove={() => setMoving([entry])}
+            onDelete={() => void remove([entry])}
+          />
+        )}
       />
     );
     // Only the folder's own rows drag, as only they select; search results stay where they are.
@@ -433,7 +440,7 @@ export function FolderListing({ shelf, path, work: { encryption, reading, fileAc
       {describing && <DescriptionDialog shelf={shelf} file={describing} onClose={() => setDescribing(null)} />}
       {detailing && <FileDetailsDialog shelf={shelf} file={detailing} onClose={() => setDetailing(null)} />}
       {sharing && <ShareDialog entry={sharing} onClose={() => setSharing(null)} onShare={(options) => void copyLink(sharing, options)} />}
-      {preview.isOpen && <FilePreview {...preview.shown} detailsOn={shelf} actions={fileActions} />}
+      {preview.isOpen && <LiveFilePreview {...preview.shown} shelf={shelf} actions={fileActions} />}
     </div>
   );
 }
@@ -523,31 +530,13 @@ function SelectionBar({ placement, count, sizeBytes, onDownload, onMove, onDelet
   );
 }
 
-/** A row's part in a selection: a click selects, a double-click or Enter opens. */
-interface RowSelection {
-  selected: boolean;
-  onSelectClick: (modifiers: SelectionClickModifiers) => void;
-  onToggle: () => void;
-}
-
-interface EntryRowProps {
-  source: ContentSource;
-  entry: Entry;
-  /** What the row is called: the name, unless a search shows the path from the folder. */
-  label?: string;
-  /** Given, the row selects on a click and opens on a double-click; otherwise a click opens it. */
-  selection?: RowSelection;
-  /** Where a file opens: over the page, or in a tab of its own. */
-  opensIn: 'preview' | 'tab';
-  /** For a folder: its type, whose viewer opens it; null for a plain one. */
-  type: FolderType | null;
-  onOpen: () => void;
+/** What a shelf's row offers in its menu: what is done with a live entry. */
+interface EntryMenuProps {
+  name: string;
   /** For a folder of a type: shows its listing. */
   onShowContents?: () => void;
   /** For a file a tab shows. */
   onOpenInTab?: () => void;
-  /** For a folder: fetch what it holds ahead, as the pointer or focus reaches the row. */
-  onPrefetch?: () => void;
   onDownload?: () => void;
   onDescribe?: () => void;
   /** For a file: its record and what its contents say. */
@@ -563,68 +552,23 @@ interface EntryRowProps {
   onDelete: () => void;
 }
 
-function EntryRow({ source, entry, label, selection, opensIn, type, onOpen, onShowContents, onOpenInTab, onPrefetch, onDownload, onDescribe, onShowDetails, onShare, onEncrypt, onRemoveEncryption, pluginItems, onRename, onMove, onDelete }: EntryRowProps) {
-  const isFile = entry.kind === 'file';
-  const name = entry.value.name;
-  const selected = selection?.selected ?? false;
-  const openName = isFile ? `Open ${name}${opensIn === 'tab' ? ' in a new tab' : ''}` : `Open the folder ${name}`;
-
-  // A selected row takes a translucent wash of the selection blue behind its usual text, so the text
-  // keeps its colours, and `data-active` lets its list hide the lines beside it.
+/** A live entry's menu in its row, of what is done with it on the shelf. */
+function EntryMenu({ name, onShowContents, onOpenInTab, onDownload, onDescribe, onShowDetails, onShare, onEncrypt, onRemoveEncryption, pluginItems, onRename, onMove, onDelete }: EntryMenuProps) {
   return (
-    <div
-      data-selectable-row={selection ? true : undefined}
-      data-active={selected || undefined}
-      className={cn(FILE_ROW.row, 'transition-colors', selected ? 'bg-selected/15 hover:bg-selected/20' : 'hover:bg-row-hover')}
-    >
-      <button
-        type="button"
-        onClick={selection ? (event) => selection.onSelectClick({ shiftKey: event.shiftKey, metaKey: event.metaKey, ctrlKey: event.ctrlKey }) : onOpen}
-        onDoubleClick={selection ? onOpen : undefined}
-        onPointerEnter={onPrefetch}
-        onFocus={onPrefetch}
-        // Enter opens, as a double-click does, and Space toggles the row; both stop the button's own
-        // click, which would select the row alone.
-        onKeyDown={selection ? (event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            onOpen();
-          } else if (event.key === ' ') {
-            event.preventDefault();
-            selection.onToggle();
-          }
-        } : undefined}
-        title={selection ? `${openName}: double-click or press Enter` : isFile && opensIn === 'tab' ? 'Opens in a new tab' : undefined}
-        aria-label={selection ? label ?? name : openName}
-        aria-pressed={selection ? selected : undefined}
-        className={cn(FILE_ROW.main, 'select-none text-left')}
-      >
-        {isFile
-          ? <FileThumbnail file={entry.value} source={source} />
-          : <RowIcon><FolderIcon type={type} size={18} className="text-muted" /></RowIcon>}
-        <span className={FILE_ROW.name}>{label ?? name}</span>
-        {entry.value.encrypted && <Icon icon={iconMap.lock} size={14} className="shrink-0 text-muted" aria-label="Encrypted" />}
-        {isFile && (
-          <span className={cn(FILE_ROW.size, 'hidden sm:inline')}>
-            {formatBytes(entry.value.sizeBytes)} · {formatTime(entry.value.updatedAt)}
-          </span>
-        )}
-      </button>
-      <Dropdown align="right" trigger={<IconButton variant="ghost" size="sm" icon={iconMap.more} aria-label={`Actions for ${name}`} />}>
-        {onShowContents && <DropdownItem icon={<Icon icon={iconMap.folder} size={16} />} onClick={onShowContents}>Show contents</DropdownItem>}
-        {onOpenInTab && <DropdownItem icon={<Icon icon={iconMap.openInTab} size={16} />} onClick={onOpenInTab}>Open in new tab</DropdownItem>}
-        {onDownload && <DropdownItem icon={<Icon icon={iconMap.download} size={16} />} onClick={onDownload}>Download</DropdownItem>}
-        {onShare && <DropdownItem icon={<Icon icon={iconMap.link} size={16} />} onClick={onShare}>Share…</DropdownItem>}
-        {onShowDetails && <DropdownItem icon={<Icon icon={iconMap.info} size={16} />} onClick={onShowDetails}>Details</DropdownItem>}
-        {onDescribe && <DropdownItem icon={<Icon icon={iconMap.edit} size={16} />} onClick={onDescribe}>Description</DropdownItem>}
-        {onEncrypt && <DropdownItem icon={<Icon icon={iconMap.lock} size={16} />} onClick={onEncrypt}>Encrypt</DropdownItem>}
-        {onRemoveEncryption && <DropdownItem icon={<Icon icon={iconMap.unlock} size={16} />} onClick={onRemoveEncryption}>Remove encryption</DropdownItem>}
-        {pluginItems}
-        <DropdownItem icon={<Icon icon={iconMap.rename} size={16} />} onClick={onRename}>Rename</DropdownItem>
-        <DropdownItem icon={<Icon icon={iconMap.move} size={16} />} onClick={onMove}>Move</DropdownItem>
-        <DropdownItem icon={<Icon icon={iconMap.delete} size={16} />} variant="danger" onClick={onDelete}>Delete</DropdownItem>
-      </Dropdown>
-    </div>
+    <Dropdown align="right" trigger={<IconButton variant="ghost" size="sm" icon={iconMap.more} aria-label={`Actions for ${name}`} />}>
+      {onShowContents && <DropdownItem icon={<Icon icon={iconMap.folder} size={16} />} onClick={onShowContents}>Show contents</DropdownItem>}
+      {onOpenInTab && <DropdownItem icon={<Icon icon={iconMap.openInTab} size={16} />} onClick={onOpenInTab}>Open in new tab</DropdownItem>}
+      {onDownload && <DropdownItem icon={<Icon icon={iconMap.download} size={16} />} onClick={onDownload}>Download</DropdownItem>}
+      {onShare && <DropdownItem icon={<Icon icon={iconMap.link} size={16} />} onClick={onShare}>Share…</DropdownItem>}
+      {onShowDetails && <DropdownItem icon={<Icon icon={iconMap.info} size={16} />} onClick={onShowDetails}>Details</DropdownItem>}
+      {onDescribe && <DropdownItem icon={<Icon icon={iconMap.edit} size={16} />} onClick={onDescribe}>Description</DropdownItem>}
+      {onEncrypt && <DropdownItem icon={<Icon icon={iconMap.lock} size={16} />} onClick={onEncrypt}>Encrypt</DropdownItem>}
+      {onRemoveEncryption && <DropdownItem icon={<Icon icon={iconMap.unlock} size={16} />} onClick={onRemoveEncryption}>Remove encryption</DropdownItem>}
+      {pluginItems}
+      <DropdownItem icon={<Icon icon={iconMap.rename} size={16} />} onClick={onRename}>Rename</DropdownItem>
+      <DropdownItem icon={<Icon icon={iconMap.move} size={16} />} onClick={onMove}>Move</DropdownItem>
+      <DropdownItem icon={<Icon icon={iconMap.delete} size={16} />} variant="danger" onClick={onDelete}>Delete</DropdownItem>
+    </Dropdown>
   );
 }
 

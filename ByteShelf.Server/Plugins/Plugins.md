@@ -86,7 +86,10 @@ those in its folder that the assembly's references lead to, not for one it loads
 A plugin that reads files' contents adds one reader, `builder.AddReader<TReader>(version, mediaTypes)`: an
 `IContentDocumentReader`, which the server runs in the background, once per version, over every object that a
 live plain file of those types holds, and whose answers it keeps as the plugin's documents about contents
-([Metadata](../Metadata/Metadata.md)). A second reader, or a type that is none, refuses the plugin. The
+([Metadata](../Metadata/Metadata.md)). **What a reader answers is served without sign-in to whoever holds a
+share link to the file** ([Shares](../Shares/Shares.md)), so it holds only what the page's viewer needs to
+show the file: never where or when it was made, nor who made it, which the server keeps from a link's
+holder in its own reads. A second reader, or a type that is none, refuses the plugin. The
 reader is made with no services (`new()`), in a process of the plugin's own, which loads the plugin anew and
 shares no state with the rest of it ([Processes](Processes/Processes.md)); not by `--check-plugin`.
 `IPluginReaders` is the one place that says which readers there are, and how each is run. One that cannot be
@@ -148,7 +151,9 @@ A module's default export is `definePlugin({ viewers, fileActions, folderTypes }
 
 - **Viewers** show files in the preview, as the app's own do: `{ id, mediaTypes, extensions, component,
   unavailable?, clearOfBars? }`. `extensions` count only for files stored without a type
-  (`application/octet-stream`). The component, which may be a `lazy` one, gets the file's record and a
+  (`application/octet-stream`). The component, which may be a `lazy` one, gets the file's record as it is
+  wherever it is shown from, a shelf, its trash or a share link's page, which names no shelf or folder
+  (`ViewedFile`: no ids but the file's, and its path from the root of what it is shown from), and a
   content reader, which answers plain contents wherever they come from, until the preview closes or
   moves on. It gets a reader of what plugins made from the file (`derived`, [Derived files](../Derived/Derived.md))
   too: `has(kind)` says whether its record names one, so its URL is known at once, and `url(kind, signal)` answers
@@ -248,13 +253,20 @@ in memory is never there for the next person to sign in. What it keeps in the br
 unless it removes it.
 
 In a viewer, a folder type's too, or a dialog of the plugin, `usePluginDocuments(file)` reads what it keeps
-about a live file: its document about the contents (`contents`, null for an encrypted file), and the one
-about the file (`file`) with its version, whose changes it follows. `useSetPluginDocument(file)` writes the
-latter as `{ document, expectedVersion }`: the whole of it, null to remove it, over the `fileVersion` the
-plugin read, null when there was none; another version there by now is an `ApiError` of status 409, and the
-documents are read again ([Metadata](../Metadata/Metadata.md)). Both know the plugin by what draws them, and
-throw elsewhere. **What was read from a file's plaintext must not go into the document about the file**,
-which is kept when the file is encrypted. For a file in the trash both fail.
+about the file, as where the file is shown allows:
+
+- a shelf's live file: its document about the contents (`contents`, null for an encrypted file), and the one
+  about the file (`file`) with its version, whose changes it follows;
+- a file on a share link's page: the document about the contents alone, read through the link, which anyone
+  holding it may read; `file` and `fileVersion` are null;
+- a file in the trash: nothing, and no server is asked.
+
+`useSetPluginDocument(file)` writes the document about a shelf's live file as `{ document, expectedVersion }`:
+the whole of it, null to remove it, over the `fileVersion` the plugin read, null when there was none; another
+version there by now is an `ApiError` of status 409, and the documents are read again
+([Metadata](../Metadata/Metadata.md)). On a share link's page or in the trash it fails. Both know the plugin
+by what draws them, and throw elsewhere. **What was read from a file's plaintext must not go into the
+document about the file**, which is kept when the file is encrypted.
 
 Ids are apart within a plugin's viewers, and within its file actions, as suffixes are within its folder
 types. Every type is in `byteshelf.client/src/plugin/index.ts`.

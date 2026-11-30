@@ -5,11 +5,11 @@ import { useInView } from '../hooks/useInView';
 import { loadDerived, type DerivedReader } from '../lib/derived/derivedReader';
 import { loadImage } from '../lib/loadImage';
 import type { ContentSource } from '../services/contentService';
-import type { ShelfFile } from '../services/shelfService';
+import type { ViewedFile } from '../services/shelfService';
 import { RowIcon } from './RowIcon';
 
 interface FileThumbnailProps {
-  file: ShelfFile;
+  file: ViewedFile;
   /** Where its contents are read from, and what was made from them. */
   source: ContentSource;
 }

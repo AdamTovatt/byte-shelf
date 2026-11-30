@@ -3,7 +3,7 @@ import { act, lazy, useEffect, useState, type ComponentType } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FilePreview } from './FilePreview';
+import { FilePreview, LiveFilePreview } from './FilePreview';
 import { PreviewControls } from './FloatingBars';
 import { usePreviewFullScreen, usePreviewKeys } from '../../lib/preview/viewerPreview';
 import { CLEAR_OF_BARS } from './previewBars';
@@ -162,6 +162,7 @@ describe('the preview', () => {
   let moreFound: (() => void) | undefined;
   let detailsOn: string | undefined;
   let actions: FileActions | undefined;
+  const NO_ACTIONS: FileActions = { actionsFor: () => [], run: () => Promise.resolve() };
 
   function Page({ files, first }: { files: ShelfFile[]; first: ShelfFile }) {
     const [shown, setShown] = useState(first);
@@ -172,19 +173,18 @@ describe('the preview', () => {
     const move = (to: ShelfFile | null) => to && (() => setShown(to));
     const reading: FileReading = { source, read: (each, signal) => read(each, signal), unlock: (each, signal) => unlock(each, signal) };
     const readable = (file: ShelfFile | null | undefined) => file ? { file, reading } : null;
-    return (
-      <FilePreview
-        previewed={{ file: shown, reading }}
-        error={null}
-        steps={beside && { ...beside, more: moreFound !== undefined, toPrevious: move(beside.previous), toNext: move(beside.next) ?? moreFound ?? null }}
-        previous={readable(beside?.previous)}
-        next={readable(beside?.next)}
-        onClose={() => closed++}
-        detailsOn={detailsOn}
-        actions={actions}
-        asksPassword={asksPassword}
-      />
-    );
+    const shownPreview = {
+      previewed: { file: shown, reading },
+      error: null,
+      steps: beside && { ...beside, more: moreFound !== undefined, toPrevious: move(beside.previous), toNext: move(beside.next) ?? moreFound ?? null },
+      previous: readable(beside?.previous),
+      next: readable(beside?.next),
+      onClose: () => closed++,
+      asksPassword,
+    };
+    return detailsOn === undefined
+      ? <FilePreview {...shownPreview} />
+      : <LiveFilePreview {...shownPreview} shelf={detailsOn} actions={actions ?? NO_ACTIONS} />;
   }
 
   async function show(first: ShelfFile, files: ShelfFile[] = []): Promise<void> {

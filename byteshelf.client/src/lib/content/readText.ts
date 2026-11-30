@@ -1,4 +1,4 @@
-import type { ShelfFile } from '../../services/shelfService';
+import type { ViewedFile } from '../../services/shelfService';
 import { charsetOf } from '../mediaTypes';
 import type { ContentReader } from './contentReader';
 
@@ -13,7 +13,7 @@ export interface ReadText {
 }
 
 /** A file's text, up to `SHOWN_TEXT_BYTES` of it. */
-export async function readText({ file, content }: { file: ShelfFile; content: ContentReader }, signal?: AbortSignal): Promise<ReadText> {
+export async function readText({ file, content }: { file: ViewedFile; content: ContentReader }, signal?: AbortSignal): Promise<ReadText> {
   // One byte past what is shown says whether there is more.
   const start = await content.range(0, SHOWN_TEXT_BYTES + 1, signal);
   const cut = start.size > SHOWN_TEXT_BYTES;

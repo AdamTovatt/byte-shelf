@@ -1,6 +1,9 @@
 using ByteShelf.Server.Access.Models;
+using ByteShelf.Server.Derived.Models;
+using ByteShelf.Server.Derived.Services;
 using ByteShelf.Server.Links.Models;
 using ByteShelf.Server.Links.Services;
+using ByteShelf.Server.Metadata.Services;
 using ByteShelf.Server.Shared.Errors;
 using ByteShelf.Server.Shares.Models;
 using ByteShelf.Server.Storage.Models;
@@ -30,8 +33,48 @@ namespace ByteShelf.Server.Shares.Services
     /// walking down from the shared folder by name, so nothing else is reached. Paths are below what the link
     /// shares, and nothing answered names the shelf or a path from its root.
     /// </summary>
+    /// <remarks>
+    /// A read of a file through a link takes a <see cref="ReachedFile"/>, which only <see cref="FileAsync"/>
+    /// makes, so a read the rule has not passed cannot be written: <b>a new read of a file through a link must
+    /// take one too</b>, here, rather than hand the shelf of <see cref="OpenedShare.Access"/> to a service.
+    /// </remarks>
     public sealed class SharedEntries
     {
+        /// <summary>
+        /// A file a request through a link names, as the rule reached it (<see cref="FileAsync"/>), with its path
+        /// below what the link shares: what every read of a file through the link takes.
+        /// </summary>
+        public sealed class ReachedFile
+        {
+            private ReachedFile(OpenedShare share, FileRecord file, string path)
+            {
+                Share = share;
+                File = file;
+                Path = path;
+            }
+
+            public OpenedShare Share { get; }
+
+            public FileRecord File { get; }
+
+            public string Path { get; }
+
+            /// <summary>
+            /// The one way one is made, nested here so that nothing outside can call the constructor: the file
+            /// <paramref name="path"/> or <paramref name="id"/> names, reached by <paramref name="entries"/>' rule.
+            /// </summary>
+            internal static async Task<ReachedFile> ReachAsync(SharedEntries entries, OpenedShare share, string? path, Guid? id)
+            {
+                (FileRecord file, string reachedPath) = share switch
+                {
+                    OpenedFileShare shared => FileOf(shared, path, id),
+                    OpenedFolderShare shared => await entries.FileBelowAsync(shared, path, id),
+                    _ => throw new InvalidOperationException("No file is defined for this share."),
+                };
+                return new ReachedFile(share, file, reachedPath);
+            }
+        }
+
         /// <summary>What a link's holder is told of a code that names no link, or one that ran out, was revoked or lost its maker's access.</summary>
         public const string NotValid = "This link is not valid, has run out or was revoked.";
 
@@ -48,6 +91,8 @@ namespace ByteShelf.Server.Shares.Services
         private readonly IFileRepository _fileRepository;
         private readonly IDerivedListing _derived;
         private readonly IFileService _fileService;
+        private readonly IDerivedFileService _derivedFiles;
+        private readonly FileMetadataService _metadata;
 
         public SharedEntries(
             ShareLinks shareLinks,
@@ -56,7 +101,9 @@ namespace ByteShelf.Server.Shares.Services
             IDirectoryRepository directoryRepository,
             IFileRepository fileRepository,
             IDerivedListing derived,
-            IFileService fileService)
+            IFileService fileService,
+            IDerivedFileService derivedFiles,
+            FileMetadataService metadata)
         {
             _shareLinks = shareLinks;
             _shelfTree = shelfTree;
@@ -65,6 +112,8 @@ namespace ByteShelf.Server.Shares.Services
             _fileRepository = fileRepository;
             _derived = derived;
             _fileService = fileService;
+            _derivedFiles = derivedFiles;
+            _metadata = metadata;
         }
 
         /// <summary>
@@ -164,14 +213,21 @@ namespace ByteShelf.Server.Shares.Services
         /// </summary>
         /// <exception cref="ArgumentException">Both are given, neither for a folder link, or the path is not one.</exception>
         /// <exception cref="NotFoundException">The link reaches no such file.</exception>
-        public async Task<(FileRecord File, string Path)> FileAsync(OpenedShare share, string? path, Guid? id)
+        public Task<ReachedFile> FileAsync(OpenedShare share, string? path, Guid? id)
         {
-            return share switch
-            {
-                OpenedFileShare file => FileOf(file, path, id),
-                OpenedFolderShare folder => await FileBelowAsync(folder, path, id),
-                _ => throw new InvalidOperationException("No file is defined for this share."),
-            };
+            return ReachedFile.ReachAsync(this, share, path, id);
+        }
+
+        /// <summary>
+        /// The file a page's request names, as <see cref="FileAsync"/> reaches it, through the link
+        /// <paramref name="code"/> names, opened as <see cref="OpenPageAsync"/> opens it.
+        /// </summary>
+        /// <exception cref="ArgumentException">As <see cref="FileAsync"/>.</exception>
+        /// <exception cref="NotFoundException">As <see cref="OpenPageAsync"/> and <see cref="FileAsync"/>.</exception>
+        /// <exception cref="ConflictException">As <see cref="OpenPageAsync"/>.</exception>
+        public async Task<ReachedFile> PageFileAsync(string code, string? path, Guid? id)
+        {
+            return await FileAsync(await OpenPageAsync(code), path, id);
         }
 
         /// <summary>As <see cref="FileAsync"/>, for a file link: its file, by neither, its own id or its own path.</summary>
@@ -208,12 +264,12 @@ namespace ByteShelf.Server.Shares.Services
                 : throw NotReached();
         }
 
-        /// <summary>The contents of a file the link reaches (<see cref="FileAsync"/>), for the caller to send and dispose.</summary>
+        /// <summary>The contents of a file the link reaches, for the caller to send and dispose.</summary>
         /// <exception cref="NotFoundException">The file has gone since.</exception>
         /// <exception cref="ConflictException">It was encrypted in place since.</exception>
-        public async Task<FileContent> OpenContentAsync(OpenedShare share, FileRecord file)
+        public async Task<FileContent> OpenContentAsync(ReachedFile reached)
         {
-            FileContent content = await _fileService.GetContentAsync(share.Access.Shelf, EntryReference.ForId(file.Id));
+            FileContent content = await _fileService.GetContentAsync(reached.Share.Access.Shelf, EntryReference.ForId(reached.File.Id));
 
             // Checked again: the file keeps its id when it is encrypted in place, which it may have been since.
             if (content.File.Encrypted)
@@ -223,6 +279,18 @@ namespace ByteShelf.Server.Shares.Services
             }
 
             return content;
+        }
+
+        /// <summary>What a plugin made of a file the link reaches, as <c>GET files/derived</c> serves it, for the caller to send.</summary>
+        public Task<DerivedFile> GetDerivedAsync(ReachedFile reached, DerivedKind kind, CancellationToken cancellationToken)
+        {
+            return _derivedFiles.GetAsync(reached.Share.Access.Shelf, EntryReference.ForId(reached.File.Id), kind, cancellationToken);
+        }
+
+        /// <summary>What plugins found in the contents of a file the link reaches (<see cref="SharedFileDocuments"/>).</summary>
+        public async Task<SharedFileDocuments> GetDocumentsAsync(ReachedFile reached)
+        {
+            return new SharedFileDocuments { Contents = await _metadata.GetContentsDocumentsAsync(reached.File) };
         }
 
         /// <summary>A folder under a folder link, at <paramref name="path"/> below the shared folder (the shared folder itself when null).</summary>

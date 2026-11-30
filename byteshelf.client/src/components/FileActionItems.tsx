@@ -2,12 +2,13 @@ import type { ReactNode } from 'react';
 import { DropdownItem, Icon } from '../ui';
 import type { FileActions } from '../hooks/useFileActions';
 import type { OpenableFile } from '../services/fileReading';
+import type { ShelfFile } from '../services/shelfService';
 import type { OfferedAction } from '../lib/plugins/offeredActions';
 import { ErrorBoundary } from './ErrorBoundary';
 
 export interface FileActionsProps {
   actions: FileActions;
-  target: OpenableFile;
+  target: OpenableFile<ShelfFile>;
 }
 
 /** The plugins' actions for a file, as items of its menu. */

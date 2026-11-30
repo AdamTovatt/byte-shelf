@@ -6,7 +6,7 @@
 import { apiUrl, authorizedFetch, throwIfFailed } from './apiClient';
 import { hasFreshCookie } from './authService';
 import { fetchEncryptedFolder, type EncryptedFolder } from './encryptionService';
-import type { DerivedKind, ShelfFile } from './shelfService';
+import type { DerivedKind, ViewedFile } from './shelfService';
 
 /**
  * Whether this page opens, saves and previews a file by its address, its token in the session's cookie.
@@ -22,7 +22,7 @@ export function opensByNavigation(): boolean {
  * its address: an encrypted one, decrypted only in the page, and any file where the page cannot keep
  * the session's cookie (`opensByNavigation`).
  */
-export function isBlobBacked(file: ShelfFile): boolean {
+export function isBlobBacked(file: ViewedFile): boolean {
   return file.encrypted || !opensByNavigation();
 }
 
@@ -49,7 +49,7 @@ export interface ContentSource {
   /** One of the files plugins made from the file. */
   derived: (id: string, kind: DerivedKind) => DerivedSource;
   /** The encrypted folder whose password opens an encrypted file; null when the file has its own. */
-  encryptedFolderOf: (file: ShelfFile) => Promise<EncryptedFolder | null>;
+  encryptedFolderOf: (file: ViewedFile) => Promise<EncryptedFolder | null>;
 }
 
 /** Where one of the files plugins made from a file is read from. */

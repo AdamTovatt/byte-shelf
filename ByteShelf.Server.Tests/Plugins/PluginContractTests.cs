@@ -27,7 +27,7 @@ namespace ByteShelf.Server.Tests.Plugins
 
             Assert.Equal(
                 [
-                    "ByteShelf.Plugins 1.0.0.0",
+                    "ByteShelf.Plugins 2.0.0.0",
                     "ByteShelf.Plugins.DerivedFileDeclaration",
                     "ByteShelf.Plugins.DerivedFileDeclaration: ByteShelfCommon.DerivedKind Kind",
                     "ByteShelf.Plugins.DerivedFileDeclaration: Int32 Version",

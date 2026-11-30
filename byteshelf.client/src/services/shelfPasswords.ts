@@ -9,7 +9,7 @@ import { streamBlob } from '../lib/streamBlob';
 import { liveContent, type ContentSource } from './contentService';
 import type { EncryptedFolder } from './encryptionService';
 import type { Decryption } from './fileReading';
-import type { ShelfDirectory, ShelfFile } from './shelfService';
+import type { ShelfDirectory, ShelfFile, ViewedFile } from './shelfService';
 
 /**
  * The passwords of a shelf's encrypted folders and files, and what they open. One asked for is kept, and is
@@ -52,7 +52,7 @@ export function shelfPasswords(shelf: string, ask: AskPassword): ShelfPasswords 
   }
 
   /** What an encrypted file's password is kept under, and what it is the password of: its folder, or itself. */
-  async function passwordOf(file: ShelfFile, source: ContentSource): Promise<{ key: string; name: string }> {
+  async function passwordOf(file: ViewedFile, source: ContentSource): Promise<{ key: string; name: string }> {
     const folder = await source.encryptedFolderOf(file);
     return { key: filePasswordKey(shelf, folder?.directory.id, file.id), name: folder?.directory.name ?? file.name };
   }
@@ -61,7 +61,7 @@ export function shelfPasswords(shelf: string, ask: AskPassword): ShelfPasswords 
    * A stored file's contents, decrypted as they are downloaded, until the stream is cancelled or `signal`
    * aborts; null when `password` does not open it, nothing past its header downloaded.
    */
-  async function decryptedStream(file: ShelfFile, source: ContentSource, password: string, signal?: AbortSignal): Promise<ReadableStream<Uint8Array> | null> {
+  async function decryptedStream(file: ViewedFile, source: ContentSource, password: string, signal?: AbortSignal): Promise<ReadableStream<Uint8Array> | null> {
     const downloading = new AbortController();
     let plain: ReadableStream<Uint8Array> | null = null;
     try {

@@ -14,7 +14,7 @@ namespace ByteShelf.Server.Tests.Plugins
         [Fact]
         public void Read_AValidManifest_TakesEverythingFromIt()
         {
-            string path = _plugins.Add("some folder", """{ "id": "my-plugin2", "name": "My plugin", "version": "1.0", "api": 1, "serverAssembly": "server/My.dll", "more": [] }""");
+            string path = _plugins.Add("some folder", """{ "id": "my-plugin2", "name": "My plugin", "version": "1.0", "api": 2, "serverAssembly": "server/My.dll", "more": [] }""");
             TestPlugins.Write(path, "server/My.dll", "no assembly");
 
             PluginCandidate plugin = PluginManifestReader.Read(path);
@@ -72,25 +72,25 @@ namespace ByteShelf.Server.Tests.Plugins
         [InlineData(null, "no plugin.json")]
         [InlineData("", "could not be read")]
         [InlineData("[]", "not a JSON object")]
-        [InlineData("""{ "id": "a", "name": "\ud800", "version": "1", "api": 1 }""", "could not be read")]
-        [InlineData("""{ "name": "A", "version": "1", "api": 1 }""", "Its id must be")]
-        [InlineData("""{ "id": "", "name": "A", "version": "1", "api": 1 }""", "Its id must be")]
-        [InlineData("""{ "id": "My", "name": "A", "version": "1", "api": 1 }""", "Its id must be")]
-        [InlineData("""{ "id": "../a", "name": "A", "version": "1", "api": 1 }""", "Its id must be")]
-        [InlineData("""{ "id": "a\n", "name": "A", "version": "1", "api": 1 }""", "Its id must be")]
-        [InlineData("""{ "id": 7, "name": "A", "version": "1", "api": 1 }""", "Its id must be")]
+        [InlineData("""{ "id": "a", "name": "\ud800", "version": "1", "api": 2 }""", "could not be read")]
+        [InlineData("""{ "name": "A", "version": "1", "api": 2 }""", "Its id must be")]
+        [InlineData("""{ "id": "", "name": "A", "version": "1", "api": 2 }""", "Its id must be")]
+        [InlineData("""{ "id": "My", "name": "A", "version": "1", "api": 2 }""", "Its id must be")]
+        [InlineData("""{ "id": "../a", "name": "A", "version": "1", "api": 2 }""", "Its id must be")]
+        [InlineData("""{ "id": "a\n", "name": "A", "version": "1", "api": 2 }""", "Its id must be")]
+        [InlineData("""{ "id": 7, "name": "A", "version": "1", "api": 2 }""", "Its id must be")]
         [InlineData("""{ "id": "a", "name": "A", "version": "1" }""", "api must")]
         [InlineData("""{ "id": "a", "name": "A", "version": "1", "api": "1" }""", "api must")]
         [InlineData("""{ "id": "a", "name": "A", "version": "1", "api": 1.5 }""", "api must")]
-        [InlineData("""{ "id": "a", "name": "A", "version": "1", "api": 2 }""", "api 2, and this server's is 1")]
-        [InlineData("""{ "id": "a", "api": 2 }""", "api 2, and this server's is 1")]
-        [InlineData("""{ "id": "a", "name": " ", "version": "1", "api": 1 }""", "no name")]
-        [InlineData("""{ "id": "a", "name": "A", "version": 1, "api": 1 }""", "no version")]
-        [InlineData("""{ "id": "a", "name": "A", "version": "1", "api": 1, "serverAssembly": 1 }""", "must be the path")]
-        [InlineData("""{ "id": "a", "name": "A", "version": "1", "api": 1, "serverAssembly": "a.dll" }""", "is not there")]
-        [InlineData("""{ "id": "a", "name": "A", "version": "1", "api": 1, "serverAssembly": "../a.dll" }""", "outside")]
-        [InlineData("""{ "id": "a", "name": "A", "version": "1", "api": 1, "serverAssembly": "/etc/passwd" }""", "outside")]
-        [InlineData("""{ "id": "a", "name": "A", "version": "1", "api": 1, "serverAssembly": "a\u0000" }""", "could not be read")]
+        [InlineData("""{ "id": "a", "name": "A", "version": "1", "api": 1 }""", "api 1, and this server's is 2")]
+        [InlineData("""{ "id": "a", "api": 3 }""", "api 3, and this server's is 2")]
+        [InlineData("""{ "id": "a", "name": " ", "version": "1", "api": 2 }""", "no name")]
+        [InlineData("""{ "id": "a", "name": "A", "version": 1, "api": 2 }""", "no version")]
+        [InlineData("""{ "id": "a", "name": "A", "version": "1", "api": 2, "serverAssembly": 1 }""", "must be the path")]
+        [InlineData("""{ "id": "a", "name": "A", "version": "1", "api": 2, "serverAssembly": "a.dll" }""", "is not there")]
+        [InlineData("""{ "id": "a", "name": "A", "version": "1", "api": 2, "serverAssembly": "../a.dll" }""", "outside")]
+        [InlineData("""{ "id": "a", "name": "A", "version": "1", "api": 2, "serverAssembly": "/etc/passwd" }""", "outside")]
+        [InlineData("""{ "id": "a", "name": "A", "version": "1", "api": 2, "serverAssembly": "a\u0000" }""", "could not be read")]
         public void Read_AManifestThatIsNotValid_SaysWhy(string? manifest, string because)
         {
             UnreadablePlugin plugin = Assert.IsType<UnreadablePlugin>(PluginManifestReader.Read(_plugins.Add("plugin", manifest)));

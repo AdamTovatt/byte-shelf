@@ -1,5 +1,5 @@
 import type { ReadableFile } from '../../services/fileReading';
-import type { ShelfFile } from '../../services/shelfService';
+import type { ViewedFile } from '../../services/shelfService';
 import { untilAborted } from '../abort';
 import { streamBlob } from '../streamBlob';
 
@@ -24,7 +24,7 @@ export type FileContentsState =
   | { status: 'read'; contents: Blob };
 
 /** Tells one file's contents from another's: the same file renamed or described keeps them. */
-export function contentsKey(file: ShelfFile): string {
+export function contentsKey(file: ViewedFile): string {
   return `${file.id} ${file.sha256}`;
 }
 

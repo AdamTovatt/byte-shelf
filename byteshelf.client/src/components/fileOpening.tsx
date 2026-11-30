@@ -8,12 +8,12 @@ import { saveBlob, saveFrom, showBlob, showsInTab } from '../lib/localBlobs';
 import { runOrToast } from '../lib/utils';
 import { isBlobBacked } from '../services/contentService';
 import type { OpenableFile } from '../services/fileReading';
-import type { ShelfFile } from '../services/shelfService';
+import type { ViewedFile } from '../services/shelfService';
 import { showActionToast } from './actionToast';
 import { NameLine } from './MiddleTruncatedName';
 
 /** Whether opening a file in a tab shows it there: a blob of a type a tab must not show is saved instead. */
-export function opensInTab(file: ShelfFile): boolean {
+export function opensInTab(file: ViewedFile): boolean {
   return !isBlobBacked(file) || showsInTab(file.contentType);
 }
 

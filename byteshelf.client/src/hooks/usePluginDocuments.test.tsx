@@ -5,18 +5,18 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { PluginIdentity } from '../contexts/PluginIdentity';
-import { usePluginDocuments, useSetPluginDocument, type PluginDocumentWrite } from './usePluginDocuments';
+import { DocumentsOf, usePluginDocuments, useSetPluginDocument, type DocumentsSource, type PluginDocumentWrite } from './usePluginDocuments';
 import { invalidateResource } from '../lib/invalidate';
 import { queryClient } from '../lib/queryClient';
 import { queryKeys } from '../lib/queryKeys';
 import { saveTokens } from '../services/authService';
-import type { FileMetadata, PluginFileDetails, ShelfFile } from '../services/shelfService';
+import type { PluginFileDetails, ViewedFile } from '../services/shelfService';
 import { installFakeWebLocks } from '../test/fakeWebLocks';
 import { inAnHour, json, stubServer } from '../test/fakeServer';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const FILE = { id: 'f', shelfId: 's' } as ShelfFile;
+const FILE = { id: 'f' } as ViewedFile;
 
 const NONE = { contents: null, file: null, fileVersion: null };
 
@@ -32,8 +32,8 @@ describe('a plugin\'s documents about a file', () => {
   let plugins: Record<string, PluginFileDetails>;
   let refusal: Response | null;
   let holdReads: Promise<void> | null;
-  let file: ShelfFile;
-  let answerShelves: () => Promise<Response>;
+  let file: ViewedFile;
+  let source: DocumentsSource | null;
   let sent: string[];
   let bodies: unknown[];
 
@@ -44,7 +44,13 @@ describe('a plugin\'s documents about a file', () => {
   }
 
   function render() {
-    return act(async () => root.render(<QueryClientProvider client={queryClient}><PluginIdentity id="notes"><Probe /></PluginIdentity></QueryClientProvider>));
+    return act(async () => root.render((
+      <QueryClientProvider client={queryClient}>
+        <DocumentsOf.Provider value={source}>
+          <PluginIdentity id="notes"><Probe /></PluginIdentity>
+        </DocumentsOf.Provider>
+      </QueryClientProvider>
+    )));
   }
 
   function write(change: PluginDocumentWrite) {
@@ -60,11 +66,13 @@ describe('a plugin\'s documents about a file', () => {
     plugins = {};
     refusal = null;
     file = FILE;
-    answerShelves = async () => json([{ id: 'other', name: 'other' }, { id: 's', name: 'docs' }]);
+    source = { kind: 'shelf', shelf: 'docs' };
     holdReads = null;
     bodies = [];
     sent = stubServer(async (request) => {
-      if (new URL(request.url).pathname === '/api/shelves') return answerShelves();
+      if (new URL(request.url).pathname === '/api/shares/Code12345678/documents') {
+        return json({ contents: Object.fromEntries(Object.entries(plugins).flatMap(([id, { contentsDocument }]) => (contentsDocument ? [[id, contentsDocument]] : []))) });
+      }
       if (request.method === 'PUT') {
         bodies.push(await request.json());
         return refusal ?? json(plugins.notes);
@@ -87,7 +95,28 @@ describe('a plugin\'s documents about a file', () => {
     await render();
 
     await vi.waitFor(() => expect(read.data).toEqual({ contents: { words: 'apple' }, file: { rating: 4 }, fileVersion: 3 }));
-    expect(sent.map((request) => request.split(' ')[1])).toEqual(['/api/shelves', '/api/shelves/docs/files/metadata?id=f']);
+    expect(sent.map((request) => request.split(' ')[1])).toEqual(['/api/shelves/docs/files/metadata?id=f']);
+  });
+
+  it('are only what was found in the contents of a file a share link reaches, read through the link with no token, and are not written', async () => {
+    source = { kind: 'share', code: 'Code12345678' };
+    plugins = { notes: kept({ rating: 4 }, 3, { words: 'apple' }), other: kept(null, 1, { words: 'pear' }) };
+    await render();
+
+    await vi.waitFor(() => expect(read.data).toEqual({ ...NONE, contents: { words: 'apple' } }));
+    expect(sent).toEqual(['GET /api/shares/Code12345678/documents?id=f']);
+    await expect(write({ document: { rating: 5 }, expectedVersion: 3 })).rejects.toThrow('Nothing is kept about a file shown here.');
+    expect(sent).toHaveLength(1);
+  });
+
+  it('are none where there is no source, as in the trash, and asked of no server, nor written', async () => {
+    source = null;
+    plugins = { notes: kept({ rating: 4 }, 3, { words: 'apple' }) };
+    await render();
+
+    await vi.waitFor(() => expect(read.data).toEqual(NONE));
+    await expect(write({ document: { rating: 5 }, expectedVersion: 3 })).rejects.toThrow('Nothing is kept about a file shown here.');
+    expect(sent).toEqual([]);
   });
 
   it('are none when the plugin keeps nothing about it', async () => {
@@ -128,7 +157,7 @@ describe('a plugin\'s documents about a file', () => {
     expect(bodies).toEqual([{ document: { rating: 5 }, expectedVersion: 1 }]);
     expect(sent.filter((request) => request.startsWith('PUT')).map((request) => request.split(' ')[1])).toEqual(['/api/shelves/docs/files/plugin-metadata?id=f&plugin=notes']);
     await vi.waitFor(() => expect(read.data).toEqual({ ...NONE, file: { rating: 5 }, fileVersion: 2 }));
-    expect(Object.keys(queryClient.getQueryData<FileMetadata>(queryKeys.shelfContents.pluginDocuments('s', 'f'))!.plugins!)).toEqual(['notes', 'other']);
+    expect(Object.keys(queryClient.getQueryData<Record<string, unknown>>(queryKeys.shelfContents.pluginDocuments('docs', 'f'))!)).toEqual(['notes', 'other']);
     release();
   });
 
@@ -186,23 +215,9 @@ describe('a plugin\'s documents about a file', () => {
     plugins = { notes: kept({ rating: 5 }, 1), other: kept({ rating: 1 }, 1) };
     await write({ document: { rating: 5 }, expectedVersion: null });
 
-    expect(queryClient.getQueryData(queryKeys.shelfContents.pluginDocuments('s', 'f'))).toBeUndefined();
+    expect(queryClient.getQueryData(queryKeys.shelfContents.pluginDocuments('docs', 'f'))).toBeUndefined();
     release();
     await vi.waitFor(() => expect(read.data?.fileVersion).toBe(1));
-  });
-
-  it('are written once the shelf is known', async () => {
-    let answer!: (response: Response) => void;
-    answerShelves = () => new Promise((resolve) => { answer = resolve; });
-    await render();
-
-    plugins = { notes: kept({ rating: 5 }, 1) };
-    const written = act(async () => set.mutateAsync({ document: { rating: 5 }, expectedVersion: null }));
-    await vi.waitFor(() => expect(sent.length).toBe(1));
-    expect(bodies).toEqual([]);
-    answer(json([{ id: 's', name: 'docs' }]));
-
-    await expect(written).resolves.toMatchObject({ fileVersion: 1 });
   });
 
   it.each([
@@ -219,17 +234,5 @@ describe('a plugin\'s documents about a file', () => {
 
     expect(container.textContent).toBe('It failed.');
     expect(sent).toEqual([]);
-  });
-
-  it.each([
-    ['the shelves cannot be listed', () => json({ message: 'The disk is gone.' }, 500), 'The disk is gone.'],
-    ['the file is on no shelf there is', () => json([{ id: 'other', name: 'other' }]), 'The file is on no shelf you reach.'],
-  ])('fail, read or written, when %s', async (_, answer, message) => {
-    answerShelves = async () => answer();
-    await render();
-
-    await vi.waitFor(() => expect(read.error?.message).toBe(message));
-    await expect(write({ document: {}, expectedVersion: null })).rejects.toThrow(message);
-    expect(bodies).toEqual([]);
   });
 });

@@ -27,7 +27,7 @@ describe('running a file action', () => {
   let root: Root;
   let actions: FileActions;
   let ask: AskPassword;
-  let target: OpenableFile;
+  let target: OpenableFile<ShelfFile>;
   let errors: unknown[];
 
   function Page() {

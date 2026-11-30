@@ -1,6 +1,6 @@
 {
   "id": "images",
   "name": "Images",
-  "api": 1,
+  "api": 2,
   "serverAssembly": "ByteShelf.Plugins.Images.dll"
 }

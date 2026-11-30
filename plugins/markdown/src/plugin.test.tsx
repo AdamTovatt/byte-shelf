@@ -1,7 +1,7 @@
 import { act, Suspense } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ContentReader, ShelfFile, Viewer } from '@byteshelf/plugin';
+import type { ContentReader, ViewedFile, Viewer } from '@byteshelf/plugin';
 import { derivedReaderOf } from '@byteshelf/plugin/testing';
 import plugin from './plugin';
 
@@ -25,7 +25,7 @@ describe('the plugin', { timeout: 2 * LOAD_TIMEOUT }, () => {
   };
 
   async function shows(text: string): Promise<void> {
-    await act(async () => root.render(<Suspense><MarkdownViewer file={{ contentType: 'text/markdown' } as ShelfFile} content={content} derived={derivedReaderOf()} neighbours={[]} Fallback={() => null} /></Suspense>));
+    await act(async () => root.render(<Suspense><MarkdownViewer file={{ contentType: 'text/markdown' } as ViewedFile} content={content} derived={derivedReaderOf()} neighbours={[]} Fallback={() => null} /></Suspense>));
     // Its component is loaded as it is first shown, which takes a while on a busy machine.
     await vi.waitFor(async () => {
       await act(async () => undefined);

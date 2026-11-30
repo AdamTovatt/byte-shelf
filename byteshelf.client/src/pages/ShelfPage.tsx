@@ -1,8 +1,10 @@
+import { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { CleanupBoundary } from '../components/CleanupBoundary';
 import { FolderListing } from '../components/FolderListing';
 import { TypedFolder } from '../components/TypedFolder';
 import { useFolderView } from '../hooks/useFolderView';
+import { DocumentsOf, shelfDocuments } from '../hooks/usePluginDocuments';
 import { useShelfWork } from '../hooks/useShelfWork';
 import { pathFromRoute } from '../lib/shelfPaths';
 
@@ -17,13 +19,16 @@ function FilesOf({ shelf }: { shelf: string }) {
   const path = pathFromRoute(useParams()['*']);
   const work = useShelfWork(shelf);
   const view = useFolderView(shelf, path, work.passwords.folderPassword);
+  const documents = useMemo(() => shelfDocuments(shelf), [shelf]);
 
   // Below what is kept of the folder and the shelf, which what goes does not take with it.
   return (
     <CleanupBoundary>
-      {view.as === 'listing'
-        ? <FolderListing shelf={shelf} path={path} work={work} toViewer={view.toViewer} />
-        : <TypedFolder shelf={shelf} path={path} work={work} viewed={view.as === 'viewer' ? view : null} />}
+      <DocumentsOf.Provider value={documents}>
+        {view.as === 'listing'
+          ? <FolderListing shelf={shelf} path={path} work={work} toViewer={view.toViewer} />
+          : <TypedFolder shelf={shelf} path={path} work={work} viewed={view.as === 'viewer' ? view : null} />}
+      </DocumentsOf.Provider>
     </CleanupBoundary>
   );
 }

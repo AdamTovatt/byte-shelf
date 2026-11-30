@@ -124,7 +124,9 @@ npm run codegen    # in a second terminal
   (`hooks/useTrashPreview.ts`) it is of the one file a file deletion took, by the deletion's id, without
   neighbours; Open shows it there whatever its type, saying so of one no viewer takes. A viewer also gets what
   plugins made from the file and from the two beside it (`lib/derived/derivedReader.ts`), which an `<img>`
-  loads by its address, or from a blob where the page cannot keep the session's cookie.
+  loads by its address, or from a blob where the page cannot keep the session's cookie. `FilePreview` shows
+  any file a viewer takes; on a shelf, `LiveFilePreview` adds the live file's Details and the plugins' actions
+  menu, which a share page and the trash have none of.
   - *Viewers* (`components/preview/viewers/`) are `{ id, mediaTypes, extensions, component, unavailable?, clearOfBars? }`,
     held by a registry that never changes (`lib/preview/viewerRegistry.ts`) and is read through
     `hooks/useViewers.ts` alone: the built-in ones, listed in `BUILT_IN_VIEWERS` (`viewers/index.ts`), and
@@ -216,9 +218,12 @@ npm run codegen    # in a second terminal
 - **Share pages** (`pages/SharePage.tsx`, `components/share/`): `/s/:code`, outside the signed-in app, is what a
   link that opens as a page shows to anyone who holds it. It reads through `/api/shares/{code}` alone, with no
   token (`services/shareService.ts`, `sharedContent` in `services/contentService.ts`), and loads the plugins
-  the link's own list names (`/api/shares/{code}/plugins`, provided as `PluginListOf` in `hooks/usePluginHost.ts`). A file link's page shows the file in the viewer the
-  preview uses (`components/preview/PreviewContent.tsx`); a folder link's lists the folder by path below the
-  shared one (`?path=`), a typed folder as a plain one, and opens a file in the preview with nothing but
+  the link's own list names (`/api/shares/{code}/plugins`, provided as `PluginListOf` in
+  `hooks/usePluginHost.ts`). Its viewers read what plugins found in a file's contents through the link
+  (`/api/shares/{code}/documents`, provided as `DocumentsOf` in `hooks/usePluginDocuments.ts`). A file link's
+  page shows the file in the viewer the preview uses (`components/preview/PreviewContent.tsx`); a folder
+  link's lists the folder by path below the shared one (`?path=`) in the rows a shelf's listing has
+  (`components/EntryRow.tsx`), a typed folder as a plain one, and opens a file in the preview with nothing but
   viewing and saving.
 - **Plugins:** once signed in, or on a share page through the link's list, the app loads the server's plugins into the page
   (`lib/plugins/pluginHost.ts`, followed with `hooks/usePluginHost.ts`), each failing alone. What they
@@ -230,9 +235,11 @@ npm run codegen    # in a second terminal
   ([Plugins](../ByteShelf.Server/Plugins/Plugins.md), Versions). A plugin adds viewers to the preview and
   actions to the menus of live files: in a listing, a search's results and the preview, an encrypted
   file's too, whose password is asked for once the action reads it (`hooks/useFileActions.tsx`), and reads
-  and writes its documents about files with `hooks/usePluginDocuments.ts`, for which its viewers and
-  dialogs are drawn in a `PluginIdentity`. It may also add folder types, found by a folder's name alone
-  (`lib/plugins/folderTypeLookup.ts`), whose viewers get the folder's contents
+  its documents about files with `hooks/usePluginDocuments.ts`, for which its viewers and dialogs are drawn
+  in a `PluginIdentity` and under `DocumentsOf`, the source they are read from: a shelf, of its live files,
+  where it writes them too; a share link, which serves the documents about contents alone and takes no
+  writes; or none, in the trash, where nothing is read. It may also add folder types, found by a folder's
+  name alone (`lib/plugins/folderTypeLookup.ts`), whose viewers get the folder's contents
   (`lib/plugins/folderContents.ts`). Each viewer, icon, menu item and dialog is drawn in an error
   boundary. What throws as it goes is for the `CleanupBoundary` around the page, a folder in it, and the
   dialogs shown by code.

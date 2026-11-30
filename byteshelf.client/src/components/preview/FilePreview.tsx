@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Modal, getErrorMessage, iconMap } from '../../ui';
 import type { DerivedReader } from '../../lib/derived/derivedReader';
 import { BackdropClick } from '../../lib/preview/backdropClick';
@@ -12,8 +12,8 @@ import { useDerivedReaders, type DerivedOf } from '../../hooks/useDerivedReaders
 import { useNoPullToRefresh } from '../../hooks/useNoPullToRefresh';
 import { useSwipe } from '../../hooks/useSwipe';
 import { isPlainKey, isTypingTarget } from '../../lib/keys';
-import type { ReadableFile } from '../../services/fileReading';
-import type { ShelfFile } from '../../services/shelfService';
+import type { OpenableFile, ReadableFile } from '../../services/fileReading';
+import type { ShelfFile, ViewedFile } from '../../services/shelfService';
 import { FileDetailsDialog } from '../FileDetailsDialog';
 import { openFile, opensInTab, saveFiles } from '../fileOpening';
 import { FileActionsMenu } from './FileActionsMenu';
@@ -23,19 +23,32 @@ import { PreviewContent } from './PreviewContent';
 import { PreviewMessage } from './PreviewMessage';
 import { PreviewSpinner } from './PreviewSpinner';
 
-interface FilePreviewProps extends ShownPreview {
-  /** The shelf the file is live on, whose record of it Details shows; absent for one that is not. */
-  detailsOn?: string;
-  /** The plugins' actions, for a file that is live. */
-  actions?: FileActions;
+interface FilePreviewProps<F extends ViewedFile> extends ShownPreview<F> {
+  /** For a live file: what is done with it on its shelf (`LiveFilePreview`). */
+  live?: LiveParts<F>;
+}
+
+/** What a preview of a live file has besides: its Details, over the preview until `close`, and a menu of the plugins' actions. */
+interface LiveParts<F extends ViewedFile> {
+  details: (file: F, close: () => void) => ReactNode;
+  menu: (target: OpenableFile<F>) => ReactNode;
+}
+
+/** A live file of `shelf` in the preview, with its Details and the plugins' `actions`. */
+export function LiveFilePreview({ shelf, actions, ...shown }: ShownPreview<ShelfFile> & { shelf: string; actions: FileActions }) {
+  const live: LiveParts<ShelfFile> = {
+    details: (file, close) => <FileDetailsDialog shelf={shelf} file={file} onClose={close} />,
+    menu: (target) => <FileActionsMenu actions={actions} target={target} />,
+  };
+  return <FilePreview {...shown} live={live} />;
 }
 
 /**
  * A file over its page, in the viewer that takes its type: its name, where it stands among the files
  * beside it (the arrow keys and a swipe across move between them, and a swipe down closes it), and saving
- * it, opening it in a tab and its details.
+ * it and opening it in a tab.
  */
-export function FilePreview({ previewed, error, steps, previous, next, onClose, detailsOn, actions, asksPassword }: FilePreviewProps) {
+export function FilePreview<F extends ViewedFile>({ previewed, error, steps, previous, next, onClose, live, asksPassword }: FilePreviewProps<F>) {
   const [detailing, setDetailing] = useState(false);
   const file = previewed?.file;
   const shownFile = useShownFile(previewed, asksPassword);
@@ -71,8 +84,8 @@ export function FilePreview({ previewed, error, steps, previous, next, onClose, 
               <>
                 <BarButton icon={iconMap.download} aria-label="Download" title="Download" onClick={() => void saveFiles([target])} />
                 {opensInTab(target.file) && <BarButton icon={iconMap.openInTab} aria-label="Open in new tab" title="Open in new tab" onClick={() => void openFile(target)} />}
-                {detailsOn !== undefined && <BarButton icon={iconMap.info} aria-label="Details" title="Details" onClick={() => setDetailing(true)} />}
-                {actions && <FileActionsMenu actions={actions} target={target} />}
+                {live && <BarButton icon={iconMap.info} aria-label="Details" title="Details" onClick={() => setDetailing(true)} />}
+                {live?.menu(target)}
               </>
             )}
             <BarButton icon={iconMap.close} aria-label="Close" title="Close" onClick={onClose} />
@@ -88,7 +101,7 @@ export function FilePreview({ previewed, error, steps, previous, next, onClose, 
         </div>
       </FloatingBars>
       {/* Beside the bars, not in what they float over: what is done in a dialog over the preview is not done to them. */}
-      {file && detailing && detailsOn !== undefined && <FileDetailsDialog shelf={detailsOn} file={file} onClose={() => setDetailing(false)} />}
+      {file && detailing && live?.details(file, () => setDetailing(false))}
     </Modal>
   );
 }
@@ -97,7 +110,7 @@ function derivedOf(readable: ReadableFile | null): DerivedOf | null {
   return readable && { file: readable.file, source: readable.reading.source };
 }
 
-function neighbour(file: ShelfFile | undefined, derived: DerivedReader | null): Neighbour[] {
+function neighbour(file: ViewedFile | undefined, derived: DerivedReader | null): Neighbour[] {
   return file && derived ? [{ file, derived }] : [];
 }
 

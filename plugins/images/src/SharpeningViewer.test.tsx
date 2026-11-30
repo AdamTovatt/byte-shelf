@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ContentReader, DerivedKind, DerivedReader, Neighbour, ShelfFile } from '@byteshelf/plugin';
+import type { ContentReader, DerivedKind, DerivedReader, Neighbour, ViewedFile } from '@byteshelf/plugin';
 import { derivedReaderOf } from '@byteshelf/plugin/testing';
 import { SharpeningViewer } from './SharpeningViewer';
 
@@ -10,8 +10,8 @@ import { SharpeningViewer } from './SharpeningViewer';
 const RECORDED = { width: 4000, height: 3000, placeholder: 'data:image/webp;base64,AAAA' };
 
 let documents: { data?: { contents: Record<string, unknown> | null }; isPending: boolean };
-const documentsOf = vi.fn((file: ShelfFile) => (file.id === 'f' ? documents : { isPending: false }));
-vi.mock('@byteshelf/plugin', async (original) => ({ ...(await original<object>()), usePluginDocuments: (file: ShelfFile) => documentsOf(file) }));
+const documentsOf = vi.fn((file: ViewedFile) => (file.id === 'f' ? documents : { isPending: false }));
+vi.mock('@byteshelf/plugin', async (original) => ({ ...(await original<object>()), usePluginDocuments: (file: ViewedFile) => documentsOf(file) }));
 
 const shown = new Set(['image/png', 'image/jpeg']);
 vi.mock('./showsType', () => ({ showsType: async (type: string) => shown.has(type) }));
@@ -35,9 +35,9 @@ describe('the sharpening viewer', () => {
     return { ...derivedReaderOf(Object.fromEntries(listed.map((kind) => [kind, `${kind}.webp`]))), url, forget: vi.fn() };
   }
 
-  async function show(derived: DerivedReader, file: Partial<ShelfFile> = {}, neighbours: Neighbour[] = []): Promise<void> {
+  async function show(derived: DerivedReader, file: Partial<ViewedFile> = {}, neighbours: Neighbour[] = []): Promise<void> {
     const content: ContentReader = { url: contentUrl, blob: async () => new Blob(), range: async () => new Blob(['a']) };
-    const shows = { id: 'f', name: 'a.png', contentType: 'image/png', encrypted: false, ...file } as ShelfFile;
+    const shows = { id: 'f', name: 'a.png', contentType: 'image/png', encrypted: false, ...file } as ViewedFile;
     // Keyed by the file, as the app keys a viewer.
     await act(async () => root.render(<SharpeningViewer key={shows.id} file={shows} content={content} derived={derived} neighbours={neighbours} Fallback={NextViewer} />));
   }
@@ -405,7 +405,7 @@ describe('the sharpening viewer', () => {
 
   describe('loads ahead', () => {
     const neighbour = (id: string, contentType: string, listed: DerivedKind[]): Neighbour & { derived: ReturnType<typeof derivedReader> } => ({
-      file: { id, contentType } as ShelfFile,
+      file: { id, contentType } as ViewedFile,
       derived: derivedReader(listed, { preview: Promise.resolve(`${id}.webp`) }),
     });
 

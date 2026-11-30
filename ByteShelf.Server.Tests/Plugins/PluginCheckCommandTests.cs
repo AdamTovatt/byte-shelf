@@ -53,7 +53,7 @@ namespace ByteShelf.Server.Tests.Plugins
         public void Run_AnotherApi_IsOneWithTheReason()
         {
             Assert.Equal(1, Run(_plugins.Add("markdown", TestPlugins.Manifest("markdown", api: 99))));
-            Assert.Equal("It is for plugin api 99, and this server's is 1.", _errors.ToString().Trim());
+            Assert.Equal("It is for plugin api 99, and this server's is 2.", _errors.ToString().Trim());
         }
 
         [Fact]
