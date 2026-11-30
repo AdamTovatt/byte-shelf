@@ -54,7 +54,8 @@ namespace ByteShelf.Server.Shares.Controllers
             if (found is { Target: FileShareTarget { Opens: ShareOpens.File } target })
             {
                 OpenedFileShare share = await _sharedEntries.OpenAsync(found, target);
-                return FileContentResponse.Send(this, await _sharedEntries.OpenContentAsync(share, share.File), download);
+                SharedEntries.ReachedFile reached = await _sharedEntries.FileAsync(share, path: null, id: null);
+                return FileContentResponse.Send(this, await _sharedEntries.OpenContentAsync(reached), download);
             }
 
             // The page holds nothing of the link's: it learns what the link shares, if anything, from the API.

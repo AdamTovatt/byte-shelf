@@ -10,7 +10,7 @@ import type { ShelfWork } from '../hooks/useShelfWork';
 import { folderListingRoute } from '../lib/shelfPaths';
 import { folderKey } from '../lib/openFolder';
 import { ErrorBoundary } from './ErrorBoundary';
-import { FilePreview } from './preview/FilePreview';
+import { LiveFilePreview } from './preview/FilePreview';
 import { ShelfHeader } from './ShelfHeader';
 
 interface TypedFolderProps {
@@ -51,7 +51,7 @@ export function TypedFolder({ shelf, path, work, viewed }: TypedFolderProps) {
           </ErrorBoundary>
         ) : LOADING}
       </div>
-      {preview.isOpen && <FilePreview {...preview.shown} detailsOn={shelf} actions={work.fileActions} />}
+      {preview.isOpen && <LiveFilePreview {...preview.shown} shelf={shelf} actions={work.fileActions} />}
     </div>
   );
 }

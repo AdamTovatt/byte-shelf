@@ -8,6 +8,6 @@ namespace ByteShelf.Server.Plugins
         /// <c>ByteShelf.Plugins</c>' assembly version. What it covers, and when it is raised, is in Plugins.md,
         /// Versions.
         /// </summary>
-        public const int Version = 1;
+        public const int Version = 2;
     }
 }

@@ -60,6 +60,22 @@ it('promises plugins this of a file, and changing what a release holds of it, bu
   `);
 });
 
+it('promises plugins this of a file as a viewer is given it, and changing what a release holds of it, but for more, raises PluginApi.Version', () => {
+  expect(propertiesOf('ViewedFile')).toMatchInlineSnapshot(`
+    [
+      "contentType: string",
+      "derived?: { thumbnail?: string | undefined; preview?: string | undefined; full?: string | undefined; agent?: string | undefined; stream?: string | undefined; } | null | undefined",
+      "encrypted: boolean",
+      "id: string",
+      "name: string",
+      "path: string",
+      "sha256: string",
+      "sizeBytes: number",
+      "updatedAt: string",
+    ]
+  `);
+});
+
 /** The members of an interface plugins import as `type`, as it is written, records by their names. */
 function membersOf(type: string): string[] {
   const declared = checker.getDeclaredTypeOfSymbol(checker.getAliasedSymbol(exported.find(({ name }) => name === type)!));
@@ -78,12 +94,12 @@ it('promises plugins this of viewers, and changing what a release holds of it, b
       "Viewer.component: ComponentType<ViewerProps>",
       "Viewer.unavailable?: () => string | null",
       "Viewer.clearOfBars?: boolean",
-      "ViewerProps.file: ShelfFile",
+      "ViewerProps.file: ViewedFile",
       "ViewerProps.content: ContentReader",
       "ViewerProps.derived: DerivedReader",
       "ViewerProps.neighbours: readonly Neighbour[]",
       "ViewerProps.Fallback: ComponentType",
-      "Neighbour.file: ShelfFile",
+      "Neighbour.file: ViewedFile",
       "Neighbour.derived: DerivedReader",
       "DerivedReader.has: (kind: DerivedKind) => boolean",
       "DerivedReader.url: (kind: DerivedKind, signal?: AbortSignal) => Promise<string | null>",
@@ -243,6 +259,7 @@ it('promises plugins these, and taking away one a release holds raises PluginApi
       "ThemeProvider",
       "Tooltip",
       "TooltipProps",
+      "ViewedFile",
       "Viewer",
       "ViewerProps",
       "Zoom",

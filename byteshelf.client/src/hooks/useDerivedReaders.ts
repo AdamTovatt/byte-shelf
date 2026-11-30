@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { derivedReader, type ClosableDerivedReader } from '../lib/derived/derivedReader';
 import { contentsKey } from '../lib/preview/fileContents';
 import type { ContentSource } from '../services/contentService';
-import type { ShelfFile } from '../services/shelfService';
+import type { ViewedFile } from '../services/shelfService';
 
 /** A file whose derived files are read, from `source`, and `version`, which a new reader is made for once it changes. */
 export interface DerivedOf {
-  file: ShelfFile;
+  file: ViewedFile;
   source: ContentSource;
   version?: string;
 }

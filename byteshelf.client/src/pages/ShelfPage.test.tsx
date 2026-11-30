@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryKeys } from '../lib/queryKeys';
 import type { RunningPlugin } from '../lib/plugins/pluginHost';
 import type { FileActionContext } from '../lib/plugins/fileAction';
-import type { ShelfFile } from '../services/shelfService';
+import { usePluginDocuments } from '../hooks/usePluginDocuments';
+import type { ShelfFile, ViewedFile } from '../services/shelfService';
 import { Modal } from '../ui';
 import { encryptBlob } from '../lib/encryption/age';
 import { removePdfViewer, restorePdfViewer, stubTabs } from '../test/browser';
@@ -118,7 +119,9 @@ describe('the shelf page\'s rows', () => {
         const found = [...rootFiles, ...elsewhere].find((each) => each.id === url.searchParams.get('id'));
         return found ? json(found) : json({ message: 'There is no such file.', code: 'not_found' }, 404);
       }
-      if (url.pathname === '/api/shelves/docs/files/metadata') return json({ readable: false, readAt: null });
+      if (url.pathname === '/api/shelves/docs/files/metadata') {
+        return json({ readable: false, readAt: null, plugins: { notes: { name: 'Notes', contentsDocument: { words: 'apple' }, fileDocument: null, fileVersion: null, fields: [] } } });
+      }
       return url.pathname === '/api/shelves/docs/entries' ? json(listing(url.searchParams.get('path')!)) : json({ message: 'Not here.' }, 404);
     });
     await renderAt('/shelves/docs');
@@ -516,6 +519,36 @@ describe('the shelf page\'s rows', () => {
       key(document, { key: 'Escape' });
       await vi.waitFor(() => expect(dialogTitles()).toEqual(['Convert it']));
     });
+  });
+
+  it('has what a plugin keeps about a file read from the shelf, by its viewer and by the dialog of its action', async () => {
+    function Kept({ file }: { file: ViewedFile }) {
+      const { data } = usePluginDocuments(file);
+      return <p>{data ? `${file.name} holds ${String(data.contents?.words)}` : 'reading'}</p>;
+    }
+    plugins.state = {
+      plugins: [{
+        id: 'notes',
+        viewers: [{ id: 'notes', mediaTypes: ['text/plain'], extensions: [], component: Kept }],
+        folderTypes: [],
+        fileActions: [{
+          id: 'note', label: 'Note', showsFor: () => true,
+          run: ({ file, showDialog }) => showDialog((close) => <Modal isOpen title="Note it" onClose={close}><Kept file={file} /></Modal>),
+        }],
+      }],
+      failures: new Map(),
+    };
+    leave();
+    await renderAt('/shelves/docs');
+    await vi.waitFor(() => expect(row('a.txt')).not.toBeNull());
+
+    key(row('a.txt')!, { key: 'Enter' });
+    await shows('a.txt holds apple');
+    click(document.querySelector('button[aria-label="More actions"]')!);
+    await press('Note');
+
+    // A dialog told of no shelf would read nothing, and say "undefined".
+    await vi.waitFor(() => expect(Array.from(document.querySelectorAll('p')).filter((shown) => shown.textContent === 'a.txt holds apple')).toHaveLength(2));
   });
 
   it('opens a file whose viewer is unavailable here in the preview while plugins are loading, which may show it', async () => {

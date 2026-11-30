@@ -27,7 +27,7 @@ export { DRAGS_ITSELF } from '../lib/dragsItself';
 export { ErrorBoundary } from '../components/ErrorBoundary';
 export { LoadedContent } from '../components/preview/LoadedContent';
 export { usePluginDocuments, useSetPluginDocument, type PluginDocuments, type PluginDocumentWrite } from '../hooks/usePluginDocuments';
-export type { DerivedKind, DirectoryTree, ShelfDirectory, ShelfFile } from '../services/shelfService';
+export type { DerivedKind, DirectoryTree, ShelfDirectory, ShelfFile, ViewedFile } from '../services/shelfService';
 export { ApiError, authorizedFetch, throwIfFailed } from '../services/apiClient';
 export { invalidateResource } from '../lib/invalidate';
 export type { InvalidationResource } from '../lib/invalidationMap';

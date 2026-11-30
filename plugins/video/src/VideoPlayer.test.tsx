@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ContentReader, DerivedKind, DerivedReader, DerivedStatus, ShelfFile } from '@byteshelf/plugin';
+import type { ContentReader, DerivedKind, DerivedReader, DerivedStatus, ViewedFile } from '@byteshelf/plugin';
 import { InPreview, derivedReaderOf, stubFullScreen } from '@byteshelf/plugin/testing';
 import { savePosition, savedPosition } from './resumePoint';
 import { VideoPlayer } from './VideoPlayer';
@@ -34,9 +34,9 @@ describe('the video player', () => {
     return { reader: derivedReaderOf(Object.fromEntries(listed.map((kind) => [kind, MADE_AT[kind]])), { status }), status };
   }
 
-  async function show(derived: DerivedReader, file: Partial<ShelfFile> = {}): Promise<void> {
+  async function show(derived: DerivedReader, file: Partial<ViewedFile> = {}): Promise<void> {
     const content: ContentReader = { url: async () => 'original.mp4', blob: async () => new Blob(), range: async () => new Blob(['a']) };
-    const shows = { id: 'f', name: 'a.mp4', contentType: 'video/mp4', encrypted: false, ...file } as ShelfFile;
+    const shows = { id: 'f', name: 'a.mp4', contentType: 'video/mp4', encrypted: false, ...file } as ViewedFile;
     await act(async () => root.render(<InPreview><VideoPlayer file={shows} content={content} derived={derived} neighbours={[]} Fallback={NextViewer} /></InPreview>));
   }
 

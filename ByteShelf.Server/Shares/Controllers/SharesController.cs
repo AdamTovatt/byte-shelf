@@ -1,11 +1,9 @@
 using ByteShelf.Server.Derived.Controllers;
-using ByteShelf.Server.Derived.Services;
 using ByteShelf.Server.Plugins.Models;
 using ByteShelf.Server.Plugins.Services;
 using ByteShelf.Server.Shares.Models;
 using ByteShelf.Server.Shares.Services;
 using ByteShelf.Server.Storage.Controllers;
-using ByteShelf.Server.Storage.Models;
 using ByteShelfCommon;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -28,13 +26,11 @@ namespace ByteShelf.Server.Shares.Controllers
         internal const string Route = "api/shares/{code}";
 
         private readonly SharedEntries _sharedEntries;
-        private readonly IDerivedFileService _derivedFiles;
         private readonly IPluginCatalog _plugins;
 
-        public SharesController(SharedEntries sharedEntries, IDerivedFileService derivedFiles, IPluginCatalog plugins)
+        public SharesController(SharedEntries sharedEntries, IPluginCatalog plugins)
         {
             _sharedEntries = sharedEntries;
-            _derivedFiles = derivedFiles;
             _plugins = plugins;
         }
 
@@ -77,9 +73,8 @@ namespace ByteShelf.Server.Shares.Controllers
         [ProducesResponseType(typeof(ErrorResponse), 409)]
         public async Task<IActionResult> GetContent(string code, [FromQuery] string? path, [FromQuery] Guid? id, [FromQuery] bool download = false)
         {
-            OpenedShare share = await _sharedEntries.OpenPageAsync(code);
-            (FileRecord file, _) = await _sharedEntries.FileAsync(share, path, id);
-            return FileContentResponse.Send(this, await _sharedEntries.OpenContentAsync(share, file), download);
+            SharedEntries.ReachedFile reached = await _sharedEntries.PageFileAsync(code, path, id);
+            return FileContentResponse.Send(this, await _sharedEntries.OpenContentAsync(reached), download);
         }
 
         /// <summary>
@@ -97,9 +92,24 @@ namespace ByteShelf.Server.Shares.Controllers
         [ProducesResponseType(typeof(ErrorResponse), 503)]
         public async Task<IActionResult> GetDerived(string code, [FromQuery] string? path, [FromQuery] Guid? id, [FromQuery, BindRequired] DerivedKind kind, CancellationToken cancellationToken)
         {
-            OpenedShare share = await _sharedEntries.OpenPageAsync(code);
-            (FileRecord file, _) = await _sharedEntries.FileAsync(share, path, id);
-            return DerivedFileResponse.Send(this, await _derivedFiles.GetAsync(share.Access.Shelf, EntryReference.ForId(file.Id), kind, cancellationToken));
+            SharedEntries.ReachedFile reached = await _sharedEntries.PageFileAsync(code, path, id);
+            return DerivedFileResponse.Send(this, await _sharedEntries.GetDerivedAsync(reached, kind, cancellationToken));
+        }
+
+        /// <summary>
+        /// What plugins found in the contents of a file the link reaches, named as for <c>content</c>, for the page's
+        /// viewers: each plugin's document about the contents alone. None of what the server read of them (when or
+        /// where it was taken, the camera), nor what plugins keep about the file itself.
+        /// </summary>
+        [HttpGet("documents")]
+        [ProducesResponseType(typeof(SharedFileDocuments), 200)]
+        [ProducesResponseType(typeof(ErrorResponse), 400)]
+        [ProducesResponseType(typeof(ErrorResponse), 404)]
+        [ProducesResponseType(typeof(ErrorResponse), 409)]
+        public async Task<IActionResult> GetDocuments(string code, [FromQuery] string? path, [FromQuery] Guid? id)
+        {
+            SharedEntries.ReachedFile reached = await _sharedEntries.PageFileAsync(code, path, id);
+            return Ok(await _sharedEntries.GetDocumentsAsync(reached));
         }
 
         /// <summary>

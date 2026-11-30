@@ -33,17 +33,7 @@ import { joinPath, parentPath } from '../lib/shelfPaths';
 import { getErrorMessage } from '../ui';
 
 export function useShelves() {
-  return useQuery(shelvesQuery);
-}
-
-const shelvesQuery = { queryKey: queryKeys.shelves.list, queryFn: fetchShelves };
-
-/** The name the shelf `id` has now. */
-export async function shelfName(queryClient: QueryClient, id: string): Promise<string> {
-  const shelves = await queryClient.fetchQuery(shelvesQuery);
-  const shelf = shelves.find((each) => each.id === id);
-  if (!shelf) throw new Error('The file is on no shelf you reach.');
-  return shelf.name;
+  return useQuery({ queryKey: queryKeys.shelves.list, queryFn: fetchShelves });
 }
 
 export function useShelf(shelf: string) {

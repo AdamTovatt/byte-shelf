@@ -1,16 +1,14 @@
 import { useMemo } from 'react';
-import { Link, generatePath, useSearchParams } from 'react-router-dom';
+import { generatePath, useSearchParams } from 'react-router-dom';
 import { ROUTES } from '../../lib/routes';
 import { Breadcrumbs, IconButton, Spinner, cn, getErrorMessage, iconMap, PAGE_CONTENT_WIDTH, type BreadcrumbItem } from '../../ui';
 import { useCloseWhenGone, usePreviewParam } from '../../hooks/usePreviewParam';
 import { useSharedFolder } from '../../hooks/useShareQueries';
 import { formatBytes } from '../../lib/format';
 import type { ContentSource } from '../../services/contentService';
-import { asShelfFile, sharedReadable, type Share, type SharedFile, type SharedFolderListing } from '../../services/shareService';
+import { asViewedFile, sharedReadable, type Share, type SharedFile, type SharedFolderListing } from '../../services/shareService';
 import { openable } from '../../services/fileReading';
-import { FileThumbnail } from '../FileThumbnail';
-import { FolderIcon } from '../FolderIcon';
-import { RowIcon } from '../RowIcon';
+import { EntryRow } from '../EntryRow';
 import { saveFiles } from '../fileOpening';
 import { FILE_ROW } from '../fileRowLayout';
 import { FilePreview } from '../preview/FilePreview';
@@ -69,7 +67,10 @@ interface RowsProps {
   onOpen: (file: SharedFile) => void;
 }
 
-/** One list of the folder's folders, then its files. */
+/**
+ * One list of the folder's folders, with what each holds, then its files, with their sizes and a download
+ * each, in the rows a shelf's listing has.
+ */
 function Rows({ listing, source, linkTo, onOpen }: RowsProps) {
   if (listing.folders.length === 0 && listing.files.length === 0) {
     return <p className="py-8 text-center text-body-md text-muted">This folder is empty.</p>;
@@ -78,30 +79,34 @@ function Rows({ listing, source, linkTo, onOpen }: RowsProps) {
   return (
     <ul className="divide-y divide-border rounded-lg border border-border bg-panel">
       {listing.folders.map((folder) => (
-        <li key={folder.path} className={FILE_ROW.row}>
-          <Link to={linkTo(folder.path)} className={cn(FILE_ROW.main, 'hover:bg-row-hover')}>
-            <RowIcon><FolderIcon type={null} size={18} className="text-muted" /></RowIcon>
-            <span className={FILE_ROW.name}>{folder.name}</span>
-            <span className={FILE_ROW.size}>{folder.itemCount === 1 ? '1 item' : `${folder.itemCount} items`}</span>
-          </Link>
-          {/* As wide as a file's download button, so the counts line up with the sizes. */}
-          <span aria-hidden className="size-6 shrink-0" />
+        <li key={folder.path}>
+          <EntryRow
+            source={source}
+            entry={{ kind: 'directory', value: { name: folder.name, encrypted: false } }}
+            href={linkTo(folder.path)}
+            facts={<span className={FILE_ROW.size}>{folder.itemCount === 1 ? '1 item' : `${folder.itemCount} items`}</span>}
+            // As wide as a file's download button, so the counts line up with the sizes.
+            actions={<span aria-hidden className="size-6 shrink-0" />}
+          />
         </li>
       ))}
       {listing.files.map((file) => (
-        <li key={file.id} className={FILE_ROW.row}>
-          <button type="button" onClick={() => onOpen(file)} className={cn(FILE_ROW.main, 'text-left hover:bg-row-hover')}>
-            <FileThumbnail file={asShelfFile(file)} source={source} />
-            <span className={FILE_ROW.name}>{file.name}</span>
-            <span className={FILE_ROW.size}>{formatBytes(file.sizeBytes)}</span>
-          </button>
-          <IconButton
-            variant="ghost"
-            size="sm"
-            icon={iconMap.download}
-            aria-label={`Download ${file.name}`}
-            title="Download"
-            onClick={() => void saveFiles([openable(sharedReadable(file, source))])}
+        <li key={file.id}>
+          <EntryRow
+            source={source}
+            entry={{ kind: 'file', value: asViewedFile(file) }}
+            onOpen={() => onOpen(file)}
+            facts={<span className={FILE_ROW.size}>{formatBytes(file.sizeBytes)}</span>}
+            actions={(
+              <IconButton
+                variant="ghost"
+                size="sm"
+                icon={iconMap.download}
+                aria-label={`Download ${file.name}`}
+                title="Download"
+                onClick={() => void saveFiles([openable(sharedReadable(file, source))])}
+              />
+            )}
           />
         </li>
       ))}

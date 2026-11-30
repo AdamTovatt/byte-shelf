@@ -1,6 +1,6 @@
 import { isNoRoom, isNotFound, notReadyFor } from '../../services/apiClient';
 import { opensByNavigation, type ContentSource } from '../../services/contentService';
-import type { DerivedKind, ShelfFile } from '../../services/shelfService';
+import type { DerivedKind, ViewedFile } from '../../services/shelfService';
 import { eitherAborts, sleep, untilAborted } from '../abort';
 import { elementUrl, type ElementUrl } from '../localBlobs';
 
@@ -33,7 +33,7 @@ export type DerivedStatus = 'made' | 'making' | 'none' | 'noRoom';
 /** A reader as what holds it closes it, which ends what is loading and releases its URLs. Reading again after that starts afresh. */
 export interface ClosableDerivedReader extends DerivedReader {
   /** Goes on with the file's latest record, of the same contents. */
-  update: (file: ShelfFile) => void;
+  update: (file: ViewedFile) => void;
   close: () => void;
 }
 
@@ -44,7 +44,7 @@ export interface ClosableDerivedReader extends DerivedReader {
 const PLAYED_BY_ADDRESS: ReadonlySet<DerivedKind> = new Set(['stream']);
 
 /** Reads what plugins made from `file`, answered by `source`. */
-export function derivedReader(file: ShelfFile, source: ContentSource): ClosableDerivedReader {
+export function derivedReader(file: ViewedFile, source: ContentSource): ClosableDerivedReader {
   let latest = file;
   let reading = new AbortController();
   let urls = new Map<DerivedKind, Promise<string | null>>();

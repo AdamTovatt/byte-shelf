@@ -90,6 +90,7 @@ that follow different things:
 |---|---|---|
 | Table | `content_plugin_metadata`, by plugin and SHA-256 | `file_plugin_metadata`, by plugin and file |
 | Written by | the plugin's reader, in the background, with its version | whoever may write the file, over a version they name |
+| Read by | whoever may read the file, and whoever holds a share link that reaches it ([Shares](../Shares/Shares.md)) | whoever may read the file |
 | Encrypted in place | erased, the log's earlier states too | kept, as a description is |
 | Stored over | read again from the new contents | kept: the new file gets it, at the same version |
 

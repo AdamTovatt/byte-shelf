@@ -4,6 +4,7 @@ import { Spinner, getErrorMessage } from '../ui';
 import { ShareMessage } from '../components/share/ShareChrome';
 import { SharedFileView } from '../components/share/SharedFileView';
 import { SharedFolderView } from '../components/share/SharedFolderView';
+import { DocumentsOf, type DocumentsSource } from '../hooks/usePluginDocuments';
 import { PluginListOf, useLoadPlugins, type PluginList } from '../hooks/usePluginHost';
 import { useShare, useSharedPlugins } from '../hooks/useShareQueries';
 import { sharedContent } from '../services/contentService';
@@ -17,9 +18,12 @@ export function SharePage() {
   const { code = '' } = useParams();
   const { data, isError } = useSharedPlugins(code);
   const plugins = useMemo<PluginList>(() => ({ plugins: data, isError }), [data, isError]);
+  const documents = useMemo<DocumentsSource>(() => ({ kind: 'share', code }), [code]);
   return (
     <PluginListOf.Provider value={plugins}>
-      <Shared code={code} />
+      <DocumentsOf.Provider value={documents}>
+        <Shared code={code} />
+      </DocumentsOf.Provider>
     </PluginListOf.Provider>
   );
 }

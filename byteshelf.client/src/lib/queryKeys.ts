@@ -28,8 +28,7 @@ export const queryKeys = {
     search: (shelf: string, under: string, criteria: SearchCriteria) => ['shelfContents', shelf, 'search', under, criteria] as const,
     duplicates: (shelf: string, under: string, criteria: SearchCriteria) => ['shelfContents', shelf, 'duplicates', under, criteria] as const,
     metadata: (shelf: string, id: string) => ['shelfContents', shelf, 'metadata', id] as const,
-    // By the shelf's id, which a file carries and no rename changes; the other keys have its name.
-    pluginDocuments: (shelfId: string, id: string) => ['shelfContents', shelfId, 'pluginDocuments', id] as const,
+    pluginDocuments: (shelf: string, id: string) => ['shelfContents', shelf, 'pluginDocuments', id] as const,
   },
   shelfAccess: {
     root: ['shelfAccess'] as const,
@@ -53,11 +52,15 @@ export const queryKeys = {
   plugins: {
     list: ['plugins'] as const,
   },
+  // Not an invalidation resource: what plugins keep about a file shown where nothing is kept, as in the trash,
+  // which is nothing, and no server is asked.
+  unkeptDocuments: (id: string) => ['unkeptDocuments', id] as const,
   // Not an invalidation resource: a share page is read by whoever holds the link, who hears no change log.
   shares: {
     share: (code: string) => ['shares', code] as const,
     folder: (code: string, path: string) => ['shares', code, 'folder', path] as const,
     plugins: (code: string) => ['shares', code, 'plugins'] as const,
+    documents: (code: string, id: string) => ['shares', code, 'documents', id] as const,
   },
   // Not an invalidation resource either: the running build's version is polled, and its release
   // changes only with a deploy, which the poll offers a reload for.

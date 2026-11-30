@@ -56,6 +56,7 @@ answers 404 from that read on, and one whose file or folder was encrypted since 
 | `GET entries?path=` | A folder link's folder at `path` below the shared folder, the shared folder itself without one (`SharedFolderListing`): its `folders`, each with how many folders and files it holds directly that the link reaches (`itemCount`), and its `files`, each by name. 400 for a path that is not one, 404 for a file link and a path the link does not reach. |
 | `GET content?path=&id=&download=` (and `HEAD`) | A file the link reaches, by `path` below the shared folder or by `id`, as `GET content` serves it; for a file link neither is needed, and one given must name its file. 400 for a path that is not one, 404 for a file the link does not reach. |
 | `GET derived?path=&id=&kind=` (and `HEAD`) | What a plugin made of such a file, as `GET files/derived` serves it (`IDerivedFileService`, [Derived files](../Derived/Derived.md)): one missing is made as it is asked for (10 seconds, then 503) and counts in the shelf's quota, but a `stream`, which is never made when asked for. |
+| `GET documents?path=&id=` | What plugins found in such a file's contents, for the page's viewers (`SharedFileDocuments`): each installed plugin's document about the contents, by its id (`contents`), made from contents the holder may read anyway. Nothing the server read of them, as when or where a photo was taken or the camera, and none of what plugins keep about the file itself for the shelf's people. 400 for a path that is not one, 404 for a file the link does not reach. |
 | `GET plugins` | The plugins' parts in the web UI (`PluginModules`): each one's id and the addresses of its module and stylesheet, served without sign-in at addresses that name no version ([Plugins](../Plugins/Plugins.md)). `GET /api/plugins` stays for those signed in, as it names each plugin's version. |
 
 ## What a link reaches (`SharedEntries`)
@@ -72,6 +73,11 @@ live folders that are not encrypted (`WalkAsync`); an id is first turned into it
 and the file found at that path must be the one the id names. So nothing outside the folder, on another shelf,
 in the trash or encrypted is reached by an id, and a path is checked by `ShelfPath`'s rules (no `.` or `..`)
 before it is walked.
+
+What is reached is a `SharedEntries.ReachedFile`, which only that walk makes (its constructor is private),
+and every read of a file through a link takes one: its contents, its derived files and its documents. So a
+read the rule has not passed cannot be written, and a new one must take a `ReachedFile` too, rather than hand
+the shelf of the link's access to a service.
 
 Nothing a page reads names the shelf, its id, or a path from its root: paths are below what the link shares
 (`/` and its name, for a file link), and the shared folder's own name is shown but for a shelf's root, which
