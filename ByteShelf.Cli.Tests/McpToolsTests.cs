@@ -819,8 +819,8 @@ namespace ByteShelf.Cli.Tests
             string upload = await tools.CreateUploadLinkAsync("/in/q3.pdf", overwrite: true, expiresIn: "2h", shelf: "docs");
 
             IReadOnlyList<ShelfLink> links = await clients.Client.Shelf("docs").GetLinksAsync();
-            Guid shareId = links.Single(link => link.Kind == ShelfLinkKind.Share).Id;
-            Guid uploadId = links.Single(link => link.Kind == ShelfLinkKind.Upload).Id;
+            Guid shareId = links.OfType<ShareLinkListing>().Single().Id;
+            Guid uploadId = links.OfType<UploadLinkListing>().Single().Id;
             Assert.Equal(
                 $"Opens as the file's contents, for anyone who has it until {TextFormat.Time(clock.GetUtcNow().AddMinutes(30))}, unless revoked sooner: its id is {shareId:D}.",
                 shared.Split(Environment.NewLine)[1]);

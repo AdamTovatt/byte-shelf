@@ -1,4 +1,6 @@
 using ByteShelf.Server.Access.Models;
+using ByteShelf.Server.Links.Models;
+using ByteShelf.Server.Links.Services;
 using ByteShelf.Server.Shared.Errors;
 using ByteShelf.Server.Shares.Models;
 using ByteShelf.Server.Storage.Models;
@@ -116,26 +118,26 @@ namespace ByteShelf.Server.Shares.Services
         {
             return found.Target switch
             {
-                FileShareTarget target => await OpenAsync(found.Link, target),
-                FolderShareTarget target => await OpenAsync(found.Link, target),
+                FileShareTarget target => await OpenAsync(found, target),
+                FolderShareTarget target => await OpenAsync(found, target),
                 _ => throw new InvalidOperationException($"No share is defined for a {found.Target.Entry} link."),
             };
         }
 
-        /// <summary>A file link opened, as <see cref="OpenAsync(FoundLink{ShareLinkTarget})"/>.</summary>
-        public async Task<OpenedFileShare> OpenAsync(LinkRecord link, FileShareTarget target)
+        /// <summary>A file link opened, as <see cref="OpenAsync(FoundLink{ShareLinkTarget})"/>, with its target as it is narrowed.</summary>
+        public async Task<OpenedFileShare> OpenAsync(FoundLink<ShareLinkTarget> found, FileShareTarget target)
         {
-            ShelfAccess access = await _shareLinks.ResolveAsync(link, NotValid);
+            ShelfAccess access = await _shareLinks.ResolveAsync(found, NotValid);
             FileRecord file = await FindFileAsync(access.Shelf.Id, EntryReference.ForId(target.FileId), Named) ?? throw Gone();
-            return new OpenedFileShare(access, link.ExpiresAt, file);
+            return new OpenedFileShare(access, found.Link.ExpiresAt, file);
         }
 
-        /// <summary>A folder link opened, as <see cref="OpenAsync(FoundLink{ShareLinkTarget})"/>.</summary>
-        public async Task<OpenedFolderShare> OpenAsync(LinkRecord link, FolderShareTarget target)
+        /// <summary>A folder link opened, as <see cref="OpenAsync(FoundLink{ShareLinkTarget})"/>, with its target as it is narrowed.</summary>
+        public async Task<OpenedFolderShare> OpenAsync(FoundLink<ShareLinkTarget> found, FolderShareTarget target)
         {
-            ShelfAccess access = await _shareLinks.ResolveAsync(link, NotValid);
+            ShelfAccess access = await _shareLinks.ResolveAsync(found, NotValid);
             DirectoryRecord folder = await FindFolderAsync(access.Shelf.Id, EntryReference.ForId(target.DirectoryId), Named) ?? throw Gone();
-            return new OpenedFolderShare(access, link.ExpiresAt, folder);
+            return new OpenedFolderShare(access, found.Link.ExpiresAt, folder);
         }
 
         /// <summary>What the link shares, as its page first shows it.</summary>

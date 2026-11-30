@@ -1,6 +1,8 @@
 using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Access.Repositories;
+using ByteShelf.Server.Links.Services;
 using ByteShelf.Server.Shared.Errors;
+using ByteShelf.Server.Shares.Models;
 using ByteShelf.Server.Shares.Services;
 using ByteShelf.Server.Storage.Models;
 using ByteShelf.Server.Storage.Services;
@@ -10,7 +12,7 @@ using ByteShelf.Server.Users.Services;
 using ByteShelfCommon;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace ByteShelf.Server.Tests.Storage
+namespace ByteShelf.Server.Tests.Links
 {
     /// <summary>
     /// Link rows: when a link stops being found, who sees and revokes which links, and what removes a
@@ -69,6 +71,30 @@ namespace ByteShelf.Server.Tests.Storage
         }
 
         [Fact]
+        public async Task Find_UploadLinksCode_IsNoShareLink()
+        {
+            UploadLink link = await UploadLinks.CreateAsync(_admin, new CreateUploadLinkRequest { Path = "/a.txt" }.Normalize());
+
+            Assert.Null(await ShareLinks.FindAsync(ServerTestHost.SecretOf(link.Url)));
+        }
+
+        [Fact]
+        public async Task Create_UploadLink_IsItsRouteAndACode()
+        {
+            UploadLink link = await UploadLinks.CreateAsync(_admin, new CreateUploadLinkRequest { Path = "/a.txt" }.Normalize());
+
+            Assert.Matches($"^{AppBaseUrl.TrimEnd('/')}/api/upload-links/[0-9A-Za-z]{{{LinkCodes.Length}}}$", link.Url);
+        }
+
+        [Fact]
+        public async Task Create_UploadLink_KeepsOnlyTheCodesHash()
+        {
+            UploadLink link = await UploadLinks.CreateAsync(_admin, new CreateUploadLinkRequest { Path = "/a.txt" }.Normalize());
+
+            await StoredLinkCodes.AssertOnlyTheHashOfAsync(TestRoot.SessionFactory, ServerTestHost.SecretOf(link.Url));
+        }
+
+        [Fact]
         public async Task List_CallerWhoMayWrite_SeesEveryLinkNewestFirst()
         {
             ShelfFile file = await StoreTextAsync(_shelf, "/a.txt", "a");
@@ -80,13 +106,13 @@ namespace ByteShelf.Server.Tests.Storage
 
             IReadOnlyList<ShelfLink> links = await LinkService.ListAsync(writer);
 
+            Assert.Equal(new[] { writers.Id, readers.Id }, links.Select(link => link.Id));
+            UploadLinkListing upload = Assert.IsType<UploadLinkListing>(links[0]);
+            ShareLinkListing share = Assert.IsType<ShareLinkListing>(links[1]);
+            Assert.Equal(("/b.txt", true, "the report", "writer", true), (upload.Path, upload.Overwrite, upload.Description, upload.CreatedBy.Name, upload.CreatedBy.IsCaller));
             Assert.Equal(
-                new[]
-                {
-                    (writers.Id, ShelfLinkKind.Upload, "/b.txt", (Guid?)null, true, "the report", "writer", true),
-                    (readers.Id, ShelfLinkKind.Share, "/a.txt", file.Id, false, (string?)null, "reader", false),
-                },
-                links.Select(link => (link.Id, link.Kind, link.Path!, link.FileId, link.Overwrite, link.Description, link.CreatedBy.Name, link.CreatedBy.IsCaller)));
+                ("/a.txt", SharedEntryKind.File, file.Id, ShareOpens.File, "reader", false),
+                (share.Path, share.Entry, share.EntryId, share.Opens, share.CreatedBy.Name, share.CreatedBy.IsCaller));
         }
 
         [Fact]
@@ -131,11 +157,11 @@ namespace ByteShelf.Server.Tests.Storage
             await SharedEntries.CreateLinkAsync(_admin, file.Id, null, null);
 
             await FileService.MoveFileAsync(_shelf, EntryReference.ForId(file.Id), "/moved/deeper/b.txt");
-            string? moved = Assert.Single(await LinkService.ListAsync(_admin)).Path;
+            string? moved = Assert.IsType<ShareLinkListing>(Assert.Single(await LinkService.ListAsync(_admin))).Path;
             await FileService.DeleteFileAsync(_shelf, EntryReference.ForId(file.Id));
-            ShelfLink trashed = Assert.Single(await LinkService.ListAsync(_admin));
+            ShareLinkListing trashed = Assert.IsType<ShareLinkListing>(Assert.Single(await LinkService.ListAsync(_admin)));
 
-            Assert.Equal(("/moved/deeper/b.txt", null, file.Id), (moved, trashed.Path, trashed.FileId));
+            Assert.Equal(("/moved/deeper/b.txt", null, file.Id), (moved, trashed.Path, trashed.EntryId));
         }
 
         [Fact]

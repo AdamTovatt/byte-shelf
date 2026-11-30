@@ -1,9 +1,9 @@
+using ByteShelf.Server.Links.Services;
 using ByteShelf.Server.Shared.Errors;
 using ByteShelf.Server.Shared.StaticFiles;
+using ByteShelf.Server.Shares.Models;
 using ByteShelf.Server.Shares.Services;
 using ByteShelf.Server.Storage.Controllers;
-using ByteShelf.Server.Storage.Models;
-using ByteShelf.Server.Storage.Services;
 using ByteShelfCommon;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace ByteShelf.Server.Shares.Controllers
 {
     /// <summary>
-    /// A share link from <see cref="EntriesController.CreateShareLink"/>, opened without a token: the web UI's
+    /// A share link from <see cref="ShelfSharesController.CreateShareLink"/>, opened without a token: the web UI's
     /// share page for a link that opens as a page, which reads through <see cref="SharesController"/>, or the
     /// file's contents for one that opens as the file.
     /// </summary>
@@ -53,7 +53,7 @@ namespace ByteShelf.Server.Shares.Controllers
             FoundLink<ShareLinkTarget>? found = await _shareLinks.FindAsync(code);
             if (found is { Target: FileShareTarget { Opens: ShareOpens.File } target })
             {
-                OpenedFileShare share = await _sharedEntries.OpenAsync(found.Link, target);
+                OpenedFileShare share = await _sharedEntries.OpenAsync(found, target);
                 return FileContentResponse.Send(this, await _sharedEntries.OpenContentAsync(share, share.File), download);
             }
 

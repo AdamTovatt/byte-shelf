@@ -58,15 +58,15 @@ needs `Read`, so every key may make one, add-only included. It names one file or
 lifetime its maker picked, at most 7 days, or until it is revoked. It reads as its maker: the key or
 user that made it is looked up and asked `ShelfAccessResolver` again each time it is used, so it stops
 working while its maker has no access to the shelf, and for good once its key or user is deleted
-([Storage](../Storage/Storage.md#share-links-sharelinks)).
+([Links](../Links/Links.md#access-linkstoreresolveasync)).
 
-The one route that stores without a caller is `PUT /api/upload-links/{token}`, a signed link from
+The one route that stores without a caller is `PUT /api/upload-links/{code}`, a link from
 `upload-link`, which needs `Add` (`Write` for one that overwrites). It acts as its maker, checked the
 same way, so a link stops working once its key is deleted or its maker may no longer store there
 ([Storage](../Storage/Storage.md#upload-links-uploadlinks)).
 
 Every caller sees and revokes the links it made (`GET` and `DELETE links`); one with `Write` sees and
-revokes every link on the shelf ([Storage](../Storage/Storage.md#links-shelf_link-linkservice)).
+revokes every link on the shelf ([Links](../Links/Links.md#rows-shelf_link-linkservice)).
 
 ## Endpoints
 

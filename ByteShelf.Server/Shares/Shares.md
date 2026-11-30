@@ -1,7 +1,32 @@
 # Shares
 
-What a share link answers, without a token, and what its share page reads. Making, listing and revoking
-links, and how a link names its row, are in [Storage](../Storage/Storage.md#share-links-sharelinks).
+Share links: making one, what it answers without a token, and what its share page reads. Listing and
+revoking links, their codes, and the maker's access every use checks are every kind's, in [Links](../Links/Links.md).
+
+## Making a link (`ShelfSharesController`, `ShareLinks`)
+
+A link shares a file or a folder with someone who has no access, for the caller's pick of lifetime: a
+day by default, at most 7 days (`ShareLink.Lifetime.Normalize`). It is `/s/{code}`. The row names the file or
+folder by id and how the link opens (`ShareLinkTarget`: `FileShareTarget`, `FolderShareTarget`): a file's as
+its contents (`file`, the API's default, for programs and agents) or as a share page (`page`), a folder's
+always as a page. `ShareLinks` stores links; what a link may share as it is made and at each use is
+`SharedEntries`' (below).
+
+Under `/api/shelves/{shelf}`, with `Read`:
+
+| Method and route | What it does |
+|---|---|
+| `POST share-link?path=&opens=&expiresInMinutes=` | A link that shares the file or folder `path` (or `id`) names without a token for `expiresInMinutes` (1 to 10080, 1440 by default), with its `id` to revoke it by. A file's link opens as `opens`: `file`, its contents (the default), or `page`, a share page; a folder's always as a page. Making one is a read (and on a replica, a link of the replica's own); 400 for a lifetime outside those bounds or a folder asked to open as `file`, 409 for an encrypted file or a folder that is or is inside an encrypted one. |
+
+An unknown, expired or revoked code answers 404, as does a link whose file or folder is in the trash; a
+restored one keeps its id, so its unexpired links work again. A file stored over the shared one is a new
+file, so the link no longer reaches it; one encrypted or decrypted in place keeps its id, so the link
+serves its contents as they are then, and answers 409 while it is encrypted. A folder link reaches what
+is under the folder at each use, and nothing encrypted. Serving a link is recorded nowhere. A link reads
+with its maker's access ([Links](../Links/Links.md#access-linkstoreresolveasync)), and its maker must still be
+allowed to read the shelf. `ShareLinks` makes the link with `PublicAddress.LinkTo`: absolute on `APP_BASE_URL` when that is set, which
+clients keep as it is; otherwise (Development only) a path from the server's root, which each client makes
+absolute against the address it reaches the server by.
 
 ## `/s/{code}` (`ShareLinkController`)
 
@@ -21,7 +46,7 @@ links, and how a link names its row, are in [Storage](../Storage/Storage.md#shar
 ## The page's reads (`SharesController`, `/api/shares/{code}`)
 
 Only for a link that opens as a page; for one that opens as the file each is a 404. Every read opens the link
-again (`SharedEntries.OpenPageAsync`): its maker's access as it is then (`LinkAccess`), and what it shares as it
+again (`SharedEntries.OpenPageAsync`): its maker's access as it is then, and what it shares as it
 is then, so a revoked link, one run out, one whose maker lost access or whose file or folder is in the trash
 answers 404 from that read on, and one whose file or folder was encrypted since answers 409.
 

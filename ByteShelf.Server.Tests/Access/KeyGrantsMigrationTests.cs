@@ -13,6 +13,7 @@ using ByteShelf.Server.Storage.Models;
 using ByteShelf.Server.Storage.Services;
 using ByteShelf.Server.Tests.TestUtilities;
 using ByteShelfCommon;
+using DbUp.Engine;
 using EasyReasy.Database;
 using EasyReasy.Database.Mapping;
 using Microsoft.Extensions.DependencyInjection;
@@ -71,12 +72,25 @@ namespace ByteShelf.Server.Tests.Access
         }
 
         [Fact]
-        public async Task Migrate_KeyTable_LosesItsShelfAndPermissionAndKeepsTheLinkAKeyMade()
+        public async Task Migrate_KeyTable_LosesItsShelfAndPermission()
         {
             await using DbConnection connection = await _old.Root.Database.OpenConnectionAsync();
 
             Assert.Equal(new[] { "id", "name", "secret_sha256", "created_at" }, await connection.QueryAsync<string>("SELECT name FROM pragma_table_info('shelf_key') ORDER BY cid"));
             Assert.Equal(3L, await connection.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM shelf_key"));
+        }
+
+        /// <summary>Up to v0018 alone, which drops every link made before it (<c>ShareLinksMigrationTests</c>).</summary>
+        [Fact]
+        public async Task Migrate_UpToShareLinks_KeepsTheLinkAKeyMade()
+        {
+            await using TestRoot beforeShareLinks = TestRoot.CreateBefore("v0014");
+            await FillAsBeforeV0014Async(beforeShareLinks.Root.Database);
+            await using DbConnection connection = await beforeShareLinks.Root.Database.OpenConnectionAsync();
+
+            DatabaseUpgradeResult result = DatabaseMigrator.Upgrader(connection, name => string.CompareOrdinal(DatabaseMigrator.MigrationName(name), "v0018") < 0).PerformUpgrade();
+
+            Assert.Null(result.Error);
             Assert.Equal(Writer.Id.ToString("D"), await connection.ExecuteScalarAsync<string>($"SELECT created_by_key_id FROM shelf_link WHERE id = '{LinkId:D}'"));
         }
 

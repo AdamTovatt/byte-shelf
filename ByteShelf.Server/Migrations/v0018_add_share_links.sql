@@ -1,17 +1,18 @@
 -- Download links become share links (`/s/{code}`): a link shares a file or a folder, and opens as a page in
--- the web UI or as the file itself. Its URL carries a random code, of which the row keeps only the SHA-256
--- (code_hash), so reading the database never hands out a working link. Upload links keep their signed token,
--- which names the row by id.
+-- the web UI or as the file itself. Every link's URL carries a random code, of which the row keeps only the
+-- SHA-256 (code_hash), so reading the database never hands out a working link; upload links are named so too.
 --
--- The links made before carried a signed token the server no longer reads, so they are not kept: they lasted
--- at most 7 days. SQLite cannot change a CHECK, so the table is made anew with the upload links it held. As
--- before, every reference cascades, since nothing logs a link's removal.
-CREATE TABLE shelf_link_new (
+-- The links made before carried a signed token the server no longer reads, so none is kept: a download link
+-- lasted at most 7 days and an upload link at most 24 hours. SQLite cannot change a CHECK, so the table is
+-- made anew. As before, every reference cascades, since nothing logs a link's removal.
+DROP TABLE shelf_link;
+
+CREATE TABLE shelf_link (
     id TEXT PRIMARY KEY,
     shelf_id TEXT NOT NULL REFERENCES shelf(id) ON DELETE CASCADE,
     kind TEXT NOT NULL CHECK (kind IN ('share', 'upload')),
-    -- A share link's code, hashed, and what it opens as.
-    code_hash BLOB,
+    code_hash BLOB NOT NULL CHECK (length(code_hash) = 32),
+    -- What a share link opens as.
     opens TEXT,
     -- A share link's file, or its folder.
     file_id TEXT REFERENCES file(id) ON DELETE CASCADE,
@@ -26,23 +27,14 @@ CREATE TABLE shelf_link_new (
     expires_at TEXT NOT NULL,
     CONSTRAINT shelf_link_one_maker CHECK ((created_by_user_id IS NULL) <> (created_by_key_id IS NULL)),
     CONSTRAINT shelf_link_kind_target CHECK (
-        (kind = 'share' AND length(code_hash) = 32 AND path IS NULL AND overwrite IS NULL AND description IS NULL
+        (kind = 'share' AND path IS NULL AND overwrite IS NULL AND description IS NULL
             AND ((file_id IS NOT NULL AND directory_id IS NULL AND opens IN ('page', 'file'))
                 OR (file_id IS NULL AND directory_id IS NOT NULL AND opens = 'page')))
-        OR (kind = 'upload' AND code_hash IS NULL AND opens IS NULL AND file_id IS NULL AND directory_id IS NULL
+        OR (kind = 'upload' AND opens IS NULL AND file_id IS NULL AND directory_id IS NULL
             AND path IS NOT NULL AND overwrite IN (0, 1)))
 );
 
-INSERT INTO shelf_link_new (id, shelf_id, kind, path, overwrite, description, created_by_user_id, created_by_key_id, created_at, expires_at)
-SELECT id, shelf_id, kind, path, overwrite, description, created_by_user_id, created_by_key_id, created_at, expires_at
-FROM shelf_link
-WHERE kind = 'upload';
-
-DROP TABLE shelf_link;
-
-ALTER TABLE shelf_link_new RENAME TO shelf_link;
-
-CREATE UNIQUE INDEX idx_shelf_link_code_hash ON shelf_link (code_hash) WHERE code_hash IS NOT NULL;
+CREATE UNIQUE INDEX idx_shelf_link_code_hash ON shelf_link (code_hash);
 CREATE INDEX idx_shelf_link_shelf ON shelf_link (shelf_id, created_at);
 CREATE INDEX idx_shelf_link_expires_at ON shelf_link (expires_at);
 

@@ -395,6 +395,7 @@ function LinksSection({ shelf }: { shelf: string }) {
 
 /** What a link reaches: a share link's file or folder as it is now, or the place an upload link stores at. */
 function linkPlace(link: ShelfLink): string {
+  if (link.kind === 'upload') return link.path;
   return link.path ?? (link.entry === 'folder' ? 'A folder in the trash' : 'A file in the trash');
 }
 

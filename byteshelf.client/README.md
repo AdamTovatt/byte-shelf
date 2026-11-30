@@ -97,8 +97,9 @@ npm run codegen    # in a second terminal
   with the reason, until Dismiss; in a folder not shown, or hidden by a search, they are also told in a toast.
   Nothing is sent once the folder is gone from its path or not encrypted as it was read, and a password not
   given ends the rest of what was uploaded together. A file the browser has no type for is sent without one, so
-  the server types it by its name. "Copy link"
-  in a file's menu copies one that works for a day, for someone without access; where the browser
+  the server types it by its name. "Share…" in a file's or a plain folder's menu (`components/ShareDialog.tsx`)
+  asks how the link opens, a page in ByteShelf or just the file (a folder's is always a page), and how long it
+  works (an hour, a day or 7 days), then makes it and copies it, for someone without access; where the browser
   offers no clipboard (plain HTTP), the toast shows it to copy by hand. A shelf's settings show
   everyone a Links tab listing the share and upload links that have not run out (their own, or every one
   for someone who may change the shelf's files) and revoking them; only admins see the other tabs.
@@ -212,7 +213,14 @@ npm run codegen    # in a second terminal
   known, and says why when that fails, rather than treating them as no admin. Below the `md` width the sidebar becomes a drawer behind a top bar, and
   a page puts its own controls in that bar through `MobileTopBarActions`, or covers it with
   `MobileTopBarOverlay` (`components/layout/MobileTopBar.tsx`).
-- **Plugins:** once signed in, the app loads the server's plugins into the page
+- **Share pages** (`pages/SharePage.tsx`, `components/share/`): `/s/:code`, outside the signed-in app, is what a
+  link that opens as a page shows to anyone who holds it. It reads through `/api/shares/{code}` alone, with no
+  token (`services/shareService.ts`, `sharedContent` in `services/contentService.ts`), and loads the plugins
+  the link's own list names (`/api/shares/{code}/plugins`, provided as `PluginListOf` in `hooks/usePluginHost.ts`). A file link's page shows the file in the viewer the
+  preview uses (`components/preview/PreviewContent.tsx`); a folder link's lists the folder by path below the
+  shared one (`?path=`), a typed folder as a plain one, and opens a file in the preview with nothing but
+  viewing and saving.
+- **Plugins:** once signed in, or on a share page through the link's list, the app loads the server's plugins into the page
   (`lib/plugins/pluginHost.ts`, followed with `hooks/usePluginHost.ts`), each failing alone. What they
   import as `@byteshelf/plugin` is `src/plugin/index.ts`, and what their tests import as `@byteshelf/plugin/testing`
   is `src/plugin/testing.ts`, which only tests resolve (`build/pluginTests.config.ts`); `build/sharedModules.ts`

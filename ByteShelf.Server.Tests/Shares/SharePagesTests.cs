@@ -1,17 +1,14 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using ByteShelf.Server.Shared.Auth;
+using ByteShelf.Server.Links.Services;
 using ByteShelf.Server.Shares.Controllers;
 using ByteShelf.Server.Shares.Models;
 using ByteShelf.Server.Tests.TestUtilities;
 using ByteShelfClient.Encryption;
 using ByteShelfCommon;
-using EasyReasy.Database;
-using EasyReasy.Database.Mapping;
 
 namespace ByteShelf.Server.Tests.Shares
 {
@@ -63,9 +60,8 @@ namespace ByteShelf.Server.Tests.Shares
             DirectoryListing folder = (await _host.AdminClient.GetFromJsonAsync<DirectoryListing>("/api/shelves/docs/entries?path=/holiday"))!;
 
             Assert.Equal((SharedEntryKind.Folder, ShareOpens.Page), (link.Entry, link.Opens));
-            Assert.Equal(
-                (ShelfLinkKind.Share, (SharedEntryKind?)SharedEntryKind.Folder, (ShareOpens?)ShareOpens.Page, "/holiday", (Guid?)null, (Guid?)folder.Directory.Id),
-                (listed.Kind, listed.Entry, listed.Opens, listed.Path, listed.FileId, listed.DirectoryId));
+            ShareLinkListing share = Assert.IsType<ShareLinkListing>(listed);
+            Assert.Equal((SharedEntryKind.Folder, ShareOpens.Page, "/holiday", folder.Directory.Id), (share.Entry, share.Opens, share.Path, share.EntryId));
         }
 
         [Fact]
@@ -76,7 +72,7 @@ namespace ByteShelf.Server.Tests.Shares
 
             IReadOnlyList<ShelfLink> listed = (await _host.AdminClient.GetFromJsonAsync<IReadOnlyList<ShelfLink>>("/api/shelves/docs/links"))!;
 
-            Assert.Equal(new[] { "/", "/holiday/day 1" }, listed.Select(link => link.Path).Order(StringComparer.Ordinal));
+            Assert.Equal(new[] { "/", "/holiday/day 1" }, listed.Cast<ShareLinkListing>().Select(link => link.Path).Order(StringComparer.Ordinal));
         }
 
         [Fact]
@@ -92,7 +88,7 @@ namespace ByteShelf.Server.Tests.Shares
         {
             ShareLink link = await ShareAsync("/holiday");
 
-            Assert.Matches($"^/s/[0-9A-Za-z]{{{ShareCodes.Length}}}$", link.Url);
+            Assert.Matches($"^/s/[0-9A-Za-z]{{{LinkCodes.Length}}}$", link.Url);
         }
 
         [Fact]
@@ -117,17 +113,8 @@ namespace ByteShelf.Server.Tests.Shares
         public async Task CreateLink_KeepsOnlyTheCodesHash()
         {
             ShareLink link = await ShareAsync("/holiday");
-            string code = CodeOf(link);
 
-            await using IDbSession session = await _host.TestRoot.SessionFactory.CreateSessionAsync();
-            IEnumerable<string> columns = await session.Connection.QueryAsync<string>("SELECT name FROM pragma_table_info('shelf_link') ORDER BY cid");
-            string row = await session.Connection.QuerySingleAsync<string>(
-                "SELECT " + string.Join(" || '|' || ", columns.Select(column => $"COALESCE(CAST({column} AS TEXT), '')")) + " FROM shelf_link");
-            string hash = await session.Connection.QuerySingleAsync<string>("SELECT hex(code_hash) FROM shelf_link");
-
-            Assert.Equal(Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(code))), hash);
-            Assert.DoesNotContain(code, row, StringComparison.Ordinal);
-            Assert.DoesNotContain(Convert.ToHexString(Encoding.ASCII.GetBytes(code)), row + hash, StringComparison.OrdinalIgnoreCase);
+            await StoredLinkCodes.AssertOnlyTheHashOfAsync(_host.TestRoot.SessionFactory, CodeOf(link));
         }
 
         [Fact]

@@ -1,6 +1,6 @@
+using ByteShelf.Server.Links;
 using ByteShelf.Server.Replication;
 using ByteShelf.Server.Shared;
-using ByteShelf.Server.Shared.Auth;
 using ByteShelf.Server.Storage.Repositories;
 using ByteShelf.Server.Storage.Services;
 
@@ -17,10 +17,7 @@ namespace ByteShelf.Server.Storage
             services.AddSingleton<ObjectStore>();
             services.AddSingleton<StagingArea>();
             services.AddSingleton<UploadLocks>();
-            services.AddSingleton<LinkTokens>();
-            services.AddScoped<UploadLinks>();
-            services.AddScoped<LinkAccess>();
-            services.AddScoped<ILinkService, LinkService>();
+            services.AddLinkKind<UploadLinks>();
             services.AddSingleton<MaintenanceGate>();
 
             services.AddScoped<IShelfRepository, ShelfRepository>();
@@ -29,7 +26,6 @@ namespace ByteShelf.Server.Storage
             services.AddScoped<IPlainContentsRepository, PlainContentsRepository>();
             services.AddScoped<IUploadRepository, UploadRepository>();
             services.AddScoped<ITrashRepository, TrashRepository>();
-            services.AddScoped<ILinkRepository, LinkRepository>();
 
             services.AddScoped<ShelfTree>();
             services.AddScoped<ShelfEncryption>();

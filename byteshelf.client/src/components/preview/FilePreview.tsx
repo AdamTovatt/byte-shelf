@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { Button, Icon, Modal, getErrorMessage, iconMap } from '../../ui';
+import { useMemo, useState } from 'react';
+import { Modal, getErrorMessage, iconMap } from '../../ui';
 import type { DerivedReader } from '../../lib/derived/derivedReader';
 import { BackdropClick } from '../../lib/preview/backdropClick';
 import type { Steps } from '../../lib/preview/neighbours';
@@ -11,21 +11,17 @@ import type { FileActions } from '../../hooks/useFileActions';
 import { useDerivedReaders, type DerivedOf } from '../../hooks/useDerivedReaders';
 import { useNoPullToRefresh } from '../../hooks/useNoPullToRefresh';
 import { useSwipe } from '../../hooks/useSwipe';
-import { usePluginsAwaited } from '../../hooks/usePluginHost';
-import { usePreviewContents } from '../../hooks/usePreviewContents';
-import { useViewers } from '../../hooks/useViewers';
-import { formatBytes } from '../../lib/format';
 import { isPlainKey, isTypingTarget } from '../../lib/keys';
-import { openable, type OpenableFile, type ReadableFile } from '../../services/fileReading';
+import type { ReadableFile } from '../../services/fileReading';
 import type { ShelfFile } from '../../services/shelfService';
 import { FileDetailsDialog } from '../FileDetailsDialog';
 import { openFile, opensInTab, saveFiles } from '../fileOpening';
 import { FileActionsMenu } from './FileActionsMenu';
 import { BarButton, FloatingBars } from './FloatingBars';
-import { PreviewFailure } from './PreviewFailure';
+import { useShownFile } from '../../hooks/useShownFile';
+import { PreviewContent } from './PreviewContent';
 import { PreviewMessage } from './PreviewMessage';
 import { PreviewSpinner } from './PreviewSpinner';
-import { ViewerChain } from './ViewerChain';
 
 interface FilePreviewProps extends ShownPreview {
   /** The shelf the file is live on, whose record of it Details shows; absent for one that is not. */
@@ -41,15 +37,11 @@ interface FilePreviewProps extends ShownPreview {
  */
 export function FilePreview({ previewed, error, steps, previous, next, onClose, detailsOn, actions, asksPassword }: FilePreviewProps) {
   const [detailing, setDetailing] = useState(false);
-  const viewers = useViewers();
-  const awaitsPlugins = usePluginsAwaited();
   const file = previewed?.file;
-  const match = file ? viewers.viewerFor(file) : null;
-  const shownBy = match?.viewers.length ? match.viewers : null;
-  const { contents, readWhole } = usePreviewContents(shownBy ? previewed : null, asksPassword);
-  const [derived, previousDerived, nextDerived] = useDerivedReaders([shownBy ? derivedOf(previewed) : null, derivedOf(previous), derivedOf(next)]);
+  const shownFile = useShownFile(previewed, asksPassword);
+  const [derived, previousDerived, nextDerived] = useDerivedReaders([shownFile.shownBy ? derivedOf(previewed) : null, derivedOf(previous), derivedOf(next)]);
   const neighbours = useMemo(() => [...neighbour(previous?.file, previousDerived), ...neighbour(next?.file, nextDerived)], [previous?.file, previousDerived, next?.file, nextDerived]);
-  const target = previewed && openable(previewed, readWhole ?? undefined);
+  const { target } = shownFile;
   const swipes: Swipes = { onLeft: steps?.toNext, onRight: steps?.toPrevious, onDown: onClose };
   const swipe = useSwipe(swipes);
   const host = useViewerPreviewHost();
@@ -90,7 +82,7 @@ export function FilePreview({ previewed, error, steps, previous, next, onClose, 
         <div className="flex min-h-0 flex-1 flex-col" {...swipe}>
           <BackdropClick.Provider value={onClose}>
             <ZoomedSwipe.Provider value={swipes}>
-              {target ? shown(target) : error ? <PreviewMessage message={getErrorMessage(error, 'Could not load the file.')} /> : <PreviewSpinner />}
+              {target ? <PreviewContent shown={shownFile} target={target} derived={derived} neighbours={neighbours} /> : error ? <PreviewMessage message={getErrorMessage(error, 'Could not load the file.')} /> : <PreviewSpinner />}
             </ZoomedSwipe.Provider>
           </BackdropClick.Provider>
         </div>
@@ -99,45 +91,6 @@ export function FilePreview({ previewed, error, steps, previous, next, onClose, 
       {file && detailing && detailsOn !== undefined && <FileDetailsDialog shelf={detailsOn} file={file} onClose={() => setDetailing(false)} />}
     </Modal>
   );
-
-  function shown(of: OpenableFile): ReactNode {
-    const download = <Button variant="secondary" icon={<Icon icon={iconMap.download} size={16} />} onClick={() => void saveFiles([of])}>Download</Button>;
-    // A plugin still loading may show it, or show it better.
-    if (awaitsPlugins) return <PreviewSpinner />;
-
-    const openInTab = opensInTab(of.file) && <Button variant="secondary" icon={<Icon icon={iconMap.openInTab} size={16} />} onClick={() => void openFile(of)}>Open in new tab</Button>;
-    const noPreview = (message: string) => <PreviewMessage message={message} action={<div className="flex gap-2">{openInTab}{download}</div>} />;
-    if (!shownBy || !derived) return noPreview(match?.unavailable ?? 'There is no preview of files of this type.');
-
-    if (contents.status === 'reading') return <PreviewSpinner />;
-    if (contents.status === 'waiting') {
-      return (
-        <PreviewMessage
-          message={`The whole file, ${formatBytes(of.file.sizeBytes)}, is read into the browser to show it.`}
-          action={<Button onClick={contents.read}>Load</Button>}
-        />
-      );
-    }
-    if (contents.status === 'locked') {
-      const message = contents.error === null ? 'This file is encrypted.' : getErrorMessage(contents.error, 'Could not unlock the file.');
-      return <PreviewMessage message={message} action={<Button onClick={contents.unlock}>Unlock</Button>} />;
-    }
-    if (contents.status === 'failed') {
-      return <PreviewFailure error={contents.error} onTryAgain={contents.retry} />;
-    }
-
-    return (
-      <ViewerChain
-        viewers={shownBy}
-        file={of.file}
-        content={contents.reader}
-        derived={derived}
-        neighbours={neighbours}
-        failed={<PreviewMessage message="The viewer failed while showing this file." action={download} />}
-        none={noPreview(match?.unavailable ?? 'No other viewer shows this file.')}
-      />
-    );
-  }
 }
 
 function derivedOf(readable: ReadableFile | null): DerivedOf | null {

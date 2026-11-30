@@ -214,9 +214,9 @@ namespace ByteShelf.Server.Tests.Shares
             ShareLink own = (await made.Content.ReadFromJsonAsync<ShareLink>())!;
             await CreateLinkAsync("/a.txt");
 
-            ShelfLink listed = Assert.Single((await key.GetFromJsonAsync<IReadOnlyList<ShelfLink>>("/api/shelves/docs/links"))!);
+            ShareLinkListing listed = Assert.IsType<ShareLinkListing>(Assert.Single((await key.GetFromJsonAsync<IReadOnlyList<ShelfLink>>("/api/shelves/docs/links"))!));
 
-            Assert.Equal((own.Id, ShelfLinkKind.Share, "/a.txt", LinkMakerKind.Key, true, own.ExpiresAt), (listed.Id, listed.Kind, listed.Path, listed.CreatedBy.Kind, listed.CreatedBy.IsCaller, listed.ExpiresAt));
+            Assert.Equal((own.Id, "/a.txt", LinkMakerKind.Key, true, own.ExpiresAt), (listed.Id, listed.Path, listed.CreatedBy.Kind, listed.CreatedBy.IsCaller, listed.ExpiresAt));
         }
 
         [Fact]

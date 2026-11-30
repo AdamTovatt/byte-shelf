@@ -17,8 +17,8 @@ photo encrypted in place loses its row at once, and its position and camera must
 primary or a replica, for the compaction window below. A plugin's document may be 64 KiB and written any
 number of times, so its earlier states would grow the log without a bound.
 
-Download and upload links (`shelf_link`) are not logged: each server keeps the links it signed
-itself, and the database removes one with what it names ([Storage](../Storage/Storage.md#links-shelf_link-linkservice)).
+Share and upload links (`shelf_link`) are not logged: each server keeps the links it made itself, and
+the database removes one with what it names ([Links](../Links/Links.md#rows-shelf_link-linkservice)).
 
 The repositories' own write methods append the row, inside the transaction that made the change
 (`IChangeLogRepository.AppendAsync` takes the session and never opens its own). A write and its row

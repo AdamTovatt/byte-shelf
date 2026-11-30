@@ -1,4 +1,6 @@
 using System.Net;
+using System.Reflection;
+using System.Text.Json.Serialization;
 using ByteShelf.Server.Access;
 using ByteShelf.Server.Backup.Services;
 using ByteShelf.Server.ChangeLog;
@@ -6,6 +8,7 @@ using ByteShelf.Server.Derived;
 using ByteShelf.Server.Email;
 using ByteShelf.Server.Invalidation;
 using ByteShelf.Server.Jobs;
+using ByteShelf.Server.Links;
 using ByteShelf.Server.Mcp;
 using ByteShelf.Server.Metadata;
 using ByteShelf.Server.Metadata.Services;
@@ -186,6 +189,7 @@ namespace ByteShelf.Server
             services.AddUserServices(settings.JwtSecret);
             services.AddJobServices();
             services.AddChangeLogServices();
+            services.AddLinkServices();
             services.AddStorageServices(settings.Storage);
             services.AddPluginProcesses();
             services.AddMetadataServices();
@@ -334,6 +338,14 @@ namespace ByteShelf.Server
                 // So does a filter on a plugin's field, and a plugin's document is the object it holds.
                 options.MapType<PluginFieldFilter>(() => new OpenApiSchema { Type = "string" });
                 options.MapType<PluginDocument>(() => new OpenApiSchema { Type = "object", AdditionalProperties = new OpenApiSchema() });
+
+                // A type with kinds ([JsonPolymorphic], such as ShelfLink) as System.Text.Json writes it: one of
+                // its [JsonDerivedType]s, told apart by the discriminator it names.
+                options.UseOneOfForPolymorphism();
+                options.SelectSubTypesUsing(type => type.GetCustomAttributes<JsonDerivedTypeAttribute>(inherit: false).Select(derived => derived.DerivedType));
+                options.SelectDiscriminatorNameUsing(type => type.GetCustomAttribute<JsonPolymorphicAttribute>(inherit: false)?.TypeDiscriminatorPropertyName);
+                options.SelectDiscriminatorValueUsing(subType => subType.BaseType?.GetCustomAttributes<JsonDerivedTypeAttribute>(inherit: false)
+                    .FirstOrDefault(derived => derived.DerivedType == subType)?.TypeDiscriminator?.ToString());
             });
 
             return mvc;

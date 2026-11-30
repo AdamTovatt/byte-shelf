@@ -13,6 +13,7 @@ import { ShelfSettingsPage } from './pages/ShelfSettingsPage';
 import { UsersPage } from './pages/UsersPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { ReplicationPage } from './pages/ReplicationPage';
+import { SharePage } from './pages/SharePage';
 import { CleanupBoundary } from './components/CleanupBoundary';
 import { NewVersionBanner } from './components/NewVersionBanner';
 import { StartupToast } from './components/StartupToast';
@@ -60,6 +61,8 @@ function AppRoutes() {
       <Route path={ROUTES.LOGIN} element={isAuthenticated ? <Navigate to={ROUTES.HOME} replace /> : <LoginPage />} />
       <Route path={ROUTES.FORGOT_PASSWORD} element={<ForgotPasswordPage />} />
       <Route path={ROUTES.RESET_PASSWORD} element={<ResetPasswordPage />} />
+      {/* Anyone's who holds the link, signed in or not, and nothing of the signed-in app's around it. */}
+      <Route path={ROUTES.SHARE} element={<SharePage />} />
       <Route element={<ProtectedRoute />}>
         <Route path={ROUTES.HOME} element={<ShelvesPage />} />
         <Route path={SHELF_ROUTE_PATTERNS.shelf} element={<ShelfPage />} />

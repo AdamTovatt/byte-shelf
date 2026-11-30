@@ -142,7 +142,8 @@ URL is made absolute as a share link's is.
 
 Both kinds of link read or store with the access of whoever made them, checked again on every use,
 and each answers its `Id`. `GetLinksAsync` lists the shelf's links that have not run out, without
-their URLs: those this client made, or every one when it may write on the shelf. `RevokeLinkAsync`
+their URLs, each a `ShareLinkListing` or an `UploadLinkListing`: those this client made, or every one when
+it may write on the shelf. `RevokeLinkAsync`
 ends one by its id, under the same rule, so no request made with it from then on is served; a replica keeps and revokes its own links. A link
 meant to be read once is one with a short lifetime, revoked after it was read. The in-memory client
 keeps its links per shelf and lists every one, as it acts as an admin.

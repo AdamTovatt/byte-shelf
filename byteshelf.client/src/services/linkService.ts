@@ -1,7 +1,10 @@
 import { apiClient, unwrapNoContentResponse, unwrapResponse } from './apiClient';
 import type { components } from '../types/api';
 
-export type ShelfLink = components['schemas']['ShelfLink'];
+export type ShareLinkListing = components['schemas']['ShareLinkListing'];
+export type UploadLinkListing = components['schemas']['UploadLinkListing'];
+/** A link as listed, told apart by its `kind`. */
+export type ShelfLink = ShareLinkListing | UploadLinkListing;
 export type ShareLink = components['schemas']['ShareLink'];
 export type ShareOpens = components['schemas']['ShareOpens'];
 

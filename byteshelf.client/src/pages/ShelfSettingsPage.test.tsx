@@ -10,7 +10,7 @@ import { SHELF_ROUTE_PATTERNS } from '../lib/shelfPaths';
 import { installFakeWebLocks } from '../test/fakeWebLocks';
 import { inAnHour, json, stubServer } from '../test/fakeServer';
 import type { ShelfKeyGrantInfo, ShelfKeyInfo } from '../services/accessService';
-import type { ShelfLink } from '../services/linkService';
+import type { ShareLinkListing, ShelfLink } from '../services/linkService';
 import type { UserInfo } from '../services/userService';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -18,15 +18,13 @@ import type { UserInfo } from '../services/userService';
 const ADMIN: UserInfo = { id: 'a', email: 'admin@example.com', displayName: 'Admin', roles: ['admin'] };
 const MEMBER: UserInfo = { id: 'm', email: 'ada@example.com', displayName: 'Ada', roles: [] };
 
-const SHARE_LINK: ShelfLink = {
+const SHARE_LINK: ShareLinkListing = {
   id: 'l1',
   kind: 'share',
   entry: 'file',
+  entryId: 'f',
   opens: 'file',
   path: '/reports/q3.pdf',
-  fileId: 'f',
-  overwrite: false,
-  description: null,
   createdBy: { kind: 'user', id: 'm', name: 'Ada', isCaller: true },
   createdAt: '2026-11-02T00:00:00Z',
   expiresAt: '2026-11-03T00:00:00Z',
@@ -36,7 +34,6 @@ const UPLOAD_LINK: ShelfLink = {
   id: 'l2',
   kind: 'upload',
   path: '/in/scan.pdf',
-  fileId: null,
   overwrite: true,
   description: null,
   createdBy: { kind: 'key', id: 'k', name: 'backup job', isCaller: false },
@@ -45,7 +42,7 @@ const UPLOAD_LINK: ShelfLink = {
 };
 
 /** A share link to a file now in the trash, which has no path to show. */
-const TRASHED_LINK: ShelfLink = { ...SHARE_LINK, id: 'l3', path: null, fileId: 'g' };
+const TRASHED_LINK: ShelfLink = { ...SHARE_LINK, id: 'l3', path: null, entryId: 'g' };
 
 const DOCS_GRANT: ShelfKeyGrantInfo = { keyId: 'k', shelfId: 's', shelfName: 'docs', permission: 'addOnly', createdAt: '2026-11-02T00:00:00Z', updatedAt: '2026-11-02T00:00:00Z' };
 const PHOTOS_GRANT: ShelfKeyGrantInfo = { keyId: 'k', shelfId: 'p', shelfName: 'photos', permission: 'read', createdAt: '2026-11-02T00:00:00Z', updatedAt: '2026-11-02T00:00:00Z' };

@@ -29,7 +29,7 @@ One folder, named by `BYTESHELF_ROOT`, holds the whole instance:
   objects/ab/cd/<sha256>    file contents, stored whole and never modified
   staging/                  uploads in progress
   derived/                  what plugins made from file contents, made again when it is gone, and where their processes work
-  keys/                     secrets the server generates for itself (jwt-secret, and link-secret for download and upload links)
+  keys/                     secrets the server generates for itself (jwt-secret)
 ```
 
 Nothing lives outside it, so a zip of a stopped server's root is a complete copy; `--backup` writes a
@@ -97,7 +97,7 @@ dotnet run --project ByteShelf.Cli -- shelves
 
 - [DEPLOYMENT.md](DEPLOYMENT.md): installing, environment variables, reverse proxy, plugins, replicas, backups, deleted data.
 - Server domains: [Storage](ByteShelf.Server/Storage/Storage.md), [Shelves](ByteShelf.Server/Storage/Shelves.md),
-  [Shares](ByteShelf.Server/Shares/Shares.md),
+  [Shares](ByteShelf.Server/Shares/Shares.md), [Links](ByteShelf.Server/Links/Links.md),
   [Access](ByteShelf.Server/Access/Access.md), [Change log](ByteShelf.Server/ChangeLog/ChangeLog.md),
   [Users](ByteShelf.Server/Users/Users.md),
   [Jobs](ByteShelf.Server/Jobs/Jobs.md), [Email](ByteShelf.Server/Email/Email.md),

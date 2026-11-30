@@ -29,6 +29,12 @@ namespace ByteShelf.Server.Access.Services
         }
 
         /// <inheritdoc />
+        public async Task<ShelfAccess?> FindAsync(ShelfCaller caller, Guid shelfId)
+        {
+            return await _shelfRepository.GetByIdAsync(shelfId) is Shelf shelf ? await GetAccessOnOneAsync(caller, shelf) : null;
+        }
+
+        /// <inheritdoc />
         public async Task<IReadOnlyList<ShelfAccess>> GetAccessesAsync(ShelfCaller caller)
         {
             IReadOnlyList<Shelf> shelves = await _shelfRepository.GetAllAsync();

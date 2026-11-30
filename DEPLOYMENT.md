@@ -125,14 +125,15 @@ contents again ([Metadata](ByteShelf.Server/Metadata/Metadata.md)).
 | `BYTESHELF_TRUSTED_PROXIES` | behind a proxy | Comma-separated IPs or CIDR ranges of the reverse proxies in front of the server. Their `X-Forwarded-For` and `X-Forwarded-Proto` are believed, so rate limits and the sign-in delay count each client rather than the proxy. Loopback is always trusted. |
 | `ASPNETCORE_URLS` | no | Where Kestrel listens. |
 
-Two secrets are generated into `keys/` on first start, readable by the owner only: `jwt-secret`
-signs sign-ins, `link-secret` signs links that work without signing in: the share links any key or
-user with read access can make for up to 7 days, and the upload links any key or user that may store can make for up to 24 hours. They travel with the root,
-so a copied or restored root keeps its sign-ins and its unexpired links, share links included. A
-single link is revoked in the web UI's shelf settings (Links), with `byteshelf link revoke`, or with
-the API; deleting `link-secret` and restarting ends every link at once, and a new secret is
-generated. A link works only in the token form of the version that made it: an upgrade that changes
-that form ends every link made before it, and its release notes say so.
+A secret is generated into `keys/` on first start, readable by the owner only: `jwt-secret` signs
+sign-ins. It travels with the root, so a copied or restored root keeps its sign-ins.
+
+Links that work without signing in, the share links any key or user with read access can make for up to
+7 days and the upload links any key or user that may store can make for up to 24 hours, need no secret:
+each carries a random code, of which the database keeps only the hash. A copied or restored root keeps its
+unexpired links. A single link is revoked in the web UI's shelf settings (Links), with
+`byteshelf link revoke`, or with the API. An upgrade that changes the form of links ends every link made
+before it, and its release notes say so.
 
 ## Email
 

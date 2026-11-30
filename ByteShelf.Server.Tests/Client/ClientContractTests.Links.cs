@@ -19,13 +19,11 @@ namespace ByteShelf.Server.Tests.Client
 
             IReadOnlyList<ShelfLink> links = await Shelf.GetLinksAsync();
 
-            Assert.Equal(
-                new[]
-                {
-                    (upload.Id, ShelfLinkKind.Upload, "/in/b.txt", (Guid?)null, true, "the report", upload.ExpiresAt),
-                    (download.Id, ShelfLinkKind.Share, "/a.txt", file.Id, false, (string?)null, download.ExpiresAt),
-                },
-                links.Select(link => (link.Id, link.Kind, link.Path!, link.FileId, link.Overwrite, link.Description, link.ExpiresAt)));
+            Assert.Equal(new[] { (upload.Id, upload.ExpiresAt), (download.Id, download.ExpiresAt) }, links.Select(link => (link.Id, link.ExpiresAt)));
+            UploadLinkListing listedUpload = Assert.IsType<UploadLinkListing>(links[0]);
+            ShareLinkListing listedShare = Assert.IsType<ShareLinkListing>(links[1]);
+            Assert.Equal(("/in/b.txt", true, "the report"), (listedUpload.Path, listedUpload.Overwrite, listedUpload.Description));
+            Assert.Equal(("/a.txt", SharedEntryKind.File, file.Id, ShareOpens.File), (listedShare.Path, listedShare.Entry, listedShare.EntryId, listedShare.Opens));
             Assert.All(links, link => Assert.Equal((LinkMakerKind.User, true), (link.CreatedBy.Kind, link.CreatedBy.IsCaller)));
         }
 
@@ -36,9 +34,9 @@ namespace ByteShelf.Server.Tests.Client
             await Shelf.CreateShareLinkAsync("/a.txt");
             await Shelf.DeleteFileAsync("/a.txt");
 
-            ShelfLink listed = Assert.Single(await Shelf.GetLinksAsync());
+            ShareLinkListing listed = Assert.IsType<ShareLinkListing>(Assert.Single(await Shelf.GetLinksAsync()));
 
-            Assert.Equal((null, file.Id), (listed.Path, listed.FileId));
+            Assert.Equal((null, file.Id), (listed.Path, listed.EntryId));
         }
 
         [Fact]

@@ -11,15 +11,18 @@ import { quarteredImage, recordFrames, recordPlaces, watchLoaded } from './frame
 // reload (the server's live updates reaching the query cache), and a download through a link the
 // browser follows without a token.
 
-/** The contexts a test signed in with, closed as it ends: each holds a stream of live updates, of which the server lets one user have 10. */
-const signedIn: BrowserContext[] = [];
+/**
+ * The contexts a test opened, closed as it ends: each signed-in one holds a stream of live updates, of which the
+ * server lets one user have 10.
+ */
+const toClose: BrowserContext[] = [];
 test.afterEach(async () => {
-  await Promise.all(signedIn.splice(0).map((context) => context.close()));
+  await Promise.all(toClose.splice(0).map((context) => context.close()));
 });
 
 async function signIn(browser: Browser): Promise<Page> {
   const context = await browser.newContext({ acceptDownloads: true });
-  signedIn.push(context);
+  toClose.push(context);
   const page = await context.newPage();
   await page.goto('/login');
   await page.getByLabel('Email').fill(ADMIN_EMAIL);
@@ -217,6 +220,36 @@ test('a Markdown file is previewed by the plugin that takes it', async ({ browse
 
   await preview.getByRole('button', { name: 'Source' }).click();
   await expect(preview.getByText('<b>markup</b>', { exact: false })).toBeVisible();
+});
+
+test('a link shared as a page shows its file, signed out, in the viewer of the plugin that takes it', async ({ browser }) => {
+  const page = await signIn(browser);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'New shelf' }).click();
+  await page.getByLabel('Name').fill('shared');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(page).toHaveURL('/shelves/shared');
+  await upload(page, [{ name: 'notes.md', mimeType: 'text/markdown', buffer: Buffer.from('# Shared title\n\nRead without signing in.\n') }]);
+  await untilStored(page, 'notes.md');
+
+  await page.getByRole('button', { name: 'Actions for notes.md' }).click();
+  await page.getByText('Share…').click();
+  const dialog = page.getByRole('dialog', { name: 'Share notes.md' });
+  await expect(dialog.getByRole('radio', { name: /^Page in ByteShelf/ })).toBeChecked();
+  await dialog.getByRole('button', { name: 'Copy link' }).click();
+  await expect(page.getByText('Copied a link to')).toBeVisible();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+
+  // A context of its own, which has never signed in.
+  const stranger = await browser.newContext();
+  toClose.push(stranger);
+  const shared = await stranger.newPage();
+  await shared.goto(link);
+  await expect(shared.getByRole('heading', { name: 'notes.md', level: 1 })).toBeVisible();
+  await expect(shared.getByText('shared with you from ByteShelf')).toBeVisible();
+  await expect(shared.getByRole('heading', { name: 'Shared title' })).toBeVisible();
+  await expect(shared.getByText('Read without signing in.')).toBeVisible();
+  await expect(shared).toHaveURL(link);
 });
 
 // What only a browser shows for a folder type: a plugin's viewer in place of the listing, reading and storing

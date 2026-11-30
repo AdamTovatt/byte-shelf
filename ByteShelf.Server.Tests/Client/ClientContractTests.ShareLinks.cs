@@ -70,13 +70,12 @@ namespace ByteShelf.Server.Tests.Client
             await UploadTextAsync("/photos/a.txt", "a");
 
             ShareLink link = await Shelf.CreateShareLinkAsync("/photos");
-            ShelfLink listed = Assert.Single(await Shelf.GetLinksAsync());
+            ShareLinkListing listed = Assert.IsType<ShareLinkListing>(Assert.Single(await Shelf.GetLinksAsync()));
 
             Assert.Equal((SharedEntryKind.Folder, ShareOpens.Page), (link.Entry, link.Opens));
             Assert.Equal(
-                (link.Id, ShelfLinkKind.Share, (SharedEntryKind?)SharedEntryKind.Folder, (ShareOpens?)ShareOpens.Page, "/photos", (Guid?)null),
-                (listed.Id, listed.Kind, listed.Entry, listed.Opens, listed.Path, listed.FileId));
-            Assert.Equal((await Shelf.ListAsync("/photos")).Directory.Id, listed.DirectoryId);
+                (link.Id, SharedEntryKind.Folder, ShareOpens.Page, "/photos", (await Shelf.ListAsync("/photos")).Directory.Id),
+                (listed.Id, listed.Entry, listed.Opens, listed.Path, listed.EntryId));
         }
 
         [Fact]
@@ -96,7 +95,7 @@ namespace ByteShelf.Server.Tests.Client
             await Shelf.CreateShareLinkAsync("/photos");
             await Shelf.DeleteDirectoryAsync("/photos");
 
-            ShelfLink listed = Assert.Single(await Shelf.GetLinksAsync());
+            ShareLinkListing listed = Assert.IsType<ShareLinkListing>(Assert.Single(await Shelf.GetLinksAsync()));
 
             Assert.Null(listed.Path);
         }

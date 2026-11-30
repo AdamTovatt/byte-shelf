@@ -4,11 +4,11 @@ using ByteShelf.Server.Tests.TestUtilities;
 using EasyReasy.Database.Mapping;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace ByteShelf.Server.Tests.Storage
+namespace ByteShelf.Server.Tests.Links
 {
     /// <summary>
-    /// Migration v0018 on a database made before it: the download links, whose signed tokens the server no
-    /// longer reads, are dropped, and the upload links are kept as they were.
+    /// Migration v0018 on a database made before it: the links, download and upload alike, whose signed tokens
+    /// the server no longer reads, are dropped, and a row is kept only with its code's hash.
     /// </summary>
     public sealed class ShareLinksMigrationTests : IAsyncLifetime
     {
@@ -44,14 +44,23 @@ namespace ByteShelf.Server.Tests.Storage
         }
 
         [Fact]
-        public async Task Migrate_DropsTheDownloadLinksAndKeepsTheUploadLinks()
+        public async Task Migrate_DropsEveryLinkMadeBefore()
         {
             await using DbConnection connection = await _old.Root.Database.OpenConnectionAsync();
 
-            IEnumerable<string> rows = await connection.QueryAsync<string>(
-                "SELECT id || ' ' || kind || ' ' || path || ' ' || overwrite || ' ' || description || ' ' || (code_hash IS NULL AND opens IS NULL) FROM shelf_link");
+            Assert.Equal(0, await connection.QuerySingleAsync<long>("SELECT count(*) FROM shelf_link"));
+        }
 
-            Assert.Equal($"{UploadLink:D} upload /in/a.txt 1 the report 1", Assert.Single(rows));
+        [Fact]
+        public async Task Migrate_UploadLinkWithoutACodesHash_IsRefused()
+        {
+            await using DbConnection connection = await _old.Root.Database.OpenConnectionAsync();
+            string now = StoredInstant.ToText(TestInstants.Now);
+
+            DbException refused = await Assert.ThrowsAnyAsync<DbException>(() => connection.ExecuteAsync(
+                $"INSERT INTO shelf_link (id, shelf_id, kind, path, overwrite, created_by_key_id, created_at, expires_at) VALUES ('{UploadLink:D}', '{Docs:D}', 'upload', '/in/a.txt', 1, '{Key:D}', '{now}', '{now}')"));
+
+            Assert.Contains("NOT NULL constraint failed: shelf_link.code_hash", refused.Message, StringComparison.Ordinal);
         }
     }
 }
