@@ -2,6 +2,9 @@ import type { PluginView } from '../../services/pluginService';
 import { partsOf, type PluginParts } from './pluginDefinition';
 import { getErrorMessage } from '../../ui';
 
+/** A plugin as the server lists it to load: where its module and its stylesheet are, when it has a part in the web UI. */
+export type ListedPlugin = Pick<PluginView, 'id' | 'moduleUrl' | 'stylesheetUrl'>;
+
 /** A loaded plugin and what it adds. */
 export interface RunningPlugin extends PluginParts {
   id: string;
@@ -50,7 +53,7 @@ export class PluginHost {
   };
 
   /** Loads those of `plugins` that have a part in the web UI and were not loaded before; resolves when each is loaded or skipped. */
-  async load(plugins: readonly PluginView[]): Promise<void> {
+  async load(plugins: readonly ListedPlugin[]): Promise<void> {
     await Promise.all(plugins.map(async ({ id, moduleUrl, stylesheetUrl }) => {
       if (!moduleUrl || this.started.has(id)) return;
       this.started.add(id);

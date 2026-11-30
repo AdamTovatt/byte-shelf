@@ -1,6 +1,7 @@
-// A file's contents, as the web UI reads, opens and saves them. Never through a public link: a
+// A file's contents, as the web UI reads, opens and saves them. A shelf's never through a public link: a
 // navigation (a tab, a save) or an element that loads a file (an image, a player, a frame) carries the
 // session's token in a cookie the server sets at sign-in and renewal, and a fetch carries it in the header.
+// A share link's page reads what the link shares through the link alone, with no token (`sharedContent`).
 
 import { apiUrl, authorizedFetch, throwIfFailed } from './apiClient';
 import { hasFreshCookie } from './authService';
@@ -26,8 +27,9 @@ export function isBlobBacked(file: ShelfFile): boolean {
 }
 
 /**
- * Where a file's contents are read from, opened and saved: the shelf as it is (`liveContent`), or one
- * deletion in its trash (`deletedContent`), which gives a file back without restoring it.
+ * Where a file's contents are read from, opened and saved: the shelf as it is (`liveContent`), one
+ * deletion in its trash (`deletedContent`), which gives a file back without restoring it, or what a share
+ * link reaches (`sharedContent`).
  */
 export interface ContentSource {
   /**
@@ -66,14 +68,12 @@ export interface DerivedSource {
 /** The shelf's live files. */
 export function liveContent(shelf: string): ContentSource {
   return {
-    navigationUrl: async (id, download) => {
-      await requireFreshCookie();
-      return apiUrl('/api/open/{shelf}/content', { shelf }, contentQuery(id, download));
-    },
-    ...readsOf((id) => apiUrl('/api/shelves/{shelf}/content', { shelf }, contentQuery(id, false))),
+    navigationUrl: (id, download) => withFreshCookie(apiUrl('/api/open/{shelf}/content', { shelf }, contentQuery(id, download))),
+    ...readsOf((id) => apiUrl('/api/shelves/{shelf}/content', { shelf }, contentQuery(id, false)), authorizedRequest),
     derived: derivedOf(
-      (query) => apiUrl('/api/open/{shelf}/files/derived', { shelf }, query),
+      (query) => withFreshCookie(apiUrl('/api/open/{shelf}/files/derived', { shelf }, query)),
       (query) => apiUrl('/api/shelves/{shelf}/files/derived', { shelf }, query),
+      authorizedRequest,
     ),
     encryptedFolderOf: (file) => fetchEncryptedFolder(shelf, file.path),
   };
@@ -85,25 +85,39 @@ export function liveContent(shelf: string): ContentSource {
  */
 export function deletedContent(shelf: string, deletionId: string, encryptedBy: EncryptedFolder | null): ContentSource {
   return {
-    navigationUrl: async (id, download) => {
-      await requireFreshCookie();
-      return apiUrl('/api/open/{shelf}/trash/{deletionId}/content', { shelf, deletionId }, contentQuery(id, download));
-    },
-    ...readsOf((id) => apiUrl('/api/shelves/{shelf}/trash/{deletionId}/content', { shelf, deletionId }, contentQuery(id, false))),
+    navigationUrl: (id, download) => withFreshCookie(apiUrl('/api/open/{shelf}/trash/{deletionId}/content', { shelf, deletionId }, contentQuery(id, download))),
+    ...readsOf((id) => apiUrl('/api/shelves/{shelf}/trash/{deletionId}/content', { shelf, deletionId }, contentQuery(id, false)), authorizedRequest),
     derived: derivedOf(
-      (query) => apiUrl('/api/open/{shelf}/trash/{deletionId}/derived', { shelf, deletionId }, query),
+      (query) => withFreshCookie(apiUrl('/api/open/{shelf}/trash/{deletionId}/derived', { shelf, deletionId }, query)),
       (query) => apiUrl('/api/shelves/{shelf}/trash/{deletionId}/derived', { shelf, deletionId }, query),
+      authorizedRequest,
     ),
     encryptedFolderOf: () => Promise.resolve(encryptedBy),
   };
 }
 
 /**
- * Renews the session's cookie first when it may be missing or about to run out, before a navigation
+ * What a share link reaches, read through the link with no token: a navigation and a fetch reach the same
+ * address, which anyone who holds the link may. It never reaches an encrypted file.
+ */
+export function sharedContent(code: string): ContentSource {
+  const contentUrl = (query: URLSearchParams) => apiUrl('/api/shares/{code}/content', { code }, query);
+  const derivedUrl = (query: URLSearchParams) => apiUrl('/api/shares/{code}/derived', { code }, query);
+  return {
+    navigationUrl: (id, download) => Promise.resolve(contentUrl(contentQuery(id, download))),
+    ...readsOf((id) => contentUrl(contentQuery(id, false)), publicRequest),
+    derived: derivedOf((query) => Promise.resolve(derivedUrl(query)), derivedUrl, publicRequest),
+    encryptedFolderOf: () => Promise.resolve(null),
+  };
+}
+
+/**
+ * `url`, once the session's cookie is renewed when it may be missing or about to run out, for a navigation
  * that carries it: the cookie lives exactly as long as the token it carries.
  */
-async function requireFreshCookie(): Promise<void> {
+async function withFreshCookie(url: string): Promise<string> {
   if (!(await hasFreshCookie())) throw new Error('The session has ended. Sign in again to open files.');
+  return url;
 }
 
 /** The query naming a file's contents, and asking to save them rather than show them with `download`. */
@@ -113,28 +127,31 @@ function contentQuery(id: string, download: boolean): URLSearchParams {
   return query;
 }
 
-/** What plugins made, opened at `openUrl` with a query that names it and fetched at `fetchUrl` with the same. */
-function derivedOf(openUrl: (query: URLSearchParams) => string, fetchUrl: (query: URLSearchParams) => string): ContentSource['derived'] {
+/** How a source's bytes are asked for: with the session's token in the header, or with none. */
+type BytesRequest = (url: string, init: RequestInit) => Promise<Response>;
+
+/**
+ * What plugins made, opened at `openUrl` with a query that names it and fetched at `fetchUrl` with the same,
+ * asked for with `request`.
+ */
+function derivedOf(openUrl: (query: URLSearchParams) => Promise<string>, fetchUrl: (query: URLSearchParams) => string, request: BytesRequest): ContentSource['derived'] {
   return (id, kind) => {
     const fetched = fetchUrl(new URLSearchParams({ id, kind }));
     return {
-      navigationUrl: async (version) => {
-        await requireFreshCookie();
-        return openUrl(new URLSearchParams({ id, kind, v: version }));
-      },
-      version: async (signal) => (await fetchBytes(fetched, { method: 'HEAD', signal })).headers.get('ETag') ?? '',
-      read: async (signal) => (await fetchBytes(fetched, { signal })).blob(),
+      navigationUrl: (version) => openUrl(new URLSearchParams({ id, kind, v: version })),
+      version: async (signal) => (await fetchBytes(request, fetched, { method: 'HEAD', signal })).headers.get('ETag') ?? '',
+      read: async (signal) => (await fetchBytes(request, fetched, { signal })).blob(),
     };
   };
 }
 
-/** The reads of files served at `urlOf`, with the session's token in the header. */
-function readsOf(urlOf: (id: string) => string): Pick<ContentSource, 'read' | 'readRange' | 'open'> {
+/** The reads of files served at `urlOf`, asked for with `request`. */
+function readsOf(urlOf: (id: string) => string, request: BytesRequest): Pick<ContentSource, 'read' | 'readRange' | 'open'> {
   return {
-    read: async (id, signal) => (await fetchBytes(urlOf(id), { signal })).blob(),
+    read: async (id, signal) => (await fetchBytes(request, urlOf(id), { signal })).blob(),
     readRange: async (id, start, end, signal) => {
       if (end <= start) return new Blob([]);
-      const response = await requestBytes(urlOf(id), { headers: { Range: `bytes=${start}-${end - 1}` }, signal });
+      const response = await request(urlOf(id), { ...UNCACHED, headers: { Range: `bytes=${start}-${end - 1}` }, signal });
       // The server answers that a range starts past the contents' end, as any range of an empty file does.
       if (response.status === 416) return new Blob([]);
       await throwIfFailed(response);
@@ -142,25 +159,27 @@ function readsOf(urlOf: (id: string) => string): Pick<ContentSource, 'read' | 'r
       return response.status === 206 ? answered : answered.slice(start, end);
     },
     open: async (id, signal) => {
-      const response = await fetchBytes(urlOf(id), { signal });
+      const response = await fetchBytes(request, urlOf(id), { signal });
       if (!response.body) throw new Error('The server sent no contents.');
       return response.body;
     },
   };
 }
 
-async function fetchBytes(url: string, init: RequestInit): Promise<Response> {
-  const response = await requestBytes(url, init);
+async function fetchBytes(request: BytesRequest, url: string, init: RequestInit): Promise<Response> {
+  const response = await request(url, { ...UNCACHED, ...init });
   await throwIfFailed(response);
   return response;
 }
 
 /**
- * Asks for a file's stored bytes past the browser's cache, so that nothing the page reads is left there: of
- * an encrypted file, or of a plain one encrypted later. A cached part would also be handed on as the whole:
+ * A file's stored bytes are asked for past the browser's cache, so that nothing the page reads is left there:
+ * of an encrypted file, or of a plain one encrypted later. A cached part would also be handed on as the whole:
  * once contents are swapped at the same address, Chrome, asking whether a part it keeps still holds, takes
  * the same part of the new ones.
  */
-function requestBytes(url: string, init: RequestInit): Promise<Response> {
-  return authorizedFetch(url, { method: 'GET', cache: 'no-store', ...init });
-}
+const UNCACHED: RequestInit = { method: 'GET', cache: 'no-store' };
+
+const authorizedRequest: BytesRequest = authorizedFetch;
+
+const publicRequest: BytesRequest = (url, init) => fetch(url, init);

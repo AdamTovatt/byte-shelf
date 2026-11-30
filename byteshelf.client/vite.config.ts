@@ -10,6 +10,16 @@ const target = env.ASPNETCORE_URLS
 
 const toServer = { target, secure: false };
 
+/**
+ * Whether the server answers the share link at `url` with its file, as it does a link that opens as the file
+ * (or with why it cannot, such as a 409 while the file is encrypted): anything but 404. A link that opens as a
+ * page, which the server has no web UI to send in development, and a code that names no link answer 404.
+ */
+async function servesFile(url: string): Promise<boolean> {
+  const answer = await fetch(new URL(url, target), { method: 'HEAD' });
+  return answer.status !== 404;
+}
+
 export default defineConfig({
   plugins: [svgr(), plugin(), sharedModules()],
   // Listens on localhost only; `npm run dev -- --host <address>` serves it elsewhere.
@@ -24,10 +34,12 @@ export default defineConfig({
       // The plugins' web UI files.
       '/plugins': toServer,
       // Share links: a browser's navigation takes the app's share page, which Vite serves here as the server
-      // does in production; anything else takes what the server answers, a link's file among them.
+      // does in production, unless the server answers the link with its file; anything else takes what the
+      // server answers. Unlike production, a link that opens as the file but no longer works shows a browser
+      // the page saying so, rather than the server's 404.
       '^/s/': {
         ...toServer,
-        bypass: (request) => (request.headers.accept?.includes('text/html') ? '/index.html' : undefined),
+        bypass: async (request) => (request.headers.accept?.includes('text/html') && !(await servesFile(request.url ?? '')) ? '/index.html' : undefined),
       },
     },
     // SpaProxyServerUrl in ByteShelf.Server.csproj names this port. It is the house dev port, the one

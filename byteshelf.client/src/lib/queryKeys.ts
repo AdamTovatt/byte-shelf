@@ -53,6 +53,12 @@ export const queryKeys = {
   plugins: {
     list: ['plugins'] as const,
   },
+  // Not an invalidation resource: a share page is read by whoever holds the link, who hears no change log.
+  shares: {
+    share: (code: string) => ['shares', code] as const,
+    folder: (code: string, path: string) => ['shares', code, 'folder', path] as const,
+    plugins: (code: string) => ['shares', code, 'plugins'] as const,
+  },
   // Not an invalidation resource either: the running build's version is polled, and its release
   // changes only with a deploy, which the poll offers a reload for.
   version: {

@@ -541,7 +541,7 @@ namespace ByteShelf.Cli.Tests
 
             Assert.StartsWith("Opens as a page that shows the file, with a Download button, for anyone ", page.Output.Split(Environment.NewLine)[1], StringComparison.Ordinal);
             Assert.StartsWith("Opens as a page to browse, view and download what is under the folder, but anything encrypted, for anyone ", folder.Output.Split(Environment.NewLine)[1], StringComparison.Ordinal);
-            Assert.Equal(new[] { ShareOpens.Page, ShareOpens.Page }, (await Docs.GetLinksAsync()).Select(link => link.Opens!.Value));
+            Assert.Equal(new[] { ShareOpens.Page, ShareOpens.Page }, (await Docs.GetLinksAsync()).Cast<ShareLinkListing>().Select(link => link.Opens));
         }
 
         [Fact]

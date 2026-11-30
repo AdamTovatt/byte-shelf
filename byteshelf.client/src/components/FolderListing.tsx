@@ -54,6 +54,8 @@ import { DndContext, DragOverlay, pointerWithin } from '@dnd-kit/core';
 import { DraggableEntryRow, DroppableCrumb, EntryDragPreview } from './EntryDragAndDrop';
 import { useEntryDragAndDrop } from '../hooks/useEntryDragAndDrop';
 import { formatBytes, formatTime } from '../lib/format';
+import type { ShareLinkOptions } from '../services/linkService';
+import { ShareDialog } from './ShareDialog';
 import type { FolderType } from '../lib/plugins/folderType';
 import { folderTypeOf } from '../lib/plugins/folderTypeLookup';
 import { listedFolder } from '../lib/openFolder';
@@ -94,6 +96,7 @@ export function FolderListing({ shelf, path, work: { encryption, reading, fileAc
   const [moving, setMoving] = useState<Entry[] | null>(null);
   const [describing, setDescribing] = useState<ShelfFile | null>(null);
   const [detailing, setDetailing] = useState<ShelfFile | null>(null);
+  const [sharing, setSharing] = useState<Entry | null>(null);
   const [dragging, setDragging] = useState(false);
   // Kept with the folder it was typed in, so opening another starts with no search and no filter.
   const [typed, setTyped] = useState({ path, text: '', filters: NO_SEARCH_FILTERS });
@@ -130,19 +133,19 @@ export function FolderListing({ shelf, path, work: { encryption, reading, fileAc
   }
 
   /**
-   * Copies a link that lets anyone open the file without signing in, for the server's default of a
-   * day, until it is revoked in the shelf's settings (Links). Where it cannot be copied at once (plain
-   * HTTP), the toast holds it in a field to copy from.
+   * Makes a link that lets anyone open the file or folder without signing in, as `options` asks, until it
+   * runs out or is revoked in the shelf's settings (Links), and copies it. Where it cannot be copied at
+   * once (plain HTTP), the toast holds it in a field to copy from.
    */
-  async function copyLink(file: ShelfFile): Promise<void> {
-    const link = createShareLink.mutateAsync({ id: file.id }).then((created) => ({ ...created, url: new URL(created.url, window.location.origin).href }));
+  async function copyLink(entry: Entry, options: ShareLinkOptions): Promise<void> {
+    const link = createShareLink.mutateAsync({ id: entry.value.id, ...options }).then((created) => ({ ...created, url: new URL(created.url, window.location.origin).href }));
     const copied = copyWhenReady(link.then((created) => created.url));
 
     await runOrToast(async () => {
       const { url, expiresAt } = await link;
       const until = <span>Anyone with it can open it until {formatTime(expiresAt)}, unless it is revoked in the shelf's settings, under Links.</span>;
       if (await copied) {
-        toast.success(<NameAndReason before="Copied a link to" name={file.name} after="." reason={until} />);
+        toast.success(<NameAndReason before="Copied a link to" name={entry.value.name} after="." reason={until} />);
       } else {
         toast((t) => (
           <span className="flex min-w-0 flex-col gap-2">
@@ -258,7 +261,7 @@ export function FolderListing({ shelf, path, work: { encryption, reading, fileAc
         onDownload={entry.kind === 'file' ? () => void saveFiles([openableHere(entry.value)]) : undefined}
         onDescribe={entry.kind === 'file' ? () => setDescribing(entry.value) : undefined}
         onShowDetails={entry.kind === 'file' ? () => setDetailing(entry.value) : undefined}
-        onCopyLink={entry.kind === 'file' && !encrypted ? () => void copyLink(entry.value) : undefined}
+        onShare={!encrypted && !listing?.encryptedBy ? () => setSharing(entry) : undefined}
         onEncrypt={encrypting.encrypt ? () => void encryption.encrypt(entry) : undefined}
         onRemoveEncryption={encrypting.removeEncryption ? () => void encryption.removeEncryption(entry) : undefined}
         pluginItems={entry.kind === 'file' && <FileActionItems actions={fileActions} target={openableHere(entry.value)} />}
@@ -429,6 +432,7 @@ export function FolderListing({ shelf, path, work: { encryption, reading, fileAc
       {moving && <MoveDialog shelf={shelf} entries={moving} onClose={() => setMoving(null)} />}
       {describing && <DescriptionDialog shelf={shelf} file={describing} onClose={() => setDescribing(null)} />}
       {detailing && <FileDetailsDialog shelf={shelf} file={detailing} onClose={() => setDetailing(null)} />}
+      {sharing && <ShareDialog entry={sharing} onClose={() => setSharing(null)} onShare={(options) => void copyLink(sharing, options)} />}
       {preview.isOpen && <FilePreview {...preview.shown} detailsOn={shelf} actions={fileActions} />}
     </div>
   );
@@ -548,7 +552,8 @@ interface EntryRowProps {
   onDescribe?: () => void;
   /** For a file: its record and what its contents say. */
   onShowDetails?: () => void;
-  onCopyLink?: () => void;
+  /** For a file or a folder that is not encrypted: asks how a link to it opens and how long it works, then copies it. */
+  onShare?: () => void;
   onEncrypt?: () => void;
   onRemoveEncryption?: () => void;
   /** For a file: what plugins add to its menu. */
@@ -558,7 +563,7 @@ interface EntryRowProps {
   onDelete: () => void;
 }
 
-function EntryRow({ source, entry, label, selection, opensIn, type, onOpen, onShowContents, onOpenInTab, onPrefetch, onDownload, onDescribe, onShowDetails, onCopyLink, onEncrypt, onRemoveEncryption, pluginItems, onRename, onMove, onDelete }: EntryRowProps) {
+function EntryRow({ source, entry, label, selection, opensIn, type, onOpen, onShowContents, onOpenInTab, onPrefetch, onDownload, onDescribe, onShowDetails, onShare, onEncrypt, onRemoveEncryption, pluginItems, onRename, onMove, onDelete }: EntryRowProps) {
   const isFile = entry.kind === 'file';
   const name = entry.value.name;
   const selected = selection?.selected ?? false;
@@ -609,7 +614,7 @@ function EntryRow({ source, entry, label, selection, opensIn, type, onOpen, onSh
         {onShowContents && <DropdownItem icon={<Icon icon={iconMap.folder} size={16} />} onClick={onShowContents}>Show contents</DropdownItem>}
         {onOpenInTab && <DropdownItem icon={<Icon icon={iconMap.openInTab} size={16} />} onClick={onOpenInTab}>Open in new tab</DropdownItem>}
         {onDownload && <DropdownItem icon={<Icon icon={iconMap.download} size={16} />} onClick={onDownload}>Download</DropdownItem>}
-        {onCopyLink && <DropdownItem icon={<Icon icon={iconMap.copy} size={16} />} onClick={onCopyLink}>Copy link</DropdownItem>}
+        {onShare && <DropdownItem icon={<Icon icon={iconMap.link} size={16} />} onClick={onShare}>Share…</DropdownItem>}
         {onShowDetails && <DropdownItem icon={<Icon icon={iconMap.info} size={16} />} onClick={onShowDetails}>Details</DropdownItem>}
         {onDescribe && <DropdownItem icon={<Icon icon={iconMap.edit} size={16} />} onClick={onDescribe}>Description</DropdownItem>}
         {onEncrypt && <DropdownItem icon={<Icon icon={iconMap.lock} size={16} />} onClick={onEncrypt}>Encrypt</DropdownItem>}

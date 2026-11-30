@@ -16,10 +16,10 @@ namespace ByteShelf.Server.Derived.Controllers
     [ApiController]
     public class DerivedFilesController : ShelfControllerBase
     {
-        private const string FileRoute = EntriesController.ShelfRoute + "/files/derived";
-        private const string OpenFileRoute = EntriesController.OpenShelfRoute + "/files/derived";
+        private const string FileRoute = ShelfRoute + "/files/derived";
+        private const string OpenFileRoute = OpenShelfRoute + "/files/derived";
         private const string DeletedFileRoute = TrashController.ShelfTrashRoute + "/{deletionId:guid}/derived";
-        private const string OpenDeletedFileRoute = EntriesController.OpenShelfRoute + "/trash/{deletionId:guid}/derived";
+        private const string OpenDeletedFileRoute = OpenShelfRoute + "/trash/{deletionId:guid}/derived";
 
         private readonly IDerivedFileService _derivedFiles;
 

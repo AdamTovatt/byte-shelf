@@ -1,33 +1,35 @@
 using ByteShelf.Server.Access.Models;
+using ByteShelf.Server.Access.Services;
+using ByteShelf.Server.Links.Models;
+using ByteShelf.Server.Links.Repositories;
+using ByteShelf.Server.Links.Services;
 using ByteShelf.Server.Shared;
-using ByteShelf.Server.Shared.Auth;
 using ByteShelf.Server.Storage.Models;
-using ByteShelf.Server.Storage.Repositories;
 using ByteShelfCommon;
 
 namespace ByteShelf.Server.Storage.Services
 {
     /// <summary>
-    /// Links to store one file without signing in. The link's row holds its <see cref="UploadLinkTarget"/>,
-    /// and its URL a token signed by <see cref="LinkTokens"/> naming the row; the maker's access is checked
-    /// again when it is used (<see cref="LinkAccess"/>).
+    /// Links to store one file without signing in: <see cref="Route"/> and a code. The link's row holds its
+    /// <see cref="UploadLinkTarget"/>; at each use its maker must still be allowed to store there.
     /// </summary>
     public sealed class UploadLinks : LinkStore<UploadLinkTarget>
     {
-        /// <summary>The route links point at; a link is this, a slash and its token.</summary>
+        /// <summary>The route links point at; a link is this, a slash and its code.</summary>
         public const string Route = "api/upload-links";
 
-        /// <summary>What the kind's signing key is derived from: changing it ends every upload link made before.</summary>
-        private const string Purpose = "upload-link";
+        private readonly ShelfEncryption _encryption;
 
-        private readonly LinkTokens _tokens;
-        private readonly ILinkRepository _linkRepository;
-
-        public UploadLinks(LinkTokens tokens, ILinkRepository linkRepository, PublicAddress publicAddress, TimeProvider timeProvider, LinkAccess linkAccess)
-            : base(publicAddress, timeProvider, linkAccess, Route)
+        public UploadLinks(
+            ILinkRepository linkRepository,
+            PublicAddress publicAddress,
+            TimeProvider timeProvider,
+            ShelfCallers callers,
+            IShelfAccessResolver accessResolver,
+            ShelfEncryption encryption)
+            : base(linkRepository, publicAddress, timeProvider, callers, accessResolver, Route, name: "upload")
         {
-            _tokens = tokens;
-            _linkRepository = linkRepository;
+            _encryption = encryption;
         }
 
         /// <summary>A link made by <paramref name="access"/>'s caller to store a file as <paramref name="request"/> asks.</summary>
@@ -38,16 +40,41 @@ namespace ByteShelf.Server.Storage.Services
         }
 
         /// <inheritdoc />
-        private protected override async Task<LinkRecord?> FindLiveRowAsync(string secret, DateTimeOffset now)
+        private protected override LinkColumns ToColumns(UploadLinkTarget target)
         {
-            return _tokens.TryRead(Purpose, secret, out Guid linkId) ? await _linkRepository.GetLiveAsync(linkId, now) : null;
+            return new LinkColumns { Path = target.Path, Overwrite = target.Overwrite, Description = target.Description };
         }
 
         /// <inheritdoc />
-        private protected override async Task<string> StoreAsync(LinkRecord link)
+        private protected override UploadLinkTarget FromColumns(LinkColumns columns)
         {
-            await _linkRepository.InsertAsync(link, codeHash: null);
-            return _tokens.Create(Purpose, link.Id);
+            return new UploadLinkTarget(columns.Path!, columns.Overwrite!.Value, columns.Description);
+        }
+
+        /// <inheritdoc />
+        /// <exception cref="Shared.Errors.PermissionDeniedException">The maker may no longer store there, or overwrite when the link does.</exception>
+        /// <exception cref="Shared.Errors.ConflictException">The link's place is under an encrypted directory or holds an encrypted file.</exception>
+        private protected override async Task RequireMakerMayAsync(ShelfAccess access, UploadLinkTarget target)
+        {
+            access.RequireStore(target.Overwrite);
+
+            // Checked again: the place may have been encrypted since the link was made.
+            await _encryption.RequireLinkTargetAsync(access.Shelf.Id, target.Path);
+        }
+
+        /// <inheritdoc />
+        private protected override ShelfLink ListingOf(LinkRecord link, UploadLinkTarget target, LinkMaker maker, string? liveEntryPath)
+        {
+            return new UploadLinkListing
+            {
+                Id = link.Id,
+                Path = target.Path,
+                Overwrite = target.Overwrite,
+                Description = target.Description,
+                CreatedBy = maker,
+                CreatedAt = link.CreatedAt,
+                ExpiresAt = link.ExpiresAt,
+            };
         }
     }
 }

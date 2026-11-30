@@ -18,9 +18,9 @@ namespace ByteShelf.Server.Storage.Controllers
     public class TrashController : ShelfControllerBase
     {
         /// <summary>Where a shelf's trash is.</summary>
-        internal const string ShelfTrashRoute = EntriesController.ShelfRoute + "/trash";
+        internal const string ShelfTrashRoute = ShelfRoute + "/trash";
 
-        private const string OpenDeletedContentRoute = EntriesController.OpenShelfRoute + "/trash/{deletionId:guid}/content";
+        private const string OpenDeletedContentRoute = OpenShelfRoute + "/trash/{deletionId:guid}/content";
 
         private readonly ITrashService _trashService;
 

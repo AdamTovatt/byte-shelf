@@ -36,6 +36,22 @@ namespace ByteShelf.Server.Tests.Storage
             Assert.Equal(("/in/report.pdf", "application/pdf", "Q3 report, från Agnes", 8L), (stored.Path, stored.ContentType, stored.Description, stored.SizeBytes));
         }
 
+        /// <summary>Codes of every kind are alike: a link made for reading a file must never write over it.</summary>
+        [Fact]
+        public async Task Link_AShareLinksCode_IsNotFoundAndStoresNothing()
+        {
+            await _host.PutAsAdminAsync("docs", "/a.txt", Encoding.UTF8.GetBytes("the original"), "text/plain");
+            ShareLink share = await _host.ShareAsAdminAsync("docs", "/a.txt");
+
+            HttpResponseMessage response = await _host.AnonymousClient.PutAsync(
+                $"/api/upload-links/{ServerTestHost.SecretOf(share.Url)}", new ByteArrayContent(Encoding.UTF8.GetBytes("written through a share link")));
+
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.Equal("the original", await _host.AdminClient.GetStringAsync("/api/shelves/docs/content?path=/a.txt"));
+            DirectoryListing root = (await _host.AdminClient.GetFromJsonAsync<DirectoryListing>("/api/shelves/docs/entries"))!;
+            Assert.Equal(new[] { "a.txt" }, root.Files.Select(file => file.Name));
+        }
+
         [Fact]
         public async Task Link_ContentTypeSent_StoresThatType()
         {

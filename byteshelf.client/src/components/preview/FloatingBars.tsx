@@ -13,9 +13,10 @@ import { barHeights } from './previewBars';
 const NOT_A_PHONE = `(min-width: ${SM})`;
 
 interface FloatingBarsProps {
-  title: string;
+  /** The top bar's name of what is shown; no top bar is drawn without one, where the page around names it. */
+  title?: string;
   /** The controls at the end of the top bar. */
-  actions: ReactNode;
+  actions?: ReactNode;
   /** Where the file stands among those beside it, and the steps to them: beside the actions, or on a phone in a bar at the bottom. */
   steps: ReactNode;
   /** What the preview gives the viewer the bars float over (`useViewerPreviewHost`), whose controls are drawn in the bottom bar. */
@@ -38,15 +39,17 @@ export function FloatingBars({ title, actions, steps, host: { preview, setSlot, 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col" style={barHeights(topBarHeight, bottomBarHeight)} {...controls.area}>
       <ViewerPreviewProvider value={preview}>{children}</ViewerPreviewProvider>
-      <Bar ref={topBar} controls={controls} className="top-0 items-stretch justify-between pt-4 sm:items-start sm:pt-2">
-        <Pill controls={controls}>
-          <h2 className="truncate px-3 text-body-sm font-medium text-fg">{title}</h2>
-        </Pill>
-        <Pill controls={controls} className="shrink-0">
-          {steps && <div className="hidden sm:block">{steps}</div>}
-          {actions}
-        </Pill>
-      </Bar>
+      {title !== undefined && (
+        <Bar ref={topBar} controls={controls} className="top-0 items-stretch justify-between pt-4 sm:items-start sm:pt-2">
+          <Pill controls={controls}>
+            <h2 className="truncate px-3 text-body-sm font-medium text-fg">{title}</h2>
+          </Pill>
+          <Pill controls={controls} className="shrink-0">
+            {steps && <div className="hidden sm:block">{steps}</div>}
+            {actions}
+          </Pill>
+        </Bar>
+      )}
       <Bar
         ref={bottomBar}
         controls={controls}

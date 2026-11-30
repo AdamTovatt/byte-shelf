@@ -24,8 +24,8 @@ it never migrates the database or creates folders there, and it refuses a zip pa
    restored root makes again, over time: its streams, each a run of up to hours at the lowest priority, may take
    days to come back for a library of videos, which play as they are stored meanwhile.
 
-The zip holds every secret the server has: the password hashes, the sign-in and link secrets
-in `keys/` (the link secret signs share and upload links), and on a replica the credential it follows its primary with, in plain text in the
+The zip holds every secret the server has: the password hashes, the sign-in secret in `keys/`, and
+on a replica the credential it follows its primary with, in plain text in the
 database. Keep it as safe as the root itself.
 
 The zip is written as `<zip>.partial` and renamed into place only when whole, so a failed backup leaves

@@ -47,7 +47,6 @@ read it as `range_not_satisfiable`); a path that is not allowed is a 400.
 | `PUT directories/encryption?path=` | Encrypts a directory with the body's `check` (base64 of an age file of at most `FileEncryption.MaxCheckBytes`); 400 for a check that is not one, 409 when it is encrypted already or inside or above an encrypted directory. |
 | `DELETE directories/encryption?path=` | Stops encrypting a directory; 409 when it is not encrypted itself. |
 | `GET content?path=` (and `HEAD`) | Streams the contents (`HEAD`: only the headers); `Range`, `If-None-Match` and `If-Range` work, the ETag is the SHA-256: a range starting at or past the end is a 416 with `Content-Range: bytes */{length}`, and an `If-Range` naming other contents answers the whole file (200). Served with `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-cache` (a browser may keep the contents, and asks again before using them: a swap below changes what the same address answers) and, except for a PDF (Chrome's viewer does not run sandboxed), a sandboxing `Content-Security-Policy`. `download=true` adds a file name. Also served at `/api/open/{shelf}/content`, where a signed-in browser's token may come in a cookie (see "Opening in a browser" below). |
-| `POST share-link?path=&opens=&expiresInMinutes=` | A link that shares the file or folder `path` (or `id`) names without a token for `expiresInMinutes` (1 to 10080, 1440 by default), with its `id` to revoke it by (see "Share links" below). A file's link opens as `opens`: `file`, its contents (the default), or `page`, a share page; a folder's always as a page. Making one is a read; 400 for a lifetime outside those bounds or a folder asked to open as `file`, 409 for an encrypted file or a folder that is or is inside an encrypted one. |
 | `PUT content?path=&overwrite=&encrypted=` | Stores the body in one request. Needs `Content-Length` (411 without); the `Content-Type` is stored, or without one the type the path's extension names (`ContentTypes.ForUpload`), so `curl -T` stores a PDF as one. `encrypted=true` marks the body as an age file (400 when it does not start as one). 409 when the path is taken and `overwrite` is not set, or for a plain file under an encrypted directory; 507 over quota. |
 | `POST upload-link` | A link that stores one file sent to it without a token, from the body's `path`, `overwrite`, `description` and `expiresInMinutes` (1 to 1440, 15 by default), with its `id` to revoke it by; see "Upload links" below. Needs `Add`, or `Write` with `overwrite`; 400 for the root or a request `CreateUploadLinkRequest.Normalize` refuses, 409 for a path under an encrypted directory or over an encrypted file. |
 | `POST uploads` | Starts a resumable upload from the body's `path`, `sizeBytes`, `contentType` (optional, typed as `PUT content` is), `overwrite` (false by default), `encrypted` (as on `PUT content`, checked when it completes) and the file's `description` if it has one (a single `PUT` has no body to carry one); reserves the size against the quota. |
@@ -79,81 +78,24 @@ is made. A link to it followed from another site arrives without the cookie and 
 Everything under `/api/open` only reads. A browser keeps a `Secure` cookie only over HTTPS or on
 localhost; elsewhere the web UI reads the contents with the header instead (see its README).
 
-## Share links (`ShareLinks`)
-
-A link shares a file or a folder with someone who has no access, for the caller's pick of lifetime: a
-day by default, at most 7 days (`ShareLink.Lifetime.Normalize`). It is `/s/{code}`, the code 12 base62
-characters from a CSPRNG (`ShareCodes`, about 71 bits), of which the row keeps only the SHA-256
-(`code_hash`), so reading the database never hands out a working link. The row names the file or folder
-by id and how the link opens (`ShareLinkTarget`: `FileShareTarget`, `FolderShareTarget`): a file's as
-its contents (`file`, the API's default, for programs and agents) or as a share page (`page`), a folder's
-always as a page. `ShareLinks` stores links; what a link may share as it is made and at each use
-(`SharedEntries`), what `/s/{code}` answers and what a page reads are in [Shares](../Shares/Shares.md).
-
-An unknown, expired or revoked code answers 404, as does a link whose file or folder is in the trash; a
-restored one keeps its id, so its unexpired links work again. A file stored over the shared one is a new
-file, so the link no longer reaches it; one encrypted or decrypted in place keeps its id, so the link
-serves its contents as they are then, and answers 409 while it is encrypted. A folder link reaches what
-is under the folder at each use, and nothing encrypted. Serving a link is recorded nowhere. A link
-reads with its maker's access, checked again on every use as an upload link's is (below): while the key
-or user that made it may no longer read the shelf, it answers 404, and it works again if that access
-comes back before it runs out. `ShareLinks` makes the link with `PublicAddress.LinkTo`: absolute on
-`APP_BASE_URL` when that is set, which clients keep as it is; otherwise (Development only) a path from
-the server's root, which each client makes absolute against the address it reaches the server by.
-
 ## Upload links (`UploadLinks`)
 
 A link that lets someone without access, or a program without the key, store one file: an agent
-hands it on, or uses it to move a file too large for its own context. `PUT /api/upload-links/{token}`
+hands it on, or uses it to move a file too large for its own context. `PUT /api/upload-links/{code}`
 (`UploadLinksController`) stores the body as a single `PUT content` by the link's maker would, with
 `Content-Length` reserved against the quota first, typed the same way, and with the description the
 link was made with. The link's row holds what it grants (`UploadLinkTarget`): the path, whether it
-may overwrite and the description; the URL carries only the token.
+may overwrite and the description; the URL carries only the code, of which the row keeps only the
+hash, as every link's does ([Links](../Links/Links.md)).
 
-The maker's access is checked again on every use (`LinkAccess`, as for a share link): the key or
-user is looked up (`ShelfCallers`) and asked `ShelfAccessResolver` as for any request, so a user whose
-grant was taken away or lowered stops their links at once (404 when the maker has no access, 403
-when it may no longer store there), and a deleted key or user takes its links with it (below). A link that may not overwrite is refused (409) once
+The maker's access is checked again on every use ([Links](../Links/Links.md#access-linkstoreresolveasync)), so a user
+whose grant was taken away or lowered stops their links at once (404 when the maker has no access, 403
+when it may no longer store there), and a deleted key or user takes its links with it. A link that may not overwrite is refused (409) once
 its path is taken, so it stores at most one file; one that may overwrite replaces the file on every
 use until it runs out, 15 minutes by default and at most 24 hours (`UploadLink.Lifetime.Normalize`).
 A replica refuses the `PUT`, as it refuses every write. A link sends a plain file, so it is refused
 (409) under an encrypted directory or over an encrypted file, when it is made and again when it is
 used, so a directory encrypted after the link was made stops it too.
-
-## Links (`shelf_link`, `LinkService`)
-
-Every share and upload link is a `shelf_link` row: its kind, its file, folder or place, how a share
-link opens, who made it (a key or a user), and when it was made and runs out. Revoking a link deletes its row, so no request made
-with it from then on is served; one already being served, such as an upload whose body is still
-arriving, finishes. A link's row also goes with its shelf, its file or folder (once purged) and the key or user that made it:
-those references cascade, as nothing logs a link's removal. Maintenance deletes the rows that have
-run out (below); until then a row past its expiry is never answered.
-
-Each server keeps its own links: the rows are not in the change log, so replication never carries
-them, as each server makes its own codes and signs its own tokens. A replica makes share links of its own,
-lists them and revokes them (`DELETE links/{id}` is allowed there); the primary never sees them, nor a
-replica the primary's.
-
-Under `/api/shelves/{shelf}`, with `Read`:
-
-| Method and route | What it does |
-|---|---|
-| `GET links` | The links not run out, newest first (`ShelfLink`): each one's id, kind, for a share link whether it shares a file or a folder (`entry`) and how it opens (`opens`), its file's or folder's path as it is now (null while that is in the trash) or the place it stores at, whether it overwrites, its description, who made it (`createdBy`: kind, id, name, and whether it is the caller) and when it was made and runs out. Never a link's URL. |
-| `DELETE links/{id}` | Revokes a link; 204, or 404 when there is no such link the caller may see. |
-
-A caller sees and revokes the links it made; one with `Write` on the shelf, every link on it
-(`LinkService.VisibleMaker`, the one place the rule lives). No use is counted: a link meant to be
-read once is made with a lifetime of minutes and revoked after, since range requests make one use
-ill-defined.
-
-## Link tokens (`Shared/Auth/LinkTokens`)
-
-An upload link is a token after its route: the link's id and an HMAC-SHA256 over it. What the link
-grants and when it runs out are in its row. One secret, `keys/link-secret`, signs them, through a key
-derived from it for each kind of signed link (`HMAC(secret, kind)`), so a token of one kind never reads
-as another's; changing a kind's purpose ends every link of that kind. An altered token answers 404.
-Removing the secret and restarting ends every upload link at once. A share link carries a code instead
-(`ShareCodes`, above), which names its row by hash, so a code never reads as a token nor a token as a code.
 
 ## Uploads (`UploadService`)
 
@@ -348,4 +290,4 @@ included) to finish, and the next step waits for it.
 ## Change log
 
 Every change to a shelf, directory or file appends a `change_log` row in the same transaction; see
-[ChangeLog.md](../ChangeLog/ChangeLog.md). Links are each server's own and are not logged (see "Links" above).
+[ChangeLog.md](../ChangeLog/ChangeLog.md). Links are each server's own and are not logged ([Links](../Links/Links.md)).

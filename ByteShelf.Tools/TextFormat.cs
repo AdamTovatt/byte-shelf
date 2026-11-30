@@ -314,19 +314,19 @@ namespace ByteShelf.Tools
         }
 
         /// <summary>Whether a share link opens as a page, as a folder's always does: the one place the text of both kinds of link asks it.</summary>
-        private static bool OpensAsPage(SharedEntryKind? entry, ShareOpens? opens)
+        private static bool OpensAsPage(SharedEntryKind entry, ShareOpens opens)
         {
             return entry == SharedEntryKind.Folder || opens == ShareOpens.Page;
         }
 
         private static string LinkReach(ShelfLink link)
         {
-            return link.Kind switch
+            return link switch
             {
-                ShelfLinkKind.Share when link.Entry == SharedEntryKind.Folder => $"shares the folder {link.Path ?? "in the trash"} as a page",
-                ShelfLinkKind.Share => $"shares {link.Path ?? "a file in the trash"} as {(OpensAsPage(link.Entry, link.Opens) ? "a page" : "the file")}",
-                ShelfLinkKind.Upload => $"stores {link.Path}{(link.Overwrite ? ", replacing a file there" : string.Empty)}",
-                _ => throw new ArgumentOutOfRangeException(nameof(link), link.Kind, "Not a link kind."),
+                ShareLinkListing { Entry: SharedEntryKind.Folder } share => $"shares the folder {share.Path ?? "in the trash"} as a page",
+                ShareLinkListing share => $"shares {share.Path ?? "a file in the trash"} as {(OpensAsPage(share.Entry, share.Opens) ? "a page" : "the file")}",
+                UploadLinkListing upload => $"stores {upload.Path}{(upload.Overwrite ? ", replacing a file there" : string.Empty)}",
+                _ => throw new ArgumentOutOfRangeException(nameof(link), link.GetType().Name, "Not a kind of link."),
             };
         }
 

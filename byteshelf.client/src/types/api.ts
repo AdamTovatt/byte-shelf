@@ -2073,83 +2073,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/shelves/{shelf}/share-link": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: {
-                    path?: string;
-                    id?: string;
-                    opens?: components["schemas"]["ShareOpens"];
-                    expiresInMinutes?: number;
-                };
-                header?: never;
-                path: {
-                    shelf: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ShareLink"];
-                        "application/json": components["schemas"]["ShareLink"];
-                        "text/json": components["schemas"]["ShareLink"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ErrorResponse"];
-                        "application/json": components["schemas"]["ErrorResponse"];
-                        "text/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Not Found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ErrorResponse"];
-                        "application/json": components["schemas"]["ErrorResponse"];
-                        "text/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Conflict */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ErrorResponse"];
-                        "application/json": components["schemas"]["ErrorResponse"];
-                        "text/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/shelves/{shelf}/upload-link": {
         parameters: {
             query?: never;
@@ -2611,9 +2534,9 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["ShelfLink"][];
-                        "application/json": components["schemas"]["ShelfLink"][];
-                        "text/json": components["schemas"]["ShelfLink"][];
+                        "text/plain": (components["schemas"]["ShareLinkListing"] | components["schemas"]["UploadLinkListing"])[];
+                        "application/json": (components["schemas"]["ShareLinkListing"] | components["schemas"]["UploadLinkListing"])[];
+                        "text/json": (components["schemas"]["ShareLinkListing"] | components["schemas"]["UploadLinkListing"])[];
                     };
                 };
                 /** @description Not Found */
@@ -4396,6 +4319,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/shelves/{shelf}/share-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: {
+                    path?: string;
+                    id?: string;
+                    opens?: components["schemas"]["ShareOpens"];
+                    expiresInMinutes?: number;
+                };
+                header?: never;
+                path: {
+                    shelf: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ShareLink"];
+                        "application/json": components["schemas"]["ShareLink"];
+                        "text/json": components["schemas"]["ShareLink"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorResponse"];
+                        "application/json": components["schemas"]["ErrorResponse"];
+                        "text/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorResponse"];
+                        "application/json": components["schemas"]["ErrorResponse"];
+                        "text/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorResponse"];
+                        "application/json": components["schemas"]["ErrorResponse"];
+                        "text/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/shelves": {
         parameters: {
             query?: never;
@@ -5051,7 +5051,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/upload-links/{token}": {
+    "/api/upload-links/{code}": {
         parameters: {
             query?: never;
             header?: never;
@@ -5064,7 +5064,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    token: string;
+                    code: string;
                 };
                 cookie?: never;
             };
@@ -6279,6 +6279,19 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        ShareLinkListing: {
+            entry: components["schemas"]["SharedEntryKind"];
+            /** Format: uuid */
+            entryId: string;
+            opens: components["schemas"]["ShareOpens"];
+            path: string | null;
+        } & (Omit<components["schemas"]["ShelfLink"], "kind"> & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "share";
+        });
         /** @enum {string} */
         ShareOpens: "page" | "file";
         /** @enum {string} */
@@ -6412,26 +6425,15 @@ export interface components {
             createdAt: string;
         };
         ShelfLink: {
+            kind: string;
             /** Format: uuid */
             id: string;
-            kind: components["schemas"]["ShelfLinkKind"];
-            entry?: components["schemas"]["SharedEntryKind"];
-            opens?: components["schemas"]["ShareOpens"];
-            path?: string | null;
-            /** Format: uuid */
-            fileId?: string | null;
-            /** Format: uuid */
-            directoryId?: string | null;
-            overwrite: boolean;
-            description?: string | null;
             createdBy: components["schemas"]["LinkMaker"];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             expiresAt: string;
         };
-        /** @enum {string} */
-        ShelfLinkKind: "share" | "upload";
         /** @enum {string} */
         ShelfPermission: "read" | "addOnly" | "readWrite";
         SkippedPlugin: {
@@ -6497,6 +6499,17 @@ export interface components {
             path: string;
             overwrite: boolean;
         };
+        UploadLinkListing: {
+            path: string;
+            overwrite: boolean;
+            description: string | null;
+        } & (Omit<components["schemas"]["ShelfLink"], "kind"> & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "upload";
+        });
         UploadSession: {
             /** Format: uuid */
             id: string;

@@ -1,11 +1,10 @@
 using System.Data.Common;
 using ByteShelf.Server.Access.Models;
-using ByteShelf.Server.Storage.Models;
-using ByteShelfCommon;
+using ByteShelf.Server.Links.Models;
 using EasyReasy.Database;
 using EasyReasy.Database.Mapping;
 
-namespace ByteShelf.Server.Storage.Repositories
+namespace ByteShelf.Server.Links.Repositories
 {
     public class LinkRepository : RepositoryBase, ILinkRepository
     {
@@ -30,18 +29,13 @@ namespace ByteShelf.Server.Storage.Repositories
             (@{nameof(MakerFilter.MakerUserId)} IS NULL OR created_by_user_id = @{nameof(MakerFilter.MakerUserId)})
             AND (@{nameof(MakerFilter.MakerKeyId)} IS NULL OR created_by_key_id = @{nameof(MakerFilter.MakerKeyId)})";
 
-        private const string Share = "share";
-        private const string Upload = "upload";
-        private const string OpensPage = "page";
-        private const string OpensFile = "file";
-
         public LinkRepository(DbDataSource dataSource, IDbSessionFactory sessionFactory)
             : base(dataSource, sessionFactory)
         {
         }
 
         /// <inheritdoc />
-        public async Task InsertAsync(LinkRecord link, byte[]? codeHash, IDbSession? session = null)
+        public async Task InsertAsync(StoredLink link, byte[] codeHash, IDbSession? session = null)
         {
             LinkEntity entity = LinkEntity.From(link, codeHash);
             await UseSessionAsync(async (dbSession) =>
@@ -55,24 +49,7 @@ namespace ByteShelf.Server.Storage.Repositories
         }
 
         /// <inheritdoc />
-        public async Task<LinkRecord?> GetLiveAsync(Guid id, DateTimeOffset now, IDbSession? session = null)
-        {
-            return await UseSessionAsync(async (dbSession) =>
-            {
-                string query = $@"
-                    SELECT {SelectColumns}
-                    FROM shelf_link link
-                    WHERE link.id = @{nameof(id)} AND link.expires_at > @{nameof(now)}";
-
-                LinkEntity? entity = await dbSession.Connection.QuerySingleOrDefaultAsync<LinkEntity>(
-                    query, new { id, now }, transaction: dbSession.Transaction);
-
-                return entity?.ToDomain();
-            }, session);
-        }
-
-        /// <inheritdoc />
-        public async Task<LinkRecord?> GetLiveByCodeHashAsync(byte[] codeHash, DateTimeOffset now, IDbSession? session = null)
+        public async Task<StoredLink?> GetLiveByCodeHashAsync(byte[] codeHash, DateTimeOffset now, IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>
             {
@@ -89,14 +66,14 @@ namespace ByteShelf.Server.Storage.Repositories
         }
 
         /// <inheritdoc />
-        public async Task<IReadOnlyList<ListedLinkRecord>> GetLiveForShelfAsync(Guid shelfId, ShelfCallerReference? madeBy, DateTimeOffset now, IDbSession? session = null)
+        public async Task<IReadOnlyList<ListedLink>> GetLiveForShelfAsync(Guid shelfId, ShelfCallerReference? madeBy, DateTimeOffset now, IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>
             {
-                // entry_path walks up from each share link's live file or folder, a directory a step,
-                // prefixing each name: each row holds a path below its directory_id, and the row that has
-                // reached the shelf's root holds the whole path. A shared root starts there, as /. One
-                // query for the whole list, however many links it holds.
+                // entry_path walks up from each link's live file or folder, a directory a step, prefixing
+                // each name: each row holds a path below its directory_id, and the row that has reached the
+                // shelf's root holds the whole path. A root a link names starts there, as /. One query for
+                // the whole list, however many links it holds.
                 string query = $@"
                     WITH RECURSIVE entry_path (link_id, directory_id, path) AS (
                         SELECT link.id, f.directory_id, '/' || f.name
@@ -129,8 +106,8 @@ namespace ByteShelf.Server.Storage.Repositories
                 IEnumerable<LinkEntity> entities = await dbSession.Connection.QueryAsync<LinkEntity>(
                     query, new { shelfId, now, filter.MakerUserId, filter.MakerKeyId }, transaction: dbSession.Transaction);
 
-                return (IReadOnlyList<ListedLinkRecord>)entities
-                    .Select(entity => new ListedLinkRecord(entity.ToDomain(), entity.MakerName, entity.LiveEntryPath))
+                return (IReadOnlyList<ListedLink>)entities
+                    .Select(entity => new ListedLink(entity.ToDomain(), entity.MakerName, entity.LiveEntryPath))
                     .ToList();
             }, session);
         }
@@ -160,36 +137,6 @@ namespace ByteShelf.Server.Storage.Repositories
             }, session);
         }
 
-        private static string ToColumn(ShelfLinkKind kind)
-        {
-            return kind switch
-            {
-                ShelfLinkKind.Share => Share,
-                ShelfLinkKind.Upload => Upload,
-                _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a link kind."),
-            };
-        }
-
-        private static string ToColumn(ShareOpens opens)
-        {
-            return opens switch
-            {
-                ShareOpens.Page => OpensPage,
-                ShareOpens.File => OpensFile,
-                _ => throw new ArgumentOutOfRangeException(nameof(opens), opens, "Not a way a link opens."),
-            };
-        }
-
-        private static ShareOpens ToOpens(string? column)
-        {
-            return column switch
-            {
-                OpensPage => ShareOpens.Page,
-                OpensFile => ShareOpens.File,
-                _ => throw new InvalidOperationException($"'{column}' is not a stored way a link opens."),
-            };
-        }
-
         /// <summary><see cref="MadeByFilter"/>'s parameters: one maker's id in its column, or neither for every maker.</summary>
         private sealed record MakerFilter(Guid? MakerUserId, Guid? MakerKeyId)
         {
@@ -206,7 +153,7 @@ namespace ByteShelf.Server.Storage.Repositories
             public Guid Id { get; set; }
             public Guid ShelfId { get; set; }
             public string Kind { get; set; } = string.Empty;
-            public byte[]? CodeHash { get; set; }
+            public byte[] CodeHash { get; set; } = [];
             public string? Opens { get; set; }
             public Guid? FileId { get; set; }
             public Guid? DirectoryId { get; set; }
@@ -220,68 +167,54 @@ namespace ByteShelf.Server.Storage.Repositories
             public string MakerName { get; set; } = string.Empty;
             public string? LiveEntryPath { get; set; }
 
-            public static LinkEntity From(LinkRecord link, byte[]? codeHash)
+            public static LinkEntity From(StoredLink stored, byte[] codeHash)
             {
-                if ((link.Target is ShareLinkTarget) != (codeHash != null))
-                {
-                    throw new ArgumentException("A share link is stored with the hash of its code, and no other link with one.", nameof(codeHash));
-                }
-
-                LinkEntity entity = new LinkEntity
+                LinkRecord link = stored.Link;
+                return new LinkEntity
                 {
                     Id = link.Id,
                     ShelfId = link.ShelfId,
-                    Kind = ToColumn(link.Target.Kind),
+                    Kind = stored.Kind,
                     CodeHash = codeHash,
+                    Opens = stored.Target.Opens,
+                    FileId = stored.Target.FileId,
+                    DirectoryId = stored.Target.DirectoryId,
+                    Path = stored.Target.Path,
+                    Overwrite = stored.Target.Overwrite,
+                    Description = stored.Target.Description,
                     CreatedByUserId = link.CreatedBy.Kind == ShelfCallerKind.User ? link.CreatedBy.Id : null,
                     CreatedByKeyId = link.CreatedBy.Kind == ShelfCallerKind.Key ? link.CreatedBy.Id : null,
                     CreatedAt = link.CreatedAt,
                     ExpiresAt = link.ExpiresAt,
                 };
-
-                switch (link.Target)
-                {
-                    case FileShareTarget file:
-                        entity.Opens = ToColumn(file.Opens);
-                        entity.FileId = file.FileId;
-                        break;
-                    case FolderShareTarget folder:
-                        entity.Opens = ToColumn(folder.Opens);
-                        entity.DirectoryId = folder.DirectoryId;
-                        break;
-                    case UploadLinkTarget upload:
-                        entity.Path = upload.Path;
-                        entity.Overwrite = upload.Overwrite;
-                        entity.Description = upload.Description;
-                        break;
-                }
-
-                return entity;
             }
 
-            public LinkRecord ToDomain()
+            public StoredLink ToDomain()
             {
-                LinkTarget target = Kind switch
-                {
-                    Share when DirectoryId is Guid directoryId => new FolderShareTarget(directoryId),
-                    Share => new FileShareTarget(FileId!.Value, ToOpens(Opens)),
-                    Upload => new UploadLinkTarget(Path!, Overwrite!.Value, Description),
-                    _ => throw new InvalidOperationException($"'{Kind}' is not a stored link kind."),
-                };
-
                 ShelfCallerReference createdBy = CreatedByUserId is Guid userId
                     ? new ShelfCallerReference(ShelfCallerKind.User, userId)
                     : new ShelfCallerReference(ShelfCallerKind.Key, CreatedByKeyId!.Value);
 
-                return new LinkRecord
+                LinkRecord link = new LinkRecord
                 {
                     Id = Id,
                     ShelfId = ShelfId,
-                    Target = target,
                     CreatedBy = createdBy,
                     CreatedAt = CreatedAt,
                     ExpiresAt = ExpiresAt,
                 };
+
+                LinkColumns target = new LinkColumns
+                {
+                    Opens = Opens,
+                    FileId = FileId,
+                    DirectoryId = DirectoryId,
+                    Path = Path,
+                    Overwrite = Overwrite,
+                    Description = Description,
+                };
+
+                return new StoredLink(link, Kind, target);
             }
         }
     }

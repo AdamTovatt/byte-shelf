@@ -1,7 +1,7 @@
 using ByteShelf.Server.Access.Models;
 using ByteShelfCommon;
 
-namespace ByteShelf.Server.Storage.Services
+namespace ByteShelf.Server.Links.Services
 {
     /// <summary>
     /// A shelf's share and upload links, to see and revoke. Anyone sees and revokes the links they

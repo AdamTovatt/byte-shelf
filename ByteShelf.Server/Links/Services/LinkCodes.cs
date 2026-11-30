@@ -1,14 +1,15 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace ByteShelf.Server.Shared.Auth
+namespace ByteShelf.Server.Links.Services
 {
     /// <summary>
-    /// The codes of share links (<c>/s/{code}</c>): <see cref="Length"/> base62 characters from a CSPRNG,
-    /// about 71 bits. A link's row keeps only the code's SHA-256 (<see cref="HashOf"/>), so reading the
-    /// database never hands out a working link; the code itself is answered once, to whoever made the link.
+    /// The codes that name links in their URLs, after each kind's route: <see cref="Length"/> base62 characters
+    /// from a CSPRNG, about 71 bits. A link's row keeps only the code's SHA-256 (<see cref="HashOf"/>), so
+    /// reading the database never hands out a working link; the code itself is answered once, to whoever made
+    /// the link.
     /// </summary>
-    public static class ShareCodes
+    public static class LinkCodes
     {
         /// <summary>How many characters a code has.</summary>
         public const int Length = 12;

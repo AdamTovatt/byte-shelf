@@ -492,23 +492,25 @@ namespace ByteShelfClient.InMemory
         }
 
         /// <summary>
-        /// A link, as the server's row holds it: a share link's file or folder and what it opens as, or an
-        /// upload link's place, and who made it. The server drops it with its file, folder or maker; listing
-        /// here leaves those out instead.
+        /// A link, as the server's row holds it: what it reaches, and who made it. The server drops it with
+        /// its file, folder or maker; listing here leaves those out instead.
         /// </summary>
         internal sealed class LinkRow
         {
             public required Guid Id { get; init; }
-            public required ShelfLinkKind Kind { get; init; }
-            public ShareOpens? Opens { get; init; }
-            public Guid? FileId { get; init; }
-            public Guid? DirectoryId { get; init; }
-            public string? Path { get; init; }
-            public bool Overwrite { get; init; }
-            public string? Description { get; init; }
+            public required LinkTargetRow Target { get; init; }
             public required Guid MakerId { get; init; }
             public required DateTimeOffset CreatedAt { get; init; }
             public required DateTimeOffset ExpiresAt { get; init; }
         }
+
+        /// <summary>What a <see cref="LinkRow"/> reaches: a <see cref="ShareTargetRow"/> or an <see cref="UploadTargetRow"/>.</summary>
+        internal abstract record LinkTargetRow;
+
+        /// <summary>A share link's file or folder, by id, and what it opens as.</summary>
+        internal sealed record ShareTargetRow(SharedEntryKind Entry, Guid EntryId, ShareOpens Opens) : LinkTargetRow;
+
+        /// <summary>An upload link's place, whether it replaces a file there, and the description it stores.</summary>
+        internal sealed record UploadTargetRow(string Path, bool Overwrite, string? Description) : LinkTargetRow;
     }
 }

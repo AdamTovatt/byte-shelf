@@ -13,6 +13,9 @@ namespace ByteShelf.Server.Access.Services
         /// <exception cref="Shared.Errors.NotFoundException">The caller has no access to the shelf.</exception>
         Task<ShelfAccess> ResolveAsync(ShelfCaller caller, Shelf shelf);
 
+        /// <summary>The caller's access to the shelf with <paramref name="shelfId"/>; null when there is no such shelf, or the caller has no access to it.</summary>
+        Task<ShelfAccess?> FindAsync(ShelfCaller caller, Guid shelfId);
+
         /// <summary>The caller's access to every shelf it has any access to, which are the shelves it sees, by shelf name.</summary>
         Task<IReadOnlyList<ShelfAccess>> GetAccessesAsync(ShelfCaller caller);
     }

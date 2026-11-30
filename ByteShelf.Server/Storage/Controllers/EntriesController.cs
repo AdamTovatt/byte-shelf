@@ -4,7 +4,6 @@ using ByteShelf.Server.Metadata.Services;
 using ByteShelf.Server.Replication.Controllers;
 using ByteShelf.Server.Shared.Auth;
 using ByteShelf.Server.Shared.Errors;
-using ByteShelf.Server.Shares.Services;
 using ByteShelf.Server.Storage.Models;
 using ByteShelf.Server.Storage.Services;
 using ByteShelfCommon;
@@ -22,19 +21,12 @@ namespace ByteShelf.Server.Storage.Controllers
     [Route(ShelfRoute)]
     public class EntriesController : ShelfControllerBase
     {
-        /// <summary>Where a shelf's entries are, <c>{shelf}</c> its name; MCP's instructions name it in their curl commands.</summary>
-        internal const string ShelfRoute = "api/shelves/{shelf}";
-
-        /// <summary>Where a shelf's entries are read with the token in a cookie, by what a browser loads by itself (<see cref="AuthSetup.CookieTokenPath"/>).</summary>
-        internal const string OpenShelfRoute = AuthSetup.CookieTokenPath + "/{shelf}";
-
         private const string OpenContentRoute = OpenShelfRoute + "/content";
 
         private readonly IDirectoryService _directoryService;
         private readonly IFileService _fileService;
         private readonly FileMetadataService _fileMetadataService;
         private readonly IUploadService _uploadService;
-        private readonly SharedEntries _sharedEntries;
         private readonly UploadLinks _uploadLinks;
         private readonly ShelfEncryption _encryption;
         private readonly EntryBatches _entryBatches;
@@ -44,7 +36,6 @@ namespace ByteShelf.Server.Storage.Controllers
             IFileService fileService,
             FileMetadataService fileMetadataService,
             IUploadService uploadService,
-            SharedEntries sharedEntries,
             UploadLinks uploadLinks,
             ShelfEncryption encryption,
             EntryBatches entryBatches)
@@ -53,7 +44,6 @@ namespace ByteShelf.Server.Storage.Controllers
             _fileService = fileService;
             _fileMetadataService = fileMetadataService;
             _uploadService = uploadService;
-            _sharedEntries = sharedEntries;
             _uploadLinks = uploadLinks;
             _encryption = encryption;
             _entryBatches = entryBatches;
@@ -234,28 +224,6 @@ namespace ByteShelf.Server.Storage.Controllers
         {
             FileContent content = await _fileService.GetContentAsync(Shelf, EntryReference.From(path, id));
             return FileContentResponse.Send(this, content, download);
-        }
-
-        /// <summary>
-        /// A link that shares a file or a folder without a token for <c>expiresInMinutes</c> (24 hours by
-        /// default, at most 7 days), until it is revoked (<see cref="LinksController"/>). A file's link opens as
-        /// <c>opens</c>: the file itself by default, or a page showing it; a folder's always as a page, where its
-        /// holder browses what is under it. It reads with the caller's access, checked again each time it is
-        /// used. Making one is a read (and on a replica, a link of the replica's own); 400 for a lifetime
-        /// outside those bounds or a folder's link asked to open as a file, 409 for an encrypted file or a
-        /// folder that is or is inside an encrypted one.
-        /// </summary>
-        [HttpPost("share-link")]
-        [ShelfAccess(ShelfOperation.Read)]
-        [AllowedOnReplica]
-        [ProducesResponseType(typeof(ShareLink), 200)]
-        [ProducesResponseType(typeof(ErrorResponse), 400)]
-        [ProducesResponseType(typeof(ErrorResponse), 404)]
-        [ProducesResponseType(typeof(ErrorResponse), 409)]
-        public async Task<IActionResult> CreateShareLink([FromQuery] string? path, [FromQuery] Guid? id, [FromQuery] ShareOpens? opens, [FromQuery] int? expiresInMinutes)
-        {
-            TimeSpan? lifetime = expiresInMinutes is int minutes ? TimeSpan.FromMinutes(minutes) : null;
-            return Ok(await _sharedEntries.CreateLinkAsync(Access, EntryReference.From(path, id), opens, lifetime));
         }
 
         /// <summary>

@@ -1,18 +1,18 @@
 using ByteShelf.Server.Access.Controllers;
 using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Replication.Controllers;
-using ByteShelf.Server.Storage.Services;
+using ByteShelf.Server.Links.Services;
 using ByteShelfCommon;
 using Microsoft.AspNetCore.Mvc;
 
-namespace ByteShelf.Server.Storage.Controllers
+namespace ByteShelf.Server.Links.Controllers
 {
     /// <summary>
     /// The shelf's share and upload links, to see and revoke. Every caller with access sees and
     /// revokes the links it made; one that may write on the shelf, all of them (<see cref="ILinkService"/>).
     /// </summary>
     [ApiController]
-    [Route(EntriesController.ShelfRoute + "/links")]
+    [Route(ShelfRoute + "/links")]
     public class LinksController : ShelfControllerBase
     {
         private readonly ILinkService _linkService;

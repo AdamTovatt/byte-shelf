@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installFakeWebLocks } from '../test/fakeWebLocks';
 import { inAnHour, stubServer } from '../test/fakeServer';
 import { saveTokens } from './authService';
-import { deletedContent, liveContent } from './contentService';
+import { shelfFile } from '../test/shelfFiles';
+import { deletedContent, liveContent, sharedContent } from './contentService';
 
 describe('a shelf\'s contents', () => {
   beforeEach(() => {
@@ -38,5 +39,43 @@ describe('a shelf\'s contents', () => {
     localStorage.clear();
     await expect(source.navigationUrl('f', false)).rejects.toThrow('The session has ended.');
     await expect(source.derived('f', 'preview').navigationUrl('1')).rejects.toThrow('The session has ended.');
+  });
+});
+
+describe('what a share link reaches', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    installFakeWebLocks();
+    // Whoever is signed in here, the link is read as anyone who holds it.
+    saveTokens({ token: 't', expiresAt: inAnHour(), refreshToken: 'r' });
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is read through the link alone, with no token', async () => {
+    const sent = stubServer(async () => new Response('abc', { headers: { ETag: '"e"' } }));
+    const source = sharedContent('Code12345678');
+
+    await source.read('f');
+    await source.readRange('f', 0, 2);
+    await source.derived('f', 'thumbnail').version(new AbortController().signal);
+
+    expect(sent).toEqual([
+      'GET /api/shares/Code12345678/content?id=f',
+      'GET /api/shares/Code12345678/content?id=f',
+      'HEAD /api/shares/Code12345678/derived?id=f&kind=thumbnail',
+    ]);
+  });
+
+  it('has an address with no session at all', async () => {
+    localStorage.clear();
+    const source = sharedContent('Code12345678');
+
+    expect(await source.navigationUrl('f', true)).toBe('/api/shares/Code12345678/content?id=f&download=true');
+    expect(await source.derived('f', 'preview').navigationUrl('1')).toBe('/api/shares/Code12345678/derived?id=f&kind=preview&v=1');
+  });
+
+  it('holds no encrypted file, so names no folder that opens one', async () => {
+    expect(await sharedContent('Code12345678').encryptedFolderOf(shelfFile('a.txt'))).toBeNull();
   });
 });

@@ -87,6 +87,12 @@ export const apiClient = createClient<paths>({
   fetch: (request: Request) => sendAuthorized(request, (sent) => fetch(sent)),
 });
 
+/**
+ * Sends requests with no token: for what a share link reads, which answers anyone who holds the link and
+ * is no business of whoever may be signed in here.
+ */
+export const publicClient = createClient<paths>({ baseUrl: '', fetch: (request: Request) => fetch(request) });
+
 /** The `{name}` parameters in a path template, such as 'shelf' | 'uploadId'. */
 type PathParams<P extends string> = P extends `${string}{${infer Name}}${infer Rest}` ? Name | PathParams<Rest> : never;
 

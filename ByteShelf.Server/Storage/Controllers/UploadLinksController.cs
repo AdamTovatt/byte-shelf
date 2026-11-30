@@ -1,4 +1,5 @@
 using ByteShelf.Server.Access.Models;
+using ByteShelf.Server.Links.Services;
 using ByteShelf.Server.Shared.Errors;
 using ByteShelf.Server.Storage.Models;
 using ByteShelf.Server.Storage.Services;
@@ -34,7 +35,7 @@ namespace ByteShelf.Server.Storage.Controllers
         /// has lost access, 403 when the maker may no longer store there, 409 when the path is taken and
         /// the link may not overwrite, 507 over quota.
         /// </summary>
-        [HttpPut("{token}")]
+        [HttpPut("{code}")]
         [DisableRequestSizeLimit]
         [ProducesResponseType(typeof(ShelfFile), 200)]
         [ProducesResponseType(typeof(ErrorResponse), 403)]
@@ -42,9 +43,9 @@ namespace ByteShelf.Server.Storage.Controllers
         [ProducesResponseType(typeof(ErrorResponse), 409)]
         [ProducesResponseType(typeof(ErrorResponse), 411)]
         [ProducesResponseType(typeof(ErrorResponse), 507)]
-        public async Task<IActionResult> Put(string token, CancellationToken cancellationToken)
+        public async Task<IActionResult> Put(string code, CancellationToken cancellationToken)
         {
-            (ShelfAccess access, FoundLink<UploadLinkTarget> found) = await _uploadLinks.OpenAsync(token, NotValid);
+            (ShelfAccess access, FoundLink<UploadLinkTarget> found) = await _uploadLinks.OpenAsync(code, NotValid);
             UploadLinkTarget target = found.Target;
             StartUploadRequest request = SingleUpload.Of(
                 Request, target.Path, target.Overwrite, target.Description, encrypted: false, "An upload link needs Content-Length: send a file, as curl -T does, not a stream of unknown length.");

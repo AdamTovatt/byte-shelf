@@ -1,12 +1,12 @@
 using ByteShelf.Tools;
 using ByteShelf.Tools.Mcp;
 using ByteShelf.Server.Access.Auth;
+using ByteShelf.Server.Access.Controllers;
 using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Access.Services;
 using ByteShelf.Server.Replication.Services;
 using ByteShelf.Server.Shared;
 using ByteShelf.Server.Shared.Errors;
-using ByteShelf.Server.Storage.Controllers;
 using ByteShelf.Server.Version.Services;
 using ByteShelfCommon;
 using ModelContextProtocol.Server;
@@ -144,7 +144,7 @@ namespace ByteShelf.Server.Mcp
 
         private static string ContentUrl(Uri server, string shelf)
         {
-            return $"{server.AbsoluteUri}{EntriesController.ShelfRoute.Replace("{shelf}", shelf, StringComparison.Ordinal)}/content?path=/reports/q3.pdf";
+            return $"{server.AbsoluteUri}{ShelfControllerBase.ShelfRoute.Replace("{shelf}", shelf, StringComparison.Ordinal)}/content?path=/reports/q3.pdf";
         }
     }
 }

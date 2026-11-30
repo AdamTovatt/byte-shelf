@@ -104,7 +104,7 @@ namespace ByteShelf.Server.Tests.TestUtilities
             return (await response.Content.ReadFromJsonAsync<ShareLink>())!;
         }
 
-        /// <summary>The secret a link's URL ends in: a share link's code, or an upload link's token.</summary>
+        /// <summary>The code a link's URL ends in, of a share link or an upload link alike.</summary>
         public static string SecretOf(string url)
         {
             return url[(url.LastIndexOf('/') + 1)..];

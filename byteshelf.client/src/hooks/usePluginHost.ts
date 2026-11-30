@@ -1,5 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { pluginHost, type PluginHostState } from '../lib/plugins/pluginHost';
+import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
+import { pluginHost, type ListedPlugin, type PluginHostState } from '../lib/plugins/pluginHost';
 import { usePlugins } from './usePlugins';
 
 /** What the plugins loaded so far add, and which failed. */
@@ -7,23 +7,42 @@ export function usePluginHost(): PluginHostState {
   return useSyncExternalStore(pluginHost.subscribe, pluginHost.state);
 }
 
-/** Loads the plugins' parts in the web UI, once the server has told a signed-in user which there are. */
-export function useLoadPlugins(isSignedIn: boolean): void {
-  const { data } = usePlugins(isSignedIn);
+/** The plugins there are, as a list from the server tells them: none known while it loads, or when it failed. */
+export interface PluginList {
+  plugins: readonly ListedPlugin[] | undefined;
+  isError: boolean;
+}
+
+/**
+ * The list of plugins what is under it loads, for a page that reads another than the signed-in user's, as a
+ * share link's page reads the link's own; the signed-in user's when null, as everywhere else.
+ */
+export const PluginListOf = createContext<PluginList | null>(null);
+
+/** The plugins there are, as the list in use tells them. */
+function useListedPlugins(enabled = true): PluginList {
+  const provided = useContext(PluginListOf);
+  const signedIn = usePlugins(enabled && provided === null);
+  return provided ?? { plugins: signedIn.data?.plugins, isError: signedIn.isError };
+}
+
+/** Loads the plugins' parts in the web UI, once the server has told which there are, by the list in use. */
+export function useLoadPlugins(enabled: boolean): void {
+  const { plugins } = useListedPlugins(enabled);
 
   useEffect(() => {
-    if (data) void pluginHost.load(data.plugins);
-  }, [data]);
+    if (plugins) void pluginHost.load(plugins);
+  }, [plugins]);
 }
 
 /** Whether each plugin has been loaded or has failed, or which there are cannot be told. */
 export function usePluginsSettled(): boolean {
-  const { data, isError } = usePlugins();
+  const { plugins: listed, isError } = useListedPlugins();
   const { plugins, failures } = usePluginHost();
 
   // By what the server lists, not by what is under way: loading starts only after the list is here.
-  if (!data) return isError;
-  return data.plugins.every(({ id, moduleUrl }) => !moduleUrl || failures.has(id) || plugins.some((plugin) => plugin.id === id));
+  if (!listed) return isError;
+  return listed.every(({ id, moduleUrl }) => !moduleUrl || failures.has(id) || plugins.some((plugin) => plugin.id === id));
 }
 
 /** How long something waits for plugins still loading. */
