@@ -275,9 +275,13 @@ namespace ByteShelf.Tools
         }
 
         /// <summary>The link alone on its first line, for a script to take, then when it stops working and the id that revokes it.</summary>
-        public static string Link(DownloadLink link)
+        public static string Link(ShareLink link)
         {
-            return Lines(new[] { link.Url, $"Works for anyone who has it until {Time(link.ExpiresAt)}, unless revoked sooner: {RevokeHint(link.Id)}." });
+            string opens = link.Entry == SharedEntryKind.Folder
+                ? "Opens as a page to browse, view and download what is under the folder, but anything encrypted"
+                : OpensAsPage(link.Entry, link.Opens) ? "Opens as a page that shows the file, with a Download button" : "Opens as the file's contents";
+
+            return Lines(new[] { link.Url, $"{opens}, for anyone who has it until {Time(link.ExpiresAt)}, unless revoked sooner: {RevokeHint(link.Id)}." });
         }
 
         public static string Link(UploadLink link)
@@ -309,11 +313,18 @@ namespace ByteShelf.Tools
             return $"its id is {linkId:D}";
         }
 
+        /// <summary>Whether a share link opens as a page, as a folder's always does: the one place the text of both kinds of link asks it.</summary>
+        private static bool OpensAsPage(SharedEntryKind? entry, ShareOpens? opens)
+        {
+            return entry == SharedEntryKind.Folder || opens == ShareOpens.Page;
+        }
+
         private static string LinkReach(ShelfLink link)
         {
             return link.Kind switch
             {
-                ShelfLinkKind.Download => $"reads {link.Path ?? "a file in the trash"}",
+                ShelfLinkKind.Share when link.Entry == SharedEntryKind.Folder => $"shares the folder {link.Path ?? "in the trash"} as a page",
+                ShelfLinkKind.Share => $"shares {link.Path ?? "a file in the trash"} as {(OpensAsPage(link.Entry, link.Opens) ? "a page" : "the file")}",
                 ShelfLinkKind.Upload => $"stores {link.Path}{(link.Overwrite ? ", replacing a file there" : string.Empty)}",
                 _ => throw new ArgumentOutOfRangeException(nameof(link), link.Kind, "Not a link kind."),
             };

@@ -10,7 +10,7 @@ namespace ByteShelf.Server.Storage.Services
     /// item refused (anything the API answers below 500, <see cref="Refusals"/>) is that item's result;
     /// a fault ends the batch, leaving the items before it done.
     /// </summary>
-    /// <remarks>Named after Common's rules as <see cref="DownloadLinks"/> is after <see cref="DownloadLink"/>.</remarks>
+    /// <remarks>Named after Common's rules as <see cref="Shares.Services.ShareLinks"/> is after <see cref="ShareLink"/>.</remarks>
     public class EntryBatches
     {
         private readonly IFileService _fileService;

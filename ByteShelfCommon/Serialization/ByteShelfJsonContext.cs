@@ -16,7 +16,7 @@ namespace ByteShelfCommon.Serialization
     [JsonSerializable(typeof(PluginFileDetails))]
     [JsonSerializable(typeof(PluginFieldValue))]
     [JsonSerializable(typeof(SetPluginMetadataRequest))]
-    [JsonSerializable(typeof(DownloadLink))]
+    [JsonSerializable(typeof(ShareLink))]
     [JsonSerializable(typeof(PathEncryption))]
     [JsonSerializable(typeof(SetFolderEncryptionRequest))]
     [JsonSerializable(typeof(UploadLink))]

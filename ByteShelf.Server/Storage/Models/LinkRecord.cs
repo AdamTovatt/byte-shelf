@@ -3,7 +3,7 @@ using ByteShelfCommon;
 
 namespace ByteShelf.Server.Storage.Models
 {
-    /// <summary>What a link reaches: a <see cref="DownloadLinkTarget"/> or an <see cref="UploadLinkTarget"/>.</summary>
+    /// <summary>What a link reaches: a <see cref="ShareLinkTarget"/> or an <see cref="UploadLinkTarget"/>.</summary>
     public abstract record LinkTarget
     {
         private protected LinkTarget()
@@ -13,10 +13,37 @@ namespace ByteShelf.Server.Storage.Models
         public abstract ShelfLinkKind Kind { get; }
     }
 
-    /// <summary>A download link's target: one file, by id.</summary>
-    public sealed record DownloadLinkTarget(Guid FileId) : LinkTarget
+    /// <summary>
+    /// A share link's target: a <see cref="FileShareTarget"/> or a <see cref="FolderShareTarget"/>, and what
+    /// the link answers when opened.
+    /// </summary>
+    public abstract record ShareLinkTarget : LinkTarget
     {
-        public override ShelfLinkKind Kind => ShelfLinkKind.Download;
+        private protected ShareLinkTarget()
+        {
+        }
+
+        public sealed override ShelfLinkKind Kind => ShelfLinkKind.Share;
+
+        public abstract SharedEntryKind Entry { get; }
+
+        public abstract ShareOpens Opens { get; }
+    }
+
+    /// <summary>A share link to one file, by id, opening as a page or as the file itself.</summary>
+    public sealed record FileShareTarget(Guid FileId, ShareOpens Opens) : ShareLinkTarget
+    {
+        public override SharedEntryKind Entry => SharedEntryKind.File;
+
+        public override ShareOpens Opens { get; } = Opens;
+    }
+
+    /// <summary>A share link to a folder, by id, reaching what is under it each time; it always opens as a page.</summary>
+    public sealed record FolderShareTarget(Guid DirectoryId) : ShareLinkTarget
+    {
+        public override SharedEntryKind Entry => SharedEntryKind.Folder;
+
+        public override ShareOpens Opens => ShareOpens.Page;
     }
 
     /// <summary>An upload link's target: where it stores its one file, whether it replaces one there, and the description it stores.</summary>
@@ -37,8 +64,8 @@ namespace ByteShelf.Server.Storage.Models
     }
 
     /// <summary>
-    /// A link as listed: its row, the name of the user or key that made it, and for a download link its
-    /// file's path while the file is live (null while it is in the trash, and for an upload link).
+    /// A link as listed: its row, the name of the user or key that made it, and for a share link its
+    /// file's or folder's path while that is live (null while it is in the trash, and for an upload link).
     /// </summary>
-    public sealed record ListedLinkRecord(LinkRecord Link, string MakerName, string? LiveFilePath);
+    public sealed record ListedLinkRecord(LinkRecord Link, string MakerName, string? LiveEntryPath);
 }

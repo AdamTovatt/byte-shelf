@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../lib/queryKeys';
 import { isNotFound } from '../services/apiClient';
-import { createDownloadLink, fetchLinks, revokeLink } from '../services/linkService';
+import { createShareLink, fetchLinks, revokeLink, type ShareLinkOptions } from '../services/linkService';
 
 export function useLinks(shelf: string) {
   return useQuery({ queryKey: queryKeys.links.list(shelf), queryFn: () => fetchLinks(shelf) });
@@ -15,10 +15,13 @@ function useInvalidateLinks() {
   };
 }
 
-/** Makes a share link to a file, which the shelf's links then list. */
-export function useCreateDownloadLink(shelf: string) {
+/** Makes a share link to a file or folder, by its id, which the shelf's links then list. */
+export function useCreateShareLink(shelf: string) {
   const invalidate = useInvalidateLinks();
-  return useMutation({ mutationFn: (fileId: string) => createDownloadLink(shelf, fileId), onSuccess: invalidate });
+  return useMutation({
+    mutationFn: ({ id, ...options }: { id: string } & ShareLinkOptions) => createShareLink(shelf, id, options),
+    onSuccess: invalidate,
+  });
 }
 
 /**

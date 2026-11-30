@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useCreateDownloadLink, useLinks } from './useLinkQueries';
+import { useCreateShareLink, useLinks } from './useLinkQueries';
 import { saveTokens } from '../services/authService';
 import type { ShelfLink } from '../services/linkService';
 import { installFakeWebLocks } from '../test/fakeWebLocks';
@@ -13,7 +13,9 @@ import { inAnHour, json, stubServer } from '../test/fakeServer';
 
 const SHARE_LINK: ShelfLink = {
   id: 'l1',
-  kind: 'download',
+  kind: 'share',
+  entry: 'file',
+  opens: 'file',
   path: '/a.txt',
   fileId: 'f',
   overwrite: false,
@@ -26,11 +28,11 @@ const SHARE_LINK: ShelfLink = {
 describe('making a share link', () => {
   let root: Root;
   let links: ReturnType<typeof useLinks>;
-  let create: ReturnType<typeof useCreateDownloadLink>;
+  let create: ReturnType<typeof useCreateShareLink>;
 
   function Probe() {
     links = useLinks('docs');
-    create = useCreateDownloadLink('docs');
+    create = useCreateShareLink('docs');
     return null;
   }
 
@@ -51,14 +53,14 @@ describe('making a share link', () => {
     stubServer(async (request) => {
       if (request.method === 'POST') {
         made = [SHARE_LINK];
-        return json({ id: 'l1', url: '/api/downloads/x', expiresAt: SHARE_LINK.expiresAt });
+        return json({ id: 'l1', url: '/s/k7Qm2xPa9cZt', entry: 'file', opens: 'file', expiresAt: SHARE_LINK.expiresAt });
       }
       return json(made);
     });
     await act(async () => root.render(<QueryClientProvider client={new QueryClient()}><Probe /></QueryClientProvider>));
     await vi.waitFor(() => expect(links.data).toEqual([]));
 
-    await act(async () => void (await create.mutateAsync('f')));
+    await act(async () => void (await create.mutateAsync({ id: 'f' })));
 
     await vi.waitFor(() => expect(links.data).toEqual([SHARE_LINK]));
   });

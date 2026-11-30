@@ -54,7 +54,7 @@ namespace ByteShelf.Server.Tests.Mcp
             Assert.Equal("image/jpeg", image.MimeType);
             Assert.Equal([0xFF, 0xD8, 0xFF], image.DecodedData.ToArray()[..3]);
             Assert.Equal(
-                "/a.heic is image/heic of 1 MiB; this is a preview of it. For the whole file, make a link to it with share_file and fetch it from there, such as with curl.",
+                "/a.heic is image/heic of 1 MiB; this is a preview of it. For the whole file, make a link to it with share and fetch it from there, such as with curl.",
                 TextOf(read));
         }
 
@@ -82,8 +82,8 @@ namespace ByteShelf.Server.Tests.Mcp
         }
 
         [Theory]
-        [InlineData("throw", "no preview could be made of /a.heic (image/heic); make a link to it with share_file and fetch it from there, such as with curl.")]
-        [InlineData("words", "the preview made of /a.heic is no image these tools can answer; make a link to it with share_file and fetch it from there, such as with curl.")]
+        [InlineData("throw", "no preview could be made of /a.heic (image/heic); make a link to it with share and fetch it from there, such as with curl.")]
+        [InlineData("words", "the preview made of /a.heic is no image these tools can answer; make a link to it with share and fetch it from there, such as with curl.")]
         public async Task DownloadFile_WithoutAPreviewToShow_SaysWhyAndHowToFetchIt(string contents, string expected)
         {
             await _host.PutAsAdminAsync("docs", "/a.heic", [.. System.Text.Encoding.UTF8.GetBytes(contents), (byte)' ', 0xFF], "image/heic");
@@ -108,7 +108,7 @@ namespace ByteShelf.Server.Tests.Mcp
             CallToolResult read = await DownloadAsync(client, "/a.heic");
 
             Assert.Equal(true, read.IsError);
-            Assert.EndsWith("the server failed to make a preview of /a.heic; make a link to it with share_file and fetch it from there, such as with curl.", TextOf(read), StringComparison.Ordinal);
+            Assert.EndsWith("the server failed to make a preview of /a.heic; make a link to it with share and fetch it from there, such as with curl.", TextOf(read), StringComparison.Ordinal);
         }
 
         [Fact]
@@ -123,7 +123,7 @@ namespace ByteShelf.Server.Tests.Mcp
 
             Assert.Equal(true, read.IsError);
             Assert.EndsWith(
-                "a shelf that holds the contents of /a.heic has no room in its quota for a preview of it; make a link to it with share_file and fetch it from there, such as with curl.",
+                "a shelf that holds the contents of /a.heic has no room in its quota for a preview of it; make a link to it with share and fetch it from there, such as with curl.",
                 TextOf(read),
                 StringComparison.Ordinal);
         }

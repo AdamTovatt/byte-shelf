@@ -106,6 +106,40 @@ namespace ByteShelf.Server.Tests.Derived
         }
 
         [Fact]
+        public async Task Get_ThroughAFolderPageLinkByPath_IsServedAsOfTheShelf()
+        {
+            await _host.PutAsAdminAsync("docs", "/in/b.txt", "shared"u8.ToArray(), "text/plain");
+            string code = ServerTestHost.SecretOf((await _host.ShareAsAdminAsync("docs", "/in")).Url);
+
+            HttpResponseMessage response = await _host.AnonymousClient.GetAsync($"/api/shares/{code}/derived?path=/b.txt&kind=thumbnail");
+
+            Assert.Equal("Thumbnail of shared by test-maker 1", await response.Content.ReadAsStringAsync());
+            Assert.Equal("max-age=3600, private", response.Headers.CacheControl?.ToString());
+        }
+
+        [Fact]
+        public async Task Get_ThroughAFolderPageLinkById_IsServed()
+        {
+            ShelfFile shared = await _host.PutAsAdminAsync("docs", "/in/b.txt", "shared"u8.ToArray(), "text/plain");
+            string code = ServerTestHost.SecretOf((await _host.ShareAsAdminAsync("docs", "/in")).Url);
+
+            HttpResponseMessage response = await _host.AnonymousClient.GetAsync($"/api/shares/{code}/derived?id={shared.Id}&kind=preview");
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        [Fact]
+        public async Task Get_ThroughAFolderPageLinkForAFileOutsideIt_IsNotFound()
+        {
+            await _host.PutAsAdminAsync("docs", "/in/b.txt", "shared"u8.ToArray(), "text/plain");
+            string code = ServerTestHost.SecretOf((await _host.ShareAsAdminAsync("docs", "/in")).Url);
+
+            HttpResponseMessage response = await _host.AnonymousClient.GetAsync($"/api/shares/{code}/derived?id={_file.Id}&kind=thumbnail");
+
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        }
+
+        [Fact]
         public async Task Get_NotMadeYet_IsUnavailableWithWhenToComeBack()
         {
             await using ServerTestHost host = await ServerTestHost.StartAsync(services =>

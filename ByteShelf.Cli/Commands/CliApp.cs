@@ -66,7 +66,7 @@ namespace ByteShelf.Cli.Commands
                 new Command(Section.Files, "encrypt", "<shelf>:<path> [--password-file <file>]", "encrypt a file, or a folder and every file under it, with a password that never leaves this machine; the unencrypted contents are deleted at once, and a lost password cannot be recovered", EncryptAsync),
                 new Command(Section.Files, "decrypt", "<shelf>:<path> [--password-file <file>]", "remove a file's or a folder's encryption", DecryptAsync),
                 new Command(Section.Files, "describe", "<shelf>:<path> [[<shelf>:]<path>...] <text> | --clear", "set one description on files, which find matches too, or remove theirs with --clear", DescribeAsync),
-                new Command(Section.Files, "share", "<shelf>:<path> [--expires <30m|12h|7d>]", string.Create(CultureInfo.InvariantCulture, $"a link to a file that works without signing in; {DownloadLink.Lifetime.Default.TotalHours} hours by default, at most {DownloadLink.Lifetime.Max.TotalDays} days, or until revoked"), ShareAsync),
+                new Command(Section.Files, "share", "<shelf>:<path> [--opens <page|file>] [--expires <30m|12h|7d>]", string.Create(CultureInfo.InvariantCulture, $"a link to a file or folder that works without signing in; a file's opens as the file unless --opens page, a folder's as a page; {ShareLink.Lifetime.Default.TotalHours} hours by default, at most {ShareLink.Lifetime.Max.TotalDays} days, or until revoked"), ShareAsync),
                 new Command(Section.Files, "link list", "<shelf>", "the shelf's share and upload links that have not run out: yours, or every one if you may write there", ListLinksAsync),
                 new Command(Section.Files, "link revoke", "<shelf> <link-id>", "end a link, so nothing more is served through it: yours, or any if you may write there", RevokeLinkAsync),
                 new Command(
@@ -583,11 +583,12 @@ namespace ByteShelf.Cli.Commands
         private async Task ShareAsync(ArgumentList arguments, CancellationToken cancellationToken)
         {
             ShelfLocation location = ShelfLocation.Parse(arguments.Required(0, "shelf:path"));
-            TimeSpan? lifetime = LinkLifetimes.ForDownload(arguments.Value("--expires"));
+            ShareOpens? opens = LinkOpens.Parse(arguments.Value("--opens"));
+            TimeSpan? lifetime = LinkLifetimes.ForShare(arguments.Value("--expires"));
             arguments.EnsureAllUsed();
 
-            DownloadLink link = await (await ShelfAsync(location.Shelf, cancellationToken)).CreateDownloadLinkAsync(location.Path, lifetime, cancellationToken);
-            Print(link, ByteShelfJsonContext.Default.DownloadLink, TextFormat.Link);
+            ShareLink link = await (await ShelfAsync(location.Shelf, cancellationToken)).CreateShareLinkAsync(location.Path, opens, lifetime, cancellationToken);
+            Print(link, ByteShelfJsonContext.Default.ShareLink, TextFormat.Link);
         }
 
         private async Task ListLinksAsync(ArgumentList arguments, CancellationToken cancellationToken)

@@ -44,7 +44,8 @@ namespace ByteShelf.Server.Storage.Controllers
         [ProducesResponseType(typeof(ErrorResponse), 507)]
         public async Task<IActionResult> Put(string token, CancellationToken cancellationToken)
         {
-            (ShelfAccess access, UploadLinkTarget target) = await _uploadLinks.OpenAsync(token, NotValid);
+            (ShelfAccess access, FoundLink<UploadLinkTarget> found) = await _uploadLinks.OpenAsync(token, NotValid);
+            UploadLinkTarget target = found.Target;
             StartUploadRequest request = SingleUpload.Of(
                 Request, target.Path, target.Overwrite, target.Description, encrypted: false, "An upload link needs Content-Length: send a file, as curl -T does, not a stream of unknown length.");
 

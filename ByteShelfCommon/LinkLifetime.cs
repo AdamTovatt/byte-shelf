@@ -3,7 +3,7 @@ using System.Globalization;
 namespace ByteShelfCommon
 {
     /// <summary>
-    /// How long one kind of link may work: <see cref="DownloadLink.Lifetime"/> and
+    /// How long one kind of link may work: <see cref="ShareLink.Lifetime"/> and
     /// <see cref="UploadLink.Lifetime"/>. Whole minutes, from <see cref="Min"/> to <see cref="Max"/>.
     /// </summary>
     public sealed class LinkLifetime

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using ByteShelf.Server.Metadata.Repositories;
 using ByteShelf.Server.Metadata.Services;
 using ByteShelf.Server.Plugins.Models;
@@ -127,6 +128,36 @@ namespace ByteShelf.Server.Tests.Plugins
 
             Assert.NotNull(plugin.ModuleUrl);
             Assert.Null(plugin.StylesheetUrl);
+        }
+
+        [Fact]
+        public async Task SharedModules_ThroughAPageLink_AreWhereTheModulesAreAndNameNoVersion()
+        {
+            TestPlugins.Write(_plugins.Add("markdown", TestPlugins.Manifest("markdown")), "ui/plugin.js", "export default 1;");
+            _plugins.Add("headless", TestPlugins.Manifest("headless"));
+            await using ServerTestHost host = await ServerTestHost.StartAsync(pluginsPath: _plugins.Path);
+            await host.CreateShelfAsync("docs");
+            await host.PutAsAdminAsync("docs", "/a.txt", "a"u8.ToArray(), "text/plain");
+            string code = ServerTestHost.SecretOf((await host.ShareAsAdminAsync("docs", "/a.txt", "page")).Url);
+            PluginView signedIn = Assert.Single((await host.MemberClient.GetFromJsonAsync<PluginList>("/api/plugins"))!.Plugins, plugin => plugin.Id == "markdown");
+
+            string json = await host.AnonymousClient.GetStringAsync($"/api/shares/{code}/plugins");
+            PluginModule module = Assert.Single(JsonSerializer.Deserialize<PluginModules>(json, JsonSerializerOptions.Web)!.Plugins);
+
+            Assert.Equal(("markdown", signedIn.ModuleUrl, (string?)null), (module.Id, module.ModuleUrl, module.StylesheetUrl));
+            Assert.DoesNotContain(signedIn.Version, json, StringComparison.Ordinal);
+            Assert.DoesNotContain("version", json, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(HttpStatusCode.OK, (await host.AnonymousClient.GetAsync(module.ModuleUrl)).StatusCode);
+        }
+
+        [Fact]
+        public async Task SharedModules_ThroughACodeThatNamesNoLink_AreNotFound()
+        {
+            await using ServerTestHost host = await ServerTestHost.StartAsync(pluginsPath: _plugins.Path);
+
+            HttpResponseMessage response = await host.AnonymousClient.GetAsync($"/api/shares/{ServerTestHost.NoSuchShareCode}/plugins");
+
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
 
         [Fact]

@@ -20,7 +20,9 @@ const MEMBER: UserInfo = { id: 'm', email: 'ada@example.com', displayName: 'Ada'
 
 const SHARE_LINK: ShelfLink = {
   id: 'l1',
-  kind: 'download',
+  kind: 'share',
+  entry: 'file',
+  opens: 'file',
   path: '/reports/q3.pdf',
   fileId: 'f',
   overwrite: false,

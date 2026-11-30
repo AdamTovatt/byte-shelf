@@ -21,7 +21,7 @@ refused with 403 `permission_denied`:
   tool is offered when any of them allows it, so a key reading one shelf and adding to another gets the
   reading and adding tools, and the API refuses a call per shelf as for any request. No key gets the
   admin ones (creating shelves). A replica offers only the tools that need read access:
-  `share_file` and `revoke_link` among them, which write only the replica's own links, never
+  `share` and `revoke_link` among them, which write only the replica's own links, never
   replicated (see [Replication](../Replication/Replication.md)). Local-file tools
   (`upload_folder`, `download_directory`) are offered only where `ToolHost` reaches the agent's
   files, which this server does not. A tool without the mark is offered to no one, and a test checks
@@ -45,7 +45,7 @@ services to keep in step. The server calls itself at the first plain-HTTP addres
 to, as bound: a server bound to a single interface's address is called there, since loopback may
 not be listening. A listen-on-everything host (`+`, `*`, `0.0.0.0`, `[::]`) is called at loopback.
 HTTPS is never used: the certificate would not name the address called. A server with no plain-HTTP
-address (HTTPS or a Unix socket only) cannot run its tools, and says so. A link `share_file` makes is
+address (HTTPS or a Unix socket only) cannot run its tools, and says so. A link `share` makes is
 never on the address the server called itself at: the API answers it on `APP_BASE_URL` when that is
 set (`Shared/PublicAddress`), and otherwise (Development) `CallerKeyClientSource` puts it on the
 address the agent called `/mcp` at, by its `Host` header as sent (`X-Forwarded-Host` is not
@@ -62,12 +62,12 @@ A local path means nothing on the server, so a tool given one (`upload_file`'s `
 binary file as base64, each up to 256 KiB, a size an agent can carry in its own context.
 A file larger than `upload_file` takes goes the other way through `create_upload_link`, whose link
 the agent's shell (or a person) sends it to with `curl -T`; the link acts as the key, checked again
-when it is used, and is put on the same address a `share_file` link is.
+when it is used, and is put on the same address a `share` link is.
 
 `download_file` answers text of up to 256 KiB, and a PNG, JPEG, GIF or WebP image of up to 1 MiB as
 image content the agent sees. Any other file of a type an installed plugin makes previews for agents from
 (its `agent` derived file, [Derived files](../Derived/Derived.md)), of any size, comes as that, read through
-the API as everything else is (`AgentPreviews`), with how to get it whole: make a link with `share_file` and
+the API as everything else is (`AgentPreviews`), with how to get it whole: make a link with `share` and
 fetch it with `curl`. A preview that is being made is waited for, at most 30 seconds; then the tool says to call
 again. For anything else, an image without such a plugin and a plugin that cannot run included, it says why and
 to make that link. The

@@ -167,14 +167,16 @@ namespace ByteShelfClient.Http
             return _connection.SendAsync(HttpMethod.Get, $"{_base}/duplicates?{search.Normalize().ToQuery()}", ByteShelfJsonContext.Default.DuplicateSearchResults, cancellationToken);
         }
 
-        public async Task<DownloadLink> CreateDownloadLinkAsync(EntryReference file, TimeSpan? lifetime = null, CancellationToken cancellationToken = default)
+        public async Task<ShareLink> CreateShareLinkAsync(EntryReference entry, ShareOpens? opens = null, TimeSpan? lifetime = null, CancellationToken cancellationToken = default)
         {
-            ArgumentNullException.ThrowIfNull(file);
-            int minutes = (int)DownloadLink.Lifetime.Normalize(lifetime).TotalMinutes;
-            DownloadLink link = await _connection.SendAsync(
+            ArgumentNullException.ThrowIfNull(entry);
+            int minutes = (int)ShareLink.Lifetime.Normalize(lifetime).TotalMinutes;
+            string opensQuery = opens == null ? string.Empty : $"&opens={opens}";
+
+            ShareLink link = await _connection.SendAsync(
                 HttpMethod.Post,
-                $"{_base}/download-link?{file.ToQuery()}&expiresInMinutes={minutes}",
-                ByteShelfJsonContext.Default.DownloadLink,
+                $"{_base}/share-link?{entry.ToQuery()}{opensQuery}&expiresInMinutes={minutes}",
+                ByteShelfJsonContext.Default.ShareLink,
                 cancellationToken).ConfigureAwait(false);
 
             return link with { Url = Absolute(link.Url) };

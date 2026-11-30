@@ -35,16 +35,27 @@ namespace ByteShelfClient.Tests
         }
 
         [Fact]
-        public async Task CreateDownloadLinkAsync_ServerBehindAPathPrefix_AnswersTheLinkUnderThePrefix()
+        public async Task CreateShareLinkAsync_ServerBehindAPathPrefix_AnswersTheLinkUnderThePrefix()
         {
-            using ScriptedServer server = new ScriptedServer(_ => ScriptedServer.Json(DownloadLinkJson("/api/downloads/abc")));
+            using ScriptedServer server = new ScriptedServer(_ => ScriptedServer.Json(ShareLinkJson("/s/abc")));
             using HttpClient http = server.CreateClient();
             http.BaseAddress = new Uri("http://shelf.test/files/");
 
-            DownloadLink link = await new ByteShelfHttpClient(http, new ShelfKeyCredentials("secret")).Shelf("docs").CreateDownloadLinkAsync("/a.txt", TimeSpan.FromHours(2));
+            ShareLink link = await new ByteShelfHttpClient(http, new ShelfKeyCredentials("secret")).Shelf("docs").CreateShareLinkAsync("/a.txt", lifetime: TimeSpan.FromHours(2));
 
-            Assert.Equal("http://shelf.test/files/api/downloads/abc", link.Url);
-            Assert.Equal("POST /files/api/shelves/docs/download-link?path=%2Fa.txt&expiresInMinutes=120", Assert.Single(server.Requests));
+            Assert.Equal("http://shelf.test/files/s/abc", link.Url);
+            Assert.Equal("POST /files/api/shelves/docs/share-link?path=%2Fa.txt&expiresInMinutes=120", Assert.Single(server.Requests));
+        }
+
+        [Fact]
+        public async Task CreateShareLinkAsync_OpensAsAPage_AsksForOne()
+        {
+            using ScriptedServer server = new ScriptedServer(_ => ScriptedServer.Json(ShareLinkJson("/s/abc")));
+            using HttpClient http = server.CreateClient();
+
+            await new ByteShelfHttpClient(http, new ShelfKeyCredentials("secret")).Shelf("docs").CreateShareLinkAsync("/a.txt", ShareOpens.Page);
+
+            Assert.Equal("POST /api/shelves/docs/share-link?path=%2Fa.txt&opens=Page&expiresInMinutes=1440", Assert.Single(server.Requests));
         }
 
         [Fact]
@@ -600,27 +611,27 @@ namespace ByteShelfClient.Tests
         }
 
         [Fact]
-        public async Task CreateDownloadLinkAsync_WithALinkBaseAddress_AnswersTheLinkOnIt()
+        public async Task CreateShareLinkAsync_WithALinkBaseAddress_AnswersTheLinkOnIt()
         {
-            using ScriptedServer server = new ScriptedServer(_ => ScriptedServer.Json(DownloadLinkJson("/api/downloads/abc")));
+            using ScriptedServer server = new ScriptedServer(_ => ScriptedServer.Json(ShareLinkJson("/s/abc")));
             using HttpClient http = server.CreateClient();
             ByteShelfHttpClientOptions options = new ByteShelfHttpClientOptions { LinkBaseAddress = new Uri("https://files.example.com/shelf/") };
 
-            DownloadLink link = await new ByteShelfHttpClient(http, new ShelfKeyCredentials("secret"), options).Shelf("docs").CreateDownloadLinkAsync("/a.txt");
+            ShareLink link = await new ByteShelfHttpClient(http, new ShelfKeyCredentials("secret"), options).Shelf("docs").CreateShareLinkAsync("/a.txt");
 
-            Assert.Equal("https://files.example.com/shelf/api/downloads/abc", link.Url);
+            Assert.Equal("https://files.example.com/shelf/s/abc", link.Url);
         }
 
         [Fact]
-        public async Task CreateDownloadLinkAsync_ServerAnswersOnItsPublicUrl_KeepsThatLink()
+        public async Task CreateShareLinkAsync_ServerAnswersOnItsPublicUrl_KeepsThatLink()
         {
-            using ScriptedServer server = new ScriptedServer(_ => ScriptedServer.Json(DownloadLinkJson("https://public.example.com/api/downloads/abc")));
+            using ScriptedServer server = new ScriptedServer(_ => ScriptedServer.Json(ShareLinkJson("https://public.example.com/s/abc")));
             using HttpClient http = server.CreateClient();
             ByteShelfHttpClientOptions options = new ByteShelfHttpClientOptions { LinkBaseAddress = new Uri("https://files.example.com/shelf/") };
 
-            DownloadLink link = await new ByteShelfHttpClient(http, new ShelfKeyCredentials("secret"), options).Shelf("docs").CreateDownloadLinkAsync("/a.txt");
+            ShareLink link = await new ByteShelfHttpClient(http, new ShelfKeyCredentials("secret"), options).Shelf("docs").CreateShareLinkAsync("/a.txt");
 
-            Assert.Equal("https://public.example.com/api/downloads/abc", link.Url);
+            Assert.Equal("https://public.example.com/s/abc", link.Url);
         }
 
         private static HttpResponseMessage CancelThenAnswer(CancellationTokenSource cancel, HttpResponseMessage answer)
@@ -629,10 +640,10 @@ namespace ByteShelfClient.Tests
             return answer;
         }
 
-        /// <summary>A download link as the server answers it, at <paramref name="url"/>.</summary>
-        private static string DownloadLinkJson(string url)
+        /// <summary>A share link as the server answers it, at <paramref name="url"/>.</summary>
+        private static string ShareLinkJson(string url)
         {
-            return $"{{\"id\":\"{Guid.Empty:D}\",\"url\":\"{url}\",\"expiresAt\":\"2026-11-02T12:00:00+00:00\"}}";
+            return $"{{\"id\":\"{Guid.Empty:D}\",\"url\":\"{url}\",\"entry\":\"file\",\"opens\":\"file\",\"expiresAt\":\"2026-11-02T12:00:00+00:00\"}}";
         }
 
         private static SessionTokens Tokens(string token, string refreshToken, DateTimeOffset expiresAt)

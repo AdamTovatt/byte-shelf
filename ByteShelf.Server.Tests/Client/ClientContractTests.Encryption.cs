@@ -263,11 +263,17 @@ namespace ByteShelf.Server.Tests.Client
             await Shelf.EncryptDirectoryAsync("/secret", await CheckAsync());
             await UploadEncryptedAsync("/own.txt", "its own password");
 
-            ByteShelfException share = await RefusalOf(Shelf.CreateDownloadLinkAsync("/own.txt"));
+            await Shelf.CreateDirectoryAsync("/secret/inner");
+
+            ByteShelfException share = await RefusalOf(Shelf.CreateShareLinkAsync("/own.txt"));
+            ByteShelfException shareFolder = await RefusalOf(Shelf.CreateShareLinkAsync("/secret"));
+            ByteShelfException shareInsideFolder = await RefusalOf(Shelf.CreateShareLinkAsync("/secret/inner"));
             ByteShelfException underFolder = await RefusalOf(Shelf.CreateUploadLinkAsync("/secret/new.txt"));
             ByteShelfException overFile = await RefusalOf(Shelf.CreateUploadLinkAsync("/own.txt", new UploadLinkOptions { Overwrite = true }));
 
-            Assert.Equal((ErrorCodes.Conflict, ErrorCodes.Conflict, ErrorCodes.Conflict), (share.Code, underFolder.Code, overFile.Code));
+            Assert.Equal(
+                (ErrorCodes.Conflict, ErrorCodes.Conflict, ErrorCodes.Conflict, ErrorCodes.Conflict, ErrorCodes.Conflict),
+                (share.Code, shareFolder.Code, shareInsideFolder.Code, underFolder.Code, overFile.Code));
         }
 
         [Fact]

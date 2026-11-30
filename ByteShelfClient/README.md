@@ -123,9 +123,11 @@ a file's own record, names those there are. The in-memory client has none.
 
 ## Links
 
-`CreateDownloadLinkAsync` makes a link to one file that anyone holding it can open without signing
-in, for a day unless a lifetime in whole minutes up to 7 days is given, or until it is revoked. Making one is a read, so any
-key may. A server with a public URL configured answers the link on it, and the HTTP client keeps it
+`CreateShareLinkAsync` makes a link to a file or a folder that anyone holding it can open without
+signing in, for a day unless a lifetime in whole minutes up to 7 days is given, or until it is revoked.
+A file's link opens as its contents unless `ShareOpens.Page` asks for a share page that shows it; a
+folder's opens as a page where its holder browses, views and downloads what is under the folder, leaving
+out what is encrypted. Making one is a read, so any key may. A server with a public URL configured answers the link on it, and the HTTP client keeps it
 as it is. Otherwise the server answers a path from its root, which the HTTP client makes absolute
 against the `HttpClient`'s base address, or against `ByteShelfHttpClientOptions.LinkBaseAddress` for
 a client that reaches the server at another address than the people the links are for. The in-memory client's links name the file under the reserved
@@ -136,7 +138,7 @@ contents with a `Content-Length` (`curl -T file '<link>'`), for 15 minutes unles
 give a lifetime up to 24 hours, with an optional description and `Overwrite`. Making one is a store,
 so a read key cannot, and one with `Overwrite` needs write access, so an add-only key cannot either.
 The link acts with the client's access, checked again when it is used. Its
-URL is made absolute as a download link's is.
+URL is made absolute as a share link's is.
 
 Both kinds of link read or store with the access of whoever made them, checked again on every use,
 and each answers its `Id`. `GetLinksAsync` lists the shelf's links that have not run out, without
@@ -168,8 +170,8 @@ ends the rule and leaves the files encrypted. The server keeps the rule
 ([Storage](../ByteShelf.Server/Storage/Storage.md#encryption-shelfencryption)), and so does the
 in-memory client, as far as either can see it: a file stored under the directory must be sent as
 encrypted and start as an age file. Neither ever sees the password, so the client that stores the
-file is the one that checks it with `MatchesAsync`. Neither kind of link reaches an encrypted file: making a download link to one, or
-an upload link under an encrypted directory or over an encrypted file, throws a conflict.
+file is the one that checks it with `MatchesAsync`. Neither kind of link reaches an encrypted file: making a share link to one or to an
+encrypted directory, or an upload link under an encrypted directory or over an encrypted file, throws a conflict.
 
 ## In tests
 

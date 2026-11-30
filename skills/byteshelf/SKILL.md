@@ -45,7 +45,7 @@ spaces.
 | Store text from a program | `some-command \| byteshelf put - docs:/logs/run.txt` |
 | Save a file | `byteshelf get docs:/2026/report.pdf ./report.pdf` (or `-` for stdout) |
 | Back up or restore a folder | `byteshelf put ./site docs:/backups/` and `byteshelf get docs:/backups/site ./site-copy` |
-| Give someone a link | `byteshelf share docs:/2026/report.pdf --expires 2d` |
+| Give someone a link | `byteshelf share docs:/2026/report.pdf --expires 2d` (`--opens page` for a page with a Download button; a folder's link always opens as a page) |
 | See or end links | `byteshelf link list docs`, then `byteshelf link revoke docs <id>` |
 | Say what a file is | `byteshelf describe docs:/2026/report.pdf "Signed by both parties"` (several files before the text get the same one) |
 | Make a directory | `byteshelf mkdir docs:/2026/q2` (missing parents too) |
@@ -75,9 +75,11 @@ spaces.
   behind. `get … -` writes to stdout as the bytes arrive, so a mismatch fails the command (exit code
   1) only after they have gone out: check the exit code before using what was piped.
 - `share` prints the link alone on its first line, then the link's id. Anyone who has it can open the
-  file until it runs out (24 hours by default, at most 7 days) or is revoked, so share only what may
-  be seen. To read a file once yourself, share it with `--expires 5m` and run `byteshelf link revoke`
-  with its id after. It refuses a file encrypted with a password `(conflict)`.
+  file, or browse and download what is under the folder, until it runs out (24 hours by default, at most
+  7 days) or is revoked, so share only what may be seen. A file's link opens as its contents unless
+  `--opens page` is given. To read a file once yourself, share it with `--expires 5m` and run
+  `byteshelf link revoke` with its id after. It refuses a file encrypted with a password, or a folder that
+  is or is inside an encrypted one `(conflict)`; a folder's link leaves out anything encrypted under it.
 - A file or folder can be encrypted with a password (`ls` and `stat` mark it; `byteshelf encrypt` and
   `decrypt` change it). Without the password, `get` saves such a file as the age file it is stored
   as: to `./report.pdf` or `-` those are age bytes, not a PDF, and into a folder it is named

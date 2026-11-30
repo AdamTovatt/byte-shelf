@@ -81,7 +81,7 @@ namespace ByteShelf.Cli.Tests
             { "move", null, $"up to {EntryBatch.MaxItems} in one call" },
             { "download_file", null, $"at most {TextFormat.Size(ByteShelfMcpTools.MaxInlineBytes)}" },
             { "download_file", null, $"WebP of at most {TextFormat.Size(ByteShelfMcpTools.MaxInlineImageBytes)}" },
-            { "share_file", "expiresIn", $"{DownloadLink.Lifetime.Default.TotalHours}h by default, at most {DownloadLink.Lifetime.Max.TotalDays}d" },
+            { "share", "expiresIn", $"{ShareLink.Lifetime.Default.TotalHours}h by default, at most {ShareLink.Lifetime.Max.TotalDays}d" },
             { "create_upload_link", "expiresIn", $"{UploadLink.Lifetime.Default.TotalMinutes}m by default, at most {UploadLink.Lifetime.Max.TotalHours}h" },
             { "create_upload_link", "description", $"up to {FileDescription.MaxLength} characters" },
             { "search_files", "limit", $"1 to {FileSearch.MaxLimit}; {FileSearch.DefaultLimit} by default" },
@@ -109,8 +109,8 @@ namespace ByteShelf.Cli.Tests
             Assert.Contains($"up to {TextFormat.Size(ByteShelfMcpTools.MaxInlineBytes)}", instructions, StringComparison.Ordinal);
             Assert.Contains($"image of up to {TextFormat.Size(ByteShelfMcpTools.MaxInlineImageBytes)}", instructions, StringComparison.Ordinal);
             Assert.Contains("Save any other file with localPath, and look at a larger image there.", instructions, StringComparison.Ordinal);
-            Assert.Contains($"for {DownloadLink.Lifetime.Default.TotalHours} hours", instructions, StringComparison.Ordinal);
-            Assert.Contains($"(at most {DownloadLink.Lifetime.Max.TotalDays} days)", instructions, StringComparison.Ordinal);
+            Assert.Contains($"for {ShareLink.Lifetime.Default.TotalHours} hours", instructions, StringComparison.Ordinal);
+            Assert.Contains($"(at most {ShareLink.Lifetime.Max.TotalDays} days)", instructions, StringComparison.Ordinal);
             Assert.Contains($"for {UploadLink.Lifetime.Default.TotalMinutes} minutes", instructions, StringComparison.Ordinal);
             Assert.Contains($"(at most {UploadLink.Lifetime.Max.TotalHours} hours)", instructions, StringComparison.Ordinal);
         }
@@ -273,7 +273,7 @@ namespace ByteShelf.Cli.Tests
             McpException exception = await Assert.ThrowsAsync<McpException>(() => _tools.DownloadFileAsync("/photo.jpg", shelf: "docs"));
 
             Assert.Equal(
-                $"/photo.jpg is {TextFormat.Size(ByteShelfMcpTools.MaxInlineImageBytes + 1)}, more than the {TextFormat.Size(ByteShelfMcpTools.MaxInlineImageBytes)} answered here as an image; save it to a local file with localPath, or make a link with share_file.",
+                $"/photo.jpg is {TextFormat.Size(ByteShelfMcpTools.MaxInlineImageBytes + 1)}, more than the {TextFormat.Size(ByteShelfMcpTools.MaxInlineImageBytes)} answered here as an image; save it to a local file with localPath, or make a link with share.",
                 exception.Message);
         }
 
@@ -353,7 +353,7 @@ namespace ByteShelf.Cli.Tests
             McpException exception = await Assert.ThrowsAsync<McpException>(() => _tools.DownloadFileAsync("/photo.heic", shelf: "docs"));
 
             Assert.Equal(
-                $"/photo.heic is {TextFormat.Size(ByteShelfMcpTools.MaxInlineBytes + 1)}, more than the {TextFormat.Size(ByteShelfMcpTools.MaxInlineBytes)} answered here; save it to a local file with localPath, or make a link with share_file.",
+                $"/photo.heic is {TextFormat.Size(ByteShelfMcpTools.MaxInlineBytes + 1)}, more than the {TextFormat.Size(ByteShelfMcpTools.MaxInlineBytes)} answered here; save it to a local file with localPath, or make a link with share.",
                 exception.Message);
         }
 
@@ -763,14 +763,36 @@ namespace ByteShelf.Cli.Tests
         }
 
         [Fact]
-        public async Task ShareFile_ExpiresIn_AnswersTheLinkAndWhenItRunsOut()
+        public async Task Share_ExpiresIn_AnswersTheLinkAndWhenItRunsOut()
         {
             await _tools.UploadFileAsync("/a.txt", text: "a", shelf: "docs");
 
-            string shared = await _tools.ShareFileAsync("/a.txt", "30m", shelf: "docs");
+            string shared = await _tools.ShareAsync("/a.txt", expiresIn: "30m", shelf: "docs");
 
             Assert.StartsWith("https://", shared, StringComparison.Ordinal);
-            Assert.Contains("Works for anyone who has it until ", shared, StringComparison.Ordinal);
+            Assert.Contains("Opens as the file's contents, for anyone who has it until ", shared, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public async Task Share_AFolder_OpensAsAPageAndIsListedAsSharingIt()
+        {
+            await _tools.UploadFileAsync("/photos/a.txt", text: "a", shelf: "docs");
+
+            string shared = await _tools.ShareAsync("/photos", shelf: "docs");
+            string listed = await _tools.ListLinksAsync(shelf: "docs");
+
+            Assert.Contains("Opens as a page to browse, view and download what is under the folder", shared, StringComparison.Ordinal);
+            Assert.Contains("  shares the folder /photos as a page  by ", listed, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public async Task Share_AFolderAsTheFile_IsAnErrorSayingItOpensAsAPage()
+        {
+            await _tools.UploadFileAsync("/photos/a.txt", text: "a", shelf: "docs");
+
+            McpException exception = await Assert.ThrowsAsync<McpException>(() => _tools.ShareAsync("/photos", opens: "file", shelf: "docs"));
+
+            Assert.Contains("a folder's link opens as a page", exception.Message, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -793,14 +815,14 @@ namespace ByteShelf.Cli.Tests
             ByteShelfMcpTools tools = new ByteShelfMcpTools(clients, ToolHost.Local);
             await tools.UploadFileAsync("/a.txt", text: "a", shelf: "docs");
 
-            string shared = await tools.ShareFileAsync("/a.txt", "30m", shelf: "docs");
+            string shared = await tools.ShareAsync("/a.txt", expiresIn: "30m", shelf: "docs");
             string upload = await tools.CreateUploadLinkAsync("/in/q3.pdf", overwrite: true, expiresIn: "2h", shelf: "docs");
 
             IReadOnlyList<ShelfLink> links = await clients.Client.Shelf("docs").GetLinksAsync();
-            Guid shareId = links.Single(link => link.Kind == ShelfLinkKind.Download).Id;
+            Guid shareId = links.Single(link => link.Kind == ShelfLinkKind.Share).Id;
             Guid uploadId = links.Single(link => link.Kind == ShelfLinkKind.Upload).Id;
             Assert.Equal(
-                $"Works for anyone who has it until {TextFormat.Time(clock.GetUtcNow().AddMinutes(30))}, unless revoked sooner: its id is {shareId:D}.",
+                $"Opens as the file's contents, for anyone who has it until {TextFormat.Time(clock.GetUtcNow().AddMinutes(30))}, unless revoked sooner: its id is {shareId:D}.",
                 shared.Split(Environment.NewLine)[1]);
             Assert.Equal(
                 $"Stores one file at /in/q3.pdf for anyone who has it until {TextFormat.Time(clock.GetUtcNow().AddHours(2))}, unless revoked sooner: its id is {uploadId:D}. A file already there is replaced.",
@@ -852,11 +874,11 @@ namespace ByteShelf.Cli.Tests
         }
 
         [Fact]
-        public async Task ShareFile_ExpiresInNotALifetime_IsAnErrorSayingHowToWriteOne()
+        public async Task Share_ExpiresInNotALifetime_IsAnErrorSayingHowToWriteOne()
         {
             await _tools.UploadFileAsync("/a.txt", text: "a", shelf: "docs");
 
-            McpException exception = await Assert.ThrowsAsync<McpException>(() => _tools.ShareFileAsync("/a.txt", "tomorrow", shelf: "docs"));
+            McpException exception = await Assert.ThrowsAsync<McpException>(() => _tools.ShareAsync("/a.txt", expiresIn: "tomorrow", shelf: "docs"));
 
             Assert.Contains("30m, 12h or 7d", exception.Message, StringComparison.Ordinal);
         }

@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace ByteShelf.Server.Storage.Controllers
 {
     /// <summary>
-    /// The shelf's download and upload links, to see and revoke. Every caller with access sees and
+    /// The shelf's share and upload links, to see and revoke. Every caller with access sees and
     /// revokes the links it made; one that may write on the shelf, all of them (<see cref="ILinkService"/>).
     /// </summary>
     [ApiController]

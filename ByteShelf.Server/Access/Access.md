@@ -39,7 +39,7 @@ grant given, changed or taken applies to the next request.
 
 | Operation | Endpoints | Who may |
 |---|---|---|
-| `Read` | list, list a tree, search, file records and metadata, content and what is derived from it, a download link, the shelf's info, the trash list, what a path is encrypted under, listing and revoking links (its own; every link with `Write`) | every caller with access |
+| `Read` | list, list a tree, search, file records and metadata, content and what is derived from it, a share link, the shelf's info, the trash list, what a path is encrypted under, listing and revoking links (its own; every link with `Write`) | every caller with access |
 | `Add` | store a new file (with a description), create directories, every upload endpoint but starting a swap, an upload link | `addOnly` and `readWrite` keys, `readWrite` users |
 | `Write` | overwrite, swap a file's contents (encrypting or decrypting it in place, as one `PUT` or an upload), move, describe a stored file, write a plugin's document about one, delete, restore, empty the trash, encrypt a directory or stop encrypting it | `readWrite` keys and users |
 | `Administer` | rename, quota and delete the shelf; its grants and keys, and giving a key the shelf or taking it | admins |
@@ -52,13 +52,13 @@ An upload records who started it; only that caller, while it may still store wha
 what the caller may do with its files (`ShelfInfo.Permission`), as `GET /api/shelves/{shelf}` does. That is
 to tell them; each operation asks the resolver all the same.
 
-The one route that serves file contents without a caller is `GET /api/downloads/{token}`: the token
-is a signed link from `download-link`, which needs `Read`, so every key may make one, add-only
-included. It names one file for the lifetime its maker picked, at most 7 days, or until it is
-revoked. It reads as its maker: the key or user that made it is looked up and asked
-`ShelfAccessResolver` again each time it is used, so it stops working while its maker has no access
-to the shelf, and for good once its key or user is deleted
-([Storage](../Storage/Storage.md#download-links-downloadlinks)).
+The routes that serve file contents without a caller are a share link's, `/s/{code}` and
+`/api/shares/{code}/…` ([Shares](../Shares/Shares.md)): the code is a link from `share-link`, which
+needs `Read`, so every key may make one, add-only included. It names one file or folder for the
+lifetime its maker picked, at most 7 days, or until it is revoked. It reads as its maker: the key or
+user that made it is looked up and asked `ShelfAccessResolver` again each time it is used, so it stops
+working while its maker has no access to the shelf, and for good once its key or user is deleted
+([Storage](../Storage/Storage.md#share-links-sharelinks)).
 
 The one route that stores without a caller is `PUT /api/upload-links/{token}`, a signed link from
 `upload-link`, which needs `Add` (`Write` for one that overwrites). It acts as its maker, checked the

@@ -14,7 +14,7 @@ namespace ByteShelf.Server.Tests.Client
         public async Task GetLinksAsync_LinksMade_ListsThemNewestFirstAsTheAdminsWithWhatTheyReach()
         {
             ShelfFile file = await UploadTextAsync("/a.txt", "a");
-            DownloadLink download = await Shelf.CreateDownloadLinkAsync("/a.txt");
+            ShareLink download = await Shelf.CreateShareLinkAsync("/a.txt");
             UploadLink upload = await Shelf.CreateUploadLinkAsync("/in/b.txt", new UploadLinkOptions { Overwrite = true, Description = "the report" });
 
             IReadOnlyList<ShelfLink> links = await Shelf.GetLinksAsync();
@@ -23,7 +23,7 @@ namespace ByteShelf.Server.Tests.Client
                 new[]
                 {
                     (upload.Id, ShelfLinkKind.Upload, "/in/b.txt", (Guid?)null, true, "the report", upload.ExpiresAt),
-                    (download.Id, ShelfLinkKind.Download, "/a.txt", file.Id, false, (string?)null, download.ExpiresAt),
+                    (download.Id, ShelfLinkKind.Share, "/a.txt", file.Id, false, (string?)null, download.ExpiresAt),
                 },
                 links.Select(link => (link.Id, link.Kind, link.Path!, link.FileId, link.Overwrite, link.Description, link.ExpiresAt)));
             Assert.All(links, link => Assert.Equal((LinkMakerKind.User, true), (link.CreatedBy.Kind, link.CreatedBy.IsCaller)));
@@ -33,7 +33,7 @@ namespace ByteShelf.Server.Tests.Client
         public async Task GetLinksAsync_FileInTheTrash_ListsItsLinkWithoutAPath()
         {
             ShelfFile file = await UploadTextAsync("/a.txt", "a");
-            await Shelf.CreateDownloadLinkAsync("/a.txt");
+            await Shelf.CreateShareLinkAsync("/a.txt");
             await Shelf.DeleteFileAsync("/a.txt");
 
             ShelfLink listed = Assert.Single(await Shelf.GetLinksAsync());
@@ -45,7 +45,7 @@ namespace ByteShelf.Server.Tests.Client
         public async Task GetLinksAsync_FilePurged_LeavesItsLinkOut()
         {
             await UploadTextAsync("/a.txt", "a");
-            await Shelf.CreateDownloadLinkAsync("/a.txt");
+            await Shelf.CreateShareLinkAsync("/a.txt");
             await Shelf.DeleteFileAsync("/a.txt");
 
             await Shelf.EmptyTrashAsync();

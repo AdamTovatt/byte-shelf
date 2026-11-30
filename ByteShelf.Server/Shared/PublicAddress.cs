@@ -47,7 +47,7 @@ namespace ByteShelf.Server.Shared
         }
 
         /// <summary>
-        /// The link the API answers to <paramref name="rootRelativePath"/> (such as <c>/api/downloads/…</c>):
+        /// The link the API answers to <paramref name="rootRelativePath"/> (such as <c>/s/…</c>):
         /// absolute on <see cref="Configured"/>, below any path it has, or the path itself without one.
         /// </summary>
         public string LinkTo(string rootRelativePath)

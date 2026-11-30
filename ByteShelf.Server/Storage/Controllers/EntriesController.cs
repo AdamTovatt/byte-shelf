@@ -4,6 +4,7 @@ using ByteShelf.Server.Metadata.Services;
 using ByteShelf.Server.Replication.Controllers;
 using ByteShelf.Server.Shared.Auth;
 using ByteShelf.Server.Shared.Errors;
+using ByteShelf.Server.Shares.Services;
 using ByteShelf.Server.Storage.Models;
 using ByteShelf.Server.Storage.Services;
 using ByteShelfCommon;
@@ -33,7 +34,7 @@ namespace ByteShelf.Server.Storage.Controllers
         private readonly IFileService _fileService;
         private readonly FileMetadataService _fileMetadataService;
         private readonly IUploadService _uploadService;
-        private readonly DownloadLinks _downloadLinks;
+        private readonly SharedEntries _sharedEntries;
         private readonly UploadLinks _uploadLinks;
         private readonly ShelfEncryption _encryption;
         private readonly EntryBatches _entryBatches;
@@ -43,7 +44,7 @@ namespace ByteShelf.Server.Storage.Controllers
             IFileService fileService,
             FileMetadataService fileMetadataService,
             IUploadService uploadService,
-            DownloadLinks downloadLinks,
+            SharedEntries sharedEntries,
             UploadLinks uploadLinks,
             ShelfEncryption encryption,
             EntryBatches entryBatches)
@@ -52,7 +53,7 @@ namespace ByteShelf.Server.Storage.Controllers
             _fileService = fileService;
             _fileMetadataService = fileMetadataService;
             _uploadService = uploadService;
-            _downloadLinks = downloadLinks;
+            _sharedEntries = sharedEntries;
             _uploadLinks = uploadLinks;
             _encryption = encryption;
             _entryBatches = entryBatches;
@@ -236,24 +237,25 @@ namespace ByteShelf.Server.Storage.Controllers
         }
 
         /// <summary>
-        /// A link to a file's contents that needs no token for <c>expiresInMinutes</c> (24 hours by
-        /// default, at most 7 days), to share the file, until it is revoked (<see cref="LinksController"/>).
-        /// It reads with the caller's access, checked again each time it is used. Making one is a read
-        /// (and on a replica, a link of the replica's own); 400 for a lifetime outside those bounds, 409
-        /// for an encrypted file.
+        /// A link that shares a file or a folder without a token for <c>expiresInMinutes</c> (24 hours by
+        /// default, at most 7 days), until it is revoked (<see cref="LinksController"/>). A file's link opens as
+        /// <c>opens</c>: the file itself by default, or a page showing it; a folder's always as a page, where its
+        /// holder browses what is under it. It reads with the caller's access, checked again each time it is
+        /// used. Making one is a read (and on a replica, a link of the replica's own); 400 for a lifetime
+        /// outside those bounds or a folder's link asked to open as a file, 409 for an encrypted file or a
+        /// folder that is or is inside an encrypted one.
         /// </summary>
-        [HttpPost("download-link")]
+        [HttpPost("share-link")]
         [ShelfAccess(ShelfOperation.Read)]
         [AllowedOnReplica]
-        [ProducesResponseType(typeof(DownloadLink), 200)]
+        [ProducesResponseType(typeof(ShareLink), 200)]
         [ProducesResponseType(typeof(ErrorResponse), 400)]
         [ProducesResponseType(typeof(ErrorResponse), 404)]
         [ProducesResponseType(typeof(ErrorResponse), 409)]
-        public async Task<IActionResult> CreateDownloadLink([FromQuery] string? path, [FromQuery] Guid? id, [FromQuery] int? expiresInMinutes)
+        public async Task<IActionResult> CreateShareLink([FromQuery] string? path, [FromQuery] Guid? id, [FromQuery] ShareOpens? opens, [FromQuery] int? expiresInMinutes)
         {
-            ShelfFile file = await _fileService.GetFileAsync(Shelf, EntryReference.From(path, id));
-            ShelfEncryption.RequireDownloadLinkTarget(file);
-            return Ok(await _downloadLinks.CreateAsync(Access, file.Id, expiresInMinutes is int minutes ? TimeSpan.FromMinutes(minutes) : null));
+            TimeSpan? lifetime = expiresInMinutes is int minutes ? TimeSpan.FromMinutes(minutes) : null;
+            return Ok(await _sharedEntries.CreateLinkAsync(Access, EntryReference.From(path, id), opens, lifetime));
         }
 
         /// <summary>

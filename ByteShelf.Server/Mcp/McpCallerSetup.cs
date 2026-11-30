@@ -105,8 +105,8 @@ namespace ByteShelf.Server.Mcp
 
             ShelfAccess? storing = isReplica ? null : shelves.FirstOrDefault(access => access.AllowsStore(overwrite: false));
             string files = storing != null
-                ? "The server cannot reach your files: give upload_file the contents as text or base64, and\nread with download_file or a share_file link."
-                : "The server cannot reach your files: read with download_file or a share_file link.";
+                ? "The server cannot reach your files: give upload_file the contents as text or base64, and\nread with download_file or a share link."
+                : "The server cannot reach your files: read with download_file or a share link.";
 
             string download = $"""  curl -fsS -H "Authorization: Bearer $BYTESHELF_KEY" -o q3.pdf "{ContentUrl(server, shelves[0].Shelf.Name)}" """.TrimEnd();
             string streaming;
@@ -118,14 +118,14 @@ namespace ByteShelf.Server.Mcp
                     {"  "}curl -fsS -H "Authorization: Bearer $BYTESHELF_KEY" -T ./q3.pdf "{ContentUrl(server, storing.Shelf.Name)}"
                     {download}
                     The first stores{onShelf} ({(overwrites ? "add &overwrite=true to replace a file" : "never over a file already there")}), the second saves.
-                    Without the key, create_upload_link and share_file make links that need none.
+                    Without the key, create_upload_link and share make links that need none.
                     """;
             }
             else
             {
                 streaming = $"""
                     {download}
-                    Without the key, share_file makes a link that needs none.
+                    Without the key, share makes a link that needs none.
                     """;
             }
 

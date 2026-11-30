@@ -61,27 +61,32 @@ namespace ByteShelf.Server.Storage.Services
         /// <exception cref="NotFoundException">There is none.</exception>
         public async Task<DirectoryRecord> GetDirectoryAsync(Guid shelfId, EntryReference reference, IDbSession? session = null)
         {
-            DirectoryRecord? directory;
+            return await FindDirectoryAsync(shelfId, reference, session)
+                ?? throw new NotFoundException($"There is no directory '{reference}' on this shelf.");
+        }
 
-            if (reference.Id != null)
+        /// <summary>The live directory a reference names on the shelf; null when there is none.</summary>
+        public async Task<DirectoryRecord?> FindDirectoryAsync(Guid shelfId, EntryReference reference, IDbSession? session = null)
+        {
+            if (reference.Id == null)
             {
-                directory = await _directoryRepository.GetByIdAsync(reference.Id.Value, session);
-                if (directory != null && (directory.ShelfId != shelfId || directory.DeletedAt != null))
-                {
-                    directory = null;
-                }
-            }
-            else
-            {
-                directory = await FindDirectoryAsync(shelfId, reference.Path!, session);
+                return await FindDirectoryAsync(shelfId, reference.Path!, session);
             }
 
-            return directory ?? throw new NotFoundException($"There is no directory '{reference}' on this shelf.");
+            DirectoryRecord? directory = await _directoryRepository.GetByIdAsync(reference.Id.Value, session);
+            return directory != null && directory.ShelfId == shelfId && directory.DeletedAt == null ? directory : null;
         }
 
         /// <summary>The live file a reference names on the shelf.</summary>
         /// <exception cref="NotFoundException">There is none.</exception>
         public async Task<FileRecord> GetFileAsync(Guid shelfId, EntryReference reference, IDbSession? session = null)
+        {
+            return await FindFileAsync(shelfId, reference, session)
+                ?? throw new NotFoundException($"There is no file '{reference}' on this shelf.");
+        }
+
+        /// <summary>The live file a reference names on the shelf; null when there is none.</summary>
+        public async Task<FileRecord?> FindFileAsync(Guid shelfId, EntryReference reference, IDbSession? session = null)
         {
             FileRecord? file = null;
 
@@ -102,7 +107,7 @@ namespace ByteShelf.Server.Storage.Services
                 }
             }
 
-            return file ?? throw new NotFoundException($"There is no file '{reference}' on this shelf.");
+            return file;
         }
 
         /// <summary>

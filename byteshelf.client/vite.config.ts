@@ -23,6 +23,12 @@ export default defineConfig({
       '/swagger': toServer,
       // The plugins' web UI files.
       '/plugins': toServer,
+      // Share links: a browser's navigation takes the app's share page, which Vite serves here as the server
+      // does in production; anything else takes what the server answers, a link's file among them.
+      '^/s/': {
+        ...toServer,
+        bypass: (request) => (request.headers.accept?.includes('text/html') ? '/index.html' : undefined),
+      },
     },
     // SpaProxyServerUrl in ByteShelf.Server.csproj names this port. It is the house dev port, the one
     // a dev subdomain's reverse proxy forwards to, so another app's dev server on it must stop first.

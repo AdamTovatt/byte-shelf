@@ -132,7 +132,8 @@ of the plugin, is served at `/plugins/{id}/{hash}/...` (`UsePluginAssets`), to a
 loads modules without the session's token. The hash is of every file in the folder, so each may be
 cached for good, and is in the deploy id ([Version](../Version/Version.md)), so open tabs are told
 of a new version. It is taken once, at startup, so a plugin's folder must not change under a running
-server.
+server. A share page, which nobody signs in to, reads the addresses alone, without names or versions, as
+`GET /api/shares/{code}/plugins` (`PluginModules`, [Shares](../Shares/Shares.md)).
 
 The app asks for the list once someone is signed in and imports each plugin's module
 (`lib/plugins/pluginHost.ts`), showing it once its stylesheet is there too. One whose module or
