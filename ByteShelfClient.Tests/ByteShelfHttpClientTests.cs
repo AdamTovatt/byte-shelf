@@ -55,7 +55,7 @@ namespace ByteShelfClient.Tests
 
             await new ByteShelfHttpClient(http, new ShelfKeyCredentials("secret")).Shelf("docs").CreateShareLinkAsync("/a.txt", ShareOpens.Page);
 
-            Assert.Equal("POST /api/shelves/docs/share-link?path=%2Fa.txt&opens=Page&expiresInMinutes=1440", Assert.Single(server.Requests));
+            Assert.Equal("POST /api/shelves/docs/share-link?path=%2Fa.txt&opens=page&expiresInMinutes=1440", Assert.Single(server.Requests));
         }
 
         [Fact]

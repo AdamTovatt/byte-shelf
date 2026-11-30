@@ -5,7 +5,9 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { PluginIdentity } from '../contexts/PluginIdentity';
-import { DocumentsOf, usePluginDocuments, useSetPluginDocument, type DocumentsSource, type PluginDocumentWrite } from './usePluginDocuments';
+import { DocumentsOf, usePluginDocuments, useSetPluginDocument, type PluginDocumentWrite } from './usePluginDocuments';
+import { shareDocuments } from './useShareQueries';
+import { NO_DOCUMENTS, shelfDocuments, type DocumentsSource } from '../lib/plugins/documentsSource';
 import { invalidateResource } from '../lib/invalidate';
 import { queryClient } from '../lib/queryClient';
 import { queryKeys } from '../lib/queryKeys';
@@ -33,7 +35,7 @@ describe('a plugin\'s documents about a file', () => {
   let refusal: Response | null;
   let holdReads: Promise<void> | null;
   let file: ViewedFile;
-  let source: DocumentsSource | null;
+  let source: DocumentsSource;
   let sent: string[];
   let bodies: unknown[];
 
@@ -66,7 +68,7 @@ describe('a plugin\'s documents about a file', () => {
     plugins = {};
     refusal = null;
     file = FILE;
-    source = { kind: 'shelf', shelf: 'docs' };
+    source = shelfDocuments('docs');
     holdReads = null;
     bodies = [];
     sent = stubServer(async (request) => {
@@ -98,19 +100,26 @@ describe('a plugin\'s documents about a file', () => {
     expect(sent.map((request) => request.split(' ')[1])).toEqual(['/api/shelves/docs/files/metadata?id=f']);
   });
 
-  it('are only what was found in the contents of a file a share link reaches, read through the link with no token, and are not written', async () => {
-    source = { kind: 'share', code: 'Code12345678' };
+  it('are only what was found in the contents of a file a share link reaches, read through the link with no token', async () => {
+    source = shareDocuments('Code12345678');
     plugins = { notes: kept({ rating: 4 }, 3, { words: 'apple' }), other: kept(null, 1, { words: 'pear' }) };
     await render();
 
     await vi.waitFor(() => expect(read.data).toEqual({ ...NONE, contents: { words: 'apple' } }));
     expect(sent).toEqual(['GET /api/shares/Code12345678/documents?id=f']);
+  });
+
+  it('are not written of a file a share link reaches, and no server is asked to', async () => {
+    source = shareDocuments('Code12345678');
+    await render();
+    await vi.waitFor(() => expect(read.isSuccess).toBe(true));
+
     await expect(write({ document: { rating: 5 }, expectedVersion: 3 })).rejects.toThrow('Nothing is kept about a file shown here.');
-    expect(sent).toHaveLength(1);
+    expect(sent).toEqual(['GET /api/shares/Code12345678/documents?id=f']);
   });
 
   it('are none where there is no source, as in the trash, and asked of no server, nor written', async () => {
-    source = null;
+    source = NO_DOCUMENTS;
     plugins = { notes: kept({ rating: 4 }, 3, { words: 'apple' }) };
     await render();
 

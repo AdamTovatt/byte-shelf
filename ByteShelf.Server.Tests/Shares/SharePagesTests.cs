@@ -102,7 +102,8 @@ namespace ByteShelf.Server.Tests.Shares
         [Theory]
         [InlineData("/holiday/secret")]
         [InlineData("/holiday/locked.txt")]
-        public async Task CreateLink_EncryptedFolderOrFile_Returns409(string path)
+        [InlineData("/holiday/secret/c.txt")]
+        public async Task CreateLink_EncryptedFolderOrFileOrAPlainFileInsideAnEncryptedFolder_Returns409(string path)
         {
             HttpResponseMessage response = await _host.AdminClient.PostAsync($"/api/shelves/docs/share-link?path={Uri.EscapeDataString(path)}&opens=page", null);
 
@@ -332,10 +333,13 @@ namespace ByteShelf.Server.Tests.Shares
         {
             await _host.CreateShelfAsync("other");
             ShelfFile elsewhere = await _host.PutAsAdminAsync("other", "/holiday/a.txt", "other shelf"u8.ToArray(), "text/plain");
+            ShelfFile trashed = await PutAsync("/holiday/gone.txt", "trashed");
+            (await _host.AdminClient.DeleteAsync("/api/shelves/docs/files?path=/holiday/gone.txt")).EnsureSuccessStatusCode();
             string code = CodeOf(await ShareAsync("/holiday"));
             Dictionary<string, Guid> ids = new Dictionary<string, Guid>
             {
                 ["outside"] = _outside.Id,
+                ["in the trash"] = trashed.Id,
                 ["under an encrypted folder"] = _underEncrypted.Id,
                 ["encrypted"] = _encrypted.Id,
                 ["on another shelf"] = elsewhere.Id,
@@ -370,6 +374,19 @@ namespace ByteShelf.Server.Tests.Shares
             HttpResponseMessage response = await _host.AnonymousClient.GetAsync($"/api/shares/{code}/entries?path=/secret");
 
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        }
+
+        [Fact]
+        public async Task Shares_FolderListingOfAFolderBelowInTheTrash_IsNotFound()
+        {
+            await PutAsync("/holiday/old/x.txt", "x");
+            (await _host.AdminClient.DeleteAsync("/api/shelves/docs/directories?path=/holiday/old")).EnsureSuccessStatusCode();
+            string code = CodeOf(await ShareAsync("/holiday"));
+
+            HttpResponseMessage listing = await _host.AnonymousClient.GetAsync($"/api/shares/{code}/entries?path=/old");
+            HttpResponseMessage content = await _host.AnonymousClient.GetAsync($"/api/shares/{code}/content?path=/old/x.txt");
+
+            Assert.Equal((HttpStatusCode.NotFound, HttpStatusCode.NotFound), (listing.StatusCode, content.StatusCode));
         }
 
         [Fact]
@@ -410,6 +427,7 @@ namespace ByteShelf.Server.Tests.Shares
             HttpResponseMessage response = await _host.AnonymousClient.GetAsync($"/api/shares/{code}/content?path=/b.txt");
 
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            await AssertRefusalNamesNothingAsync(response);
         }
 
         [Fact]
@@ -422,6 +440,21 @@ namespace ByteShelf.Server.Tests.Shares
             HttpResponseMessage response = await _host.AnonymousClient.GetAsync($"/api/shares/{code}");
 
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            await AssertRefusalNamesNothingAsync(response, "/trip");
+        }
+
+        [Fact]
+        public async Task Shares_FileWhoseFolderWasEncryptedSince_Returns409()
+        {
+            ShelfFile plain = await PutAsync("/trip/x.txt", "x");
+            string code = CodeOf(await ShareAsync("/trip/x.txt", "page"));
+            await EncryptFolderAsync("/trip");
+
+            HttpResponseMessage page = await _host.AnonymousClient.GetAsync($"/api/shares/{code}");
+            HttpResponseMessage content = await _host.AnonymousClient.GetAsync($"/api/shares/{code}/content?id={plain.Id}");
+
+            Assert.Equal((HttpStatusCode.Conflict, HttpStatusCode.Conflict), (page.StatusCode, content.StatusCode));
+            await AssertRefusalNamesNothingAsync(content, "/trip");
         }
 
         [Fact]
@@ -446,6 +479,7 @@ namespace ByteShelf.Server.Tests.Shares
             HttpResponseMessage response = await _host.AnonymousClient.GetAsync($"/api/shares/{code}");
 
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            await AssertRefusalNamesNothingAsync(response);
         }
 
         [Fact]
@@ -469,6 +503,18 @@ namespace ByteShelf.Server.Tests.Shares
         {
             Assert.DoesNotContain("docs", json, StringComparison.Ordinal);
             Assert.DoesNotContain(_shelf.Id.ToString("D"), json, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// That a refusal answered through a link names neither the shelf nor what the link shares by its path
+        /// from the shelf's root, <paramref name="shared"/>.
+        /// </summary>
+        private async Task AssertRefusalNamesNothingAsync(HttpResponseMessage response, string shared = "/holiday")
+        {
+            string json = await response.Content.ReadAsStringAsync();
+            Assert.NotEmpty(json);
+            AssertNamesNoShelf(json);
+            Assert.DoesNotContain(shared, json, StringComparison.Ordinal);
         }
 
         /// <summary>That <paramref name="json"/>, answered through a link to what is under <c>/holiday</c>, names no path from the shelf's root.</summary>

@@ -20,7 +20,8 @@ it never migrates the database or creates folders there, and it refuses a zip pa
    [SQLite leaves](../../DEPLOYMENT.md#deleted-data) as it splits a page. `VACUUM INTO` copies none of the live
    database's free pages.
 3. **The snapshot itself**, without uploads in progress (their staged bytes are not copied), as
-   `byteshelf.db`, then every file in `keys/`. Not what plugins made from contents (`derived/`), which a
+   `byteshelf.db`, then every file in `keys/`, a `link-secret` an earlier version left there too, which
+   nothing reads. Not what plugins made from contents (`derived/`), which a
    restored root makes again, over time: its streams, each a run of up to hours at the lowest priority, may take
    days to come back for a library of videos, which play as they are stored meanwhile.
 

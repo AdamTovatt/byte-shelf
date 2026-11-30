@@ -1,9 +1,8 @@
 import { createContext, useContext } from 'react';
 import { useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
 import { usePluginId } from '../contexts/PluginIdentity';
-import { queryKeys } from '../lib/queryKeys';
-import { fetchSharedDocuments } from '../services/shareService';
-import { fetchFileMetadata, setPluginDocument, type PluginFileDetails, type ViewedFile } from '../services/shelfService';
+import { NO_DOCUMENTS, type DocumentsSource, type KeptByPlugin } from '../lib/plugins/documentsSource';
+import type { ViewedFile } from '../services/shelfService';
 import { useInvalidateShelf } from './useShelfQueries';
 
 /** What a plugin keeps about a file. */
@@ -27,43 +26,8 @@ export interface PluginDocumentWrite {
   expectedVersion: number | null;
 }
 
-/**
- * Where what plugins keep about the files drawn below is read: a shelf, of its live files, which plugins
- * also write to; or a share link, of the files it reaches, whose plugins' documents about their contents
- * alone it serves, and which takes no writes.
- */
-export type DocumentsSource = { kind: 'shelf'; shelf: string } | { kind: 'share'; code: string };
-
-/** The source of what plugins keep about a shelf's live files. */
-export function shelfDocuments(shelf: string): DocumentsSource {
-  return { kind: 'shelf', shelf };
-}
-
-/** The source of what is drawn below; null where nothing is kept about the files, as in the trash. */
-export const DocumentsOf = createContext<DocumentsSource | null>(null);
-
-/** What plugins keep about a file, by plugin id, as its source answers it. */
-type KeptByPlugin = Readonly<Record<string, Pick<PluginFileDetails, 'contentsDocument' | 'fileDocument' | 'fileVersion'> | undefined>>;
-
-/** How `source` is asked what plugins keep about the file `id`: nothing is, with no source, and no server is asked. */
-function keptQuery(source: DocumentsSource | null, id: string): { queryKey: readonly unknown[]; queryFn: () => Promise<KeptByPlugin> } {
-  if (source === null) {
-    return { queryKey: queryKeys.unkeptDocuments(id), queryFn: () => Promise.resolve({}) };
-  }
-  if (source.kind === 'share') {
-    return {
-      queryKey: queryKeys.shares.documents(source.code, id),
-      queryFn: async () => {
-        const { contents } = await fetchSharedDocuments(source.code, id);
-        return Object.fromEntries(Object.entries(contents).map(([plugin, contentsDocument]) => [plugin, { contentsDocument }]));
-      },
-    };
-  }
-  return {
-    queryKey: queryKeys.shelfContents.pluginDocuments(source.shelf, id),
-    queryFn: async () => (await fetchFileMetadata(source.shelf, id)).plugins ?? {},
-  };
-}
+/** The source of what plugins keep about the files drawn below; none, as in the trash, unless one is provided. */
+export const DocumentsOf = createContext<DocumentsSource>(NO_DOCUMENTS);
 
 /**
  * What the plugin whose viewer or dialog calls this keeps about a file, from the source drawn
@@ -74,7 +38,8 @@ export function usePluginDocuments(file: ViewedFile): UseQueryResult<PluginDocum
   const pluginId = usePluginId();
   const source = useContext(DocumentsOf);
   return useQuery({
-    ...keptQuery(source, file.id),
+    queryKey: source.key(file.id),
+    queryFn: () => source.read(file.id),
     // What is read from contents is not in the live updates.
     staleTime: 0,
     select: (kept) => documentsOf(file, kept[pluginId]),
@@ -92,11 +57,11 @@ export function useSetPluginDocument(file: ViewedFile): UseMutationResult<Plugin
   const invalidate = useInvalidateShelf();
   return useMutation({
     mutationFn: async ({ document, expectedVersion }: PluginDocumentWrite) => {
-      if (source?.kind !== 'shelf') throw new Error('Nothing is kept about a file shown here.');
-      const written = await setPluginDocument(source.shelf, file.id, pluginId, document, expectedVersion);
+      if (!source.write) throw new Error('Nothing is kept about a file shown here.');
+      const written = await source.write(file.id, pluginId, document, expectedVersion);
 
       // At once, so the next write is made from this one's version.
-      queryClient.setQueryData(queryKeys.shelfContents.pluginDocuments(source.shelf, file.id), (read: KeptByPlugin | undefined) => (
+      queryClient.setQueryData(source.key(file.id), (read: KeptByPlugin | undefined) => (
         read && { ...read, [pluginId]: written }
       ));
       return documentsOf(file, written);

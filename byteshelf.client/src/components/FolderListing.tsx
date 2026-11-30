@@ -234,7 +234,9 @@ export function FolderListing({ shelf, path, work: { encryption, reading, fileAc
 
   function row(entry: Entry, options: { label?: string; selectable?: boolean } = {}) {
     // A link would hand on only encrypted bytes, so an encrypted file has none. Only a listing's rows
-    // know whether they are under an encrypted folder.
+    // know whether they are under an encrypted folder. A search's hits are under the folder shown, so
+    // they are when it is; one under an encrypted folder further down is offered a link, as the search
+    // answers no folder's encryption, and the server refuses to make it with a toast that says why.
     const encrypted = entry.value.encrypted;
     const type = entry.kind === 'directory' ? folderTypeOf(plugins, entry.value.name)?.type ?? null : null;
     const encrypting = encryptionActions(entry, !options.selectable ? 'unknown' : listing?.encryptedBy ? 'encrypted' : 'plain');

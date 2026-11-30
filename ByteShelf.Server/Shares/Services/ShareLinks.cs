@@ -45,8 +45,8 @@ namespace ByteShelf.Server.Shares.Services
             return target switch
             {
                 FileShareTarget file => new LinkColumns { Opens = ToColumn(file.Opens), FileId = file.FileId },
-                // Stored though a folder's link opens as nothing else, so that the row reads as the link answers.
-                FolderShareTarget folder => new LinkColumns { Opens = ToColumn(folder.Opens), DirectoryId = folder.DirectoryId },
+                // None for a folder: its link opens as a page alone, which FolderShareTarget says.
+                FolderShareTarget folder => new LinkColumns { DirectoryId = folder.DirectoryId },
                 _ => throw new InvalidOperationException($"No columns are defined for a {target.Entry} link."),
             };
         }

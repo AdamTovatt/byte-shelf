@@ -12,7 +12,7 @@ CREATE TABLE shelf_link (
     shelf_id TEXT NOT NULL REFERENCES shelf(id) ON DELETE CASCADE,
     kind TEXT NOT NULL CHECK (kind IN ('share', 'upload')),
     code_hash BLOB NOT NULL CHECK (length(code_hash) = 32),
-    -- What a share link opens as.
+    -- What a file's share link opens as; a folder's opens as a page alone, so has none.
     opens TEXT,
     -- A share link's file, or its folder.
     file_id TEXT REFERENCES file(id) ON DELETE CASCADE,
@@ -26,12 +26,13 @@ CREATE TABLE shelf_link (
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL,
     CONSTRAINT shelf_link_one_maker CHECK ((created_by_user_id IS NULL) <> (created_by_key_id IS NULL)),
+    -- IN is NULL for a NULL, which a CHECK lets through, so each column IN names is first said to be NOT NULL.
     CONSTRAINT shelf_link_kind_target CHECK (
         (kind = 'share' AND path IS NULL AND overwrite IS NULL AND description IS NULL
-            AND ((file_id IS NOT NULL AND directory_id IS NULL AND opens IN ('page', 'file'))
-                OR (file_id IS NULL AND directory_id IS NOT NULL AND opens = 'page')))
+            AND ((file_id IS NOT NULL AND directory_id IS NULL AND opens IS NOT NULL AND opens IN ('page', 'file'))
+                OR (file_id IS NULL AND directory_id IS NOT NULL AND opens IS NULL)))
         OR (kind = 'upload' AND opens IS NULL AND file_id IS NULL AND directory_id IS NULL
-            AND path IS NOT NULL AND overwrite IN (0, 1)))
+            AND path IS NOT NULL AND overwrite IS NOT NULL AND overwrite IN (0, 1)))
 );
 
 CREATE UNIQUE INDEX idx_shelf_link_code_hash ON shelf_link (code_hash);

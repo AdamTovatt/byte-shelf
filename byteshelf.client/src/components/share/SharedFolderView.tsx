@@ -1,14 +1,17 @@
 import { useMemo } from 'react';
 import { generatePath, useSearchParams } from 'react-router-dom';
 import { ROUTES } from '../../lib/routes';
-import { Breadcrumbs, IconButton, Spinner, cn, getErrorMessage, iconMap, PAGE_CONTENT_WIDTH, type BreadcrumbItem } from '../../ui';
+import { Breadcrumbs, EmptyState, IconButton, Spinner, cn, iconMap, PAGE_CONTENT_WIDTH, type BreadcrumbItem } from '../../ui';
 import { useCloseWhenGone, usePreviewParam } from '../../hooks/usePreviewParam';
 import { useSharedFolder } from '../../hooks/useShareQueries';
 import { formatBytes } from '../../lib/format';
+import { pathSegments } from '../../lib/shelfPaths';
 import type { ContentSource } from '../../services/contentService';
 import { asViewedFile, sharedReadable, type Share, type SharedFile, type SharedFolderListing } from '../../services/shareService';
 import { openable } from '../../services/fileReading';
+import { CardList } from '../CardList';
 import { EntryRow } from '../EntryRow';
+import { LoadError } from '../LoadError';
 import { saveFiles } from '../fileOpening';
 import { FILE_ROW } from '../fileRowLayout';
 import { FilePreview } from '../preview/FilePreview';
@@ -44,17 +47,14 @@ export function SharedFolderView({ code, share, source }: SharedFolderViewProps)
       <ShareTopBar title={share.name} subtitle="A folder shared with you from ByteShelf" />
       <main className={cn('mx-auto flex w-full flex-1 flex-col gap-3 p-4', PAGE_CONTENT_WIDTH)}>
         <Breadcrumbs items={crumbs(code, share.name, path)} size="md" />
-        {isLoading ? (
-          <div className="flex justify-center py-8"><Spinner /></div>
-        ) : listing ? (
-          <Rows listing={listing} source={source} linkTo={(folder) => folderAddress(code, folder)} onOpen={(file) => preview.open(file.id)} />
-        ) : (
-          <p className="py-8 text-center text-body-md text-muted">{getErrorMessage(error, 'Could not read this folder.')}</p>
-        )}
+        {isLoading && <div className="flex justify-center py-8"><Spinner /></div>}
+        <LoadError error={error} failure="Could not read this folder." />
+        {listing && <Rows listing={listing} source={source} linkTo={(folder) => folderAddress(code, folder)} onOpen={(file) => preview.open(file.id)} />}
       </main>
       <ShareExpiry expiresAt={share.expiresAt} />
       {preview.id !== null && (
-        <FilePreview previewed={previewed} error={null} steps={null} previous={null} next={null} onClose={preview.close} asksPassword={false} />
+        // A folder that could not be read says so over the page too, rather than loading its file for ever.
+        <FilePreview previewed={previewed} error={error} steps={null} previous={null} next={null} onClose={preview.close} asksPassword={false} />
       )}
     </div>
   );
@@ -72,57 +72,50 @@ interface RowsProps {
  * each, in the rows a shelf's listing has.
  */
 function Rows({ listing, source, linkTo, onOpen }: RowsProps) {
-  if (listing.folders.length === 0 && listing.files.length === 0) {
-    return <p className="py-8 text-center text-body-md text-muted">This folder is empty.</p>;
-  }
+  if (listing.folders.length === 0 && listing.files.length === 0) return <EmptyState message="This folder is empty." />;
 
   return (
-    <ul className="divide-y divide-border rounded-lg border border-border bg-panel">
+    <CardList className="overflow-hidden">
       {listing.folders.map((folder) => (
-        <li key={folder.path}>
-          <EntryRow
-            source={source}
-            entry={{ kind: 'directory', value: { name: folder.name, encrypted: false } }}
-            href={linkTo(folder.path)}
-            facts={<span className={FILE_ROW.size}>{folder.itemCount === 1 ? '1 item' : `${folder.itemCount} items`}</span>}
-            // As wide as a file's download button, so the counts line up with the sizes.
-            actions={<span aria-hidden className="size-6 shrink-0" />}
-          />
-        </li>
+        <EntryRow
+          key={folder.path}
+          source={source}
+          entry={{ kind: 'directory', value: { name: folder.name, encrypted: false } }}
+          href={linkTo(folder.path)}
+          facts={<span className={FILE_ROW.size}>{folder.itemCount === 1 ? '1 item' : `${folder.itemCount} items`}</span>}
+          actions={<span aria-hidden className={FILE_ROW.action} />}
+        />
       ))}
       {listing.files.map((file) => (
-        <li key={file.id}>
-          <EntryRow
-            source={source}
-            entry={{ kind: 'file', value: asViewedFile(file) }}
-            onOpen={() => onOpen(file)}
-            facts={<span className={FILE_ROW.size}>{formatBytes(file.sizeBytes)}</span>}
-            actions={(
-              <IconButton
-                variant="ghost"
-                size="sm"
-                icon={iconMap.download}
-                aria-label={`Download ${file.name}`}
-                title="Download"
-                onClick={() => void saveFiles([openable(sharedReadable(file, source))])}
-              />
-            )}
-          />
-        </li>
+        <EntryRow
+          key={file.id}
+          source={source}
+          entry={{ kind: 'file', value: asViewedFile(file) }}
+          onOpen={() => onOpen(file)}
+          facts={<span className={FILE_ROW.size}>{formatBytes(file.sizeBytes)}</span>}
+          actions={(
+            <IconButton
+              variant="ghost"
+              size="sm"
+              icon={iconMap.download}
+              aria-label={`Download ${file.name}`}
+              title="Download"
+              className={FILE_ROW.action}
+              onClick={() => void saveFiles([openable(sharedReadable(file, source))])}
+            />
+          )}
+        />
       ))}
-    </ul>
+    </CardList>
   );
 }
 
 /** The crumbs from the shared folder, by its name, down to the folder at `path` below it. */
 function crumbs(code: string, name: string, path: string): BreadcrumbItem[] {
-  const names = path.split('/').filter(Boolean);
+  const below = pathSegments(path);
   return [
     { key: '/', label: name, to: folderAddress(code, '/') },
-    ...names.map((each, index) => {
-      const below = `/${names.slice(0, index + 1).join('/')}`;
-      return { key: below, label: each, to: index === names.length - 1 ? null : folderAddress(code, below) };
-    }),
+    ...below.map((each, index) => ({ key: each.path, label: each.name, to: index === below.length - 1 ? null : folderAddress(code, each.path) })),
   ];
 }
 

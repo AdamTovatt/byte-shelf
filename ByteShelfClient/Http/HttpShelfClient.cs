@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using ByteShelfCommon;
 using ByteShelfCommon.Serialization;
 
@@ -171,7 +172,7 @@ namespace ByteShelfClient.Http
         {
             ArgumentNullException.ThrowIfNull(entry);
             int minutes = (int)ShareLink.Lifetime.Normalize(lifetime).TotalMinutes;
-            string opensQuery = opens == null ? string.Empty : $"&opens={opens}";
+            string opensQuery = opens is ShareOpens value ? $"&opens={QueryValue(value)}" : string.Empty;
 
             ShareLink link = await _connection.SendAsync(
                 HttpMethod.Post,
@@ -346,7 +347,7 @@ namespace ByteShelfClient.Http
         {
             // Its ETag is no SHA-256 of these bytes to check them against.
             return OpenAsync(
-                $"{url}&kind={kind}",
+                $"{url}&kind={QueryValue(kind)}",
                 (response, body) => new DerivedFileContent(response.Content.Headers.ContentType?.ToString() ?? ContentTypes.Default, new ResponseStream(response, body, expectedSha256: null)),
                 cancellationToken);
         }
@@ -383,6 +384,13 @@ namespace ByteShelfClient.Http
         /// The server's ETag unquoted, which is the contents' SHA-256, as it came: a value that is not one is
         /// left for the caller to refuse, or for <see cref="ResponseStream"/> to fail to match. Null when there is none.
         /// </summary>
+        /// <summary>An enum in a query as its JSON is written (<see cref="CamelCaseEnumConverter{TEnum}"/>): <c>page</c>, not <c>Page</c>.</summary>
+        private static string QueryValue<TEnum>(TEnum value)
+            where TEnum : struct, Enum
+        {
+            return JsonNamingPolicy.CamelCase.ConvertName(value.ToString());
+        }
+
         private static string? ETagOf(HttpResponseMessage response)
         {
             return response.Headers.ETag?.Tag.Trim('"');

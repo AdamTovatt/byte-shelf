@@ -87,9 +87,12 @@ describe('the shelf page\'s rows', () => {
   let client: QueryClient;
   let sent: string[];
   let page: ReturnType<typeof pageHistory>;
+  /** What plugins keep about each file, as its metadata answers it. */
+  let keptByPlugins: Record<string, unknown>;
 
   beforeEach(async () => {
     signIn();
+    keptByPlugins = {};
     rootFiles = [shelfFile('a.txt'), shelfFile('b.txt')];
     elsewhere = [...['c.txt', 'd.txt', 'e.txt'].map((name) => shelfFile(name, { path: `/reports/${name}` })), duplicateGroup('a.txt', '').files[1]];
     searchFails = false;
@@ -119,9 +122,7 @@ describe('the shelf page\'s rows', () => {
         const found = [...rootFiles, ...elsewhere].find((each) => each.id === url.searchParams.get('id'));
         return found ? json(found) : json({ message: 'There is no such file.', code: 'not_found' }, 404);
       }
-      if (url.pathname === '/api/shelves/docs/files/metadata') {
-        return json({ readable: false, readAt: null, plugins: { notes: { name: 'Notes', contentsDocument: { words: 'apple' }, fileDocument: null, fileVersion: null, fields: [] } } });
-      }
+      if (url.pathname === '/api/shelves/docs/files/metadata') return json({ readable: false, readAt: null, plugins: keptByPlugins });
       return url.pathname === '/api/shelves/docs/entries' ? json(listing(url.searchParams.get('path')!)) : json({ message: 'Not here.' }, 404);
     });
     await renderAt('/shelves/docs');
@@ -526,6 +527,7 @@ describe('the shelf page\'s rows', () => {
       const { data } = usePluginDocuments(file);
       return <p>{data ? `${file.name} holds ${String(data.contents?.words)}` : 'reading'}</p>;
     }
+    keptByPlugins = { notes: { name: 'Notes', contentsDocument: { words: 'apple' }, fileDocument: null, fileVersion: null, fields: [] } };
     plugins.state = {
       plugins: [{
         id: 'notes',

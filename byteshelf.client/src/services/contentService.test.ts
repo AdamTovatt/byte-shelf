@@ -67,6 +67,21 @@ describe('what a share link reaches', () => {
     ]);
   });
 
+  it('is opened as a stream through the link, with no token', async () => {
+    const sent = stubServer(async () => new Response('abc'));
+
+    const stream = await sharedContent('Code12345678').open('f', new AbortController().signal);
+
+    expect(await new Response(stream).text()).toBe('abc');
+    expect(sent).toEqual(['GET /api/shares/Code12345678/content?id=f']);
+  });
+
+  it('has none past its end, as the server answers a range of an empty file', async () => {
+    stubServer(async () => new Response(null, { status: 416 }));
+
+    expect((await sharedContent('Code12345678').readRange('f', 0, 2)).size).toBe(0);
+  });
+
   it('has an address with no session at all', async () => {
     localStorage.clear();
     const source = sharedContent('Code12345678');

@@ -62,5 +62,57 @@ namespace ByteShelf.Server.Tests.Links
 
             Assert.Contains("NOT NULL constraint failed: shelf_link.code_hash", refused.Message, StringComparison.Ordinal);
         }
+
+        [Theory]
+        [InlineData("a folder's that opens as the file", "'file'", false, true)]
+        [InlineData("a folder's that opens as a page", "'page'", false, true)]
+        [InlineData("a file's that says not how it opens", "NULL", true, false)]
+        [InlineData("one that names a file and a folder", "'page'", true, true)]
+        [InlineData("one that names neither", "'page'", false, false)]
+        public async Task Migrate_ShareLinkOfTheWrongShape_IsRefused(string shape, string opens, bool file, bool folder)
+        {
+            await using DbConnection connection = await _old.Root.Database.OpenConnectionAsync();
+            await connection.ExecuteAsync("PRAGMA foreign_keys = OFF");
+            string now = StoredInstant.ToText(TestInstants.Now);
+            string fileId = file ? $"'{Guid.NewGuid():D}'" : "NULL";
+            string folderId = folder ? $"'{Guid.NewGuid():D}'" : "NULL";
+
+            DbException refused = await Assert.ThrowsAnyAsync<DbException>(() => connection.ExecuteAsync(
+                $"INSERT INTO shelf_link (id, shelf_id, kind, code_hash, opens, file_id, directory_id, created_by_key_id, created_at, expires_at) "
+                + $"VALUES ('{Guid.NewGuid():D}', '{Docs:D}', 'share', randomblob(32), {opens}, {fileId}, {folderId}, '{Key:D}', '{now}', '{now}')"));
+
+            Assert.True(refused.Message.Contains("CHECK constraint failed: shelf_link_kind_target", StringComparison.Ordinal), $"{shape}: {refused.Message}");
+        }
+
+        [Fact]
+        public async Task Migrate_UploadLinkThatSaysNotWhetherItOverwrites_IsRefused()
+        {
+            await using DbConnection connection = await _old.Root.Database.OpenConnectionAsync();
+            string now = StoredInstant.ToText(TestInstants.Now);
+
+            DbException refused = await Assert.ThrowsAnyAsync<DbException>(() => connection.ExecuteAsync(
+                $"INSERT INTO shelf_link (id, shelf_id, kind, code_hash, path, created_by_key_id, created_at, expires_at) VALUES ('{UploadLink:D}', '{Docs:D}', 'upload', randomblob(32), '/in/a.txt', '{Key:D}', '{now}', '{now}')"));
+
+            Assert.Contains("CHECK constraint failed: shelf_link_kind_target", refused.Message, StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [InlineData("'page'", true, false)]
+        [InlineData("'file'", true, false)]
+        [InlineData("NULL", false, true)]
+        public async Task Migrate_ShareLinkOfItsShape_IsTaken(string opens, bool file, bool folder)
+        {
+            await using DbConnection connection = await _old.Root.Database.OpenConnectionAsync();
+            await connection.ExecuteAsync("PRAGMA foreign_keys = OFF");
+            string now = StoredInstant.ToText(TestInstants.Now);
+            string fileId = file ? $"'{Guid.NewGuid():D}'" : "NULL";
+            string folderId = folder ? $"'{Guid.NewGuid():D}'" : "NULL";
+
+            await connection.ExecuteAsync(
+                $"INSERT INTO shelf_link (id, shelf_id, kind, code_hash, opens, file_id, directory_id, created_by_key_id, created_at, expires_at) "
+                + $"VALUES ('{Guid.NewGuid():D}', '{Docs:D}', 'share', randomblob(32), {opens}, {fileId}, {folderId}, '{Key:D}', '{now}', '{now}')");
+
+            Assert.Equal(1, await connection.QuerySingleAsync<long>("SELECT count(*) FROM shelf_link"));
+        }
     }
 }

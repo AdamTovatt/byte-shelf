@@ -222,6 +222,8 @@ test('a Markdown file is previewed by the plugin that takes it', async ({ browse
   await expect(preview.getByText('<b>markup</b>', { exact: false })).toBeVisible();
 });
 
+// The one share link that goes end to end, the page a person opens: a folder's page and a link that opens as the
+// file are the server's (SharePagesTests, ShareLinksTests) and the page's (SharePage.test.tsx) to show.
 test('a link shared as a page shows its file, signed out, in the viewer of the plugin that takes it', async ({ browser }) => {
   const page = await signIn(browser);
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);

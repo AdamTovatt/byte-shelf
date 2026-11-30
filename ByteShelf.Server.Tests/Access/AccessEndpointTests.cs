@@ -115,7 +115,7 @@ namespace ByteShelf.Server.Tests.Access
         [InlineData(ShelfPermission.Read)]
         [InlineData(ShelfPermission.AddOnly)]
         [InlineData(ShelfPermission.ReadWrite)]
-        public async Task AnyKey_CreateDownloadLink_ServesTheFileWithoutSigningIn(ShelfPermission permission)
+        public async Task AnyKey_CreateShareLink_ServesTheFileWithoutSigningIn(ShelfPermission permission)
         {
             using HttpClient key = await _host.CreateKeyClientAsync("docs", permission);
 
@@ -501,7 +501,7 @@ namespace ByteShelf.Server.Tests.Access
         }
 
         [Fact]
-        public async Task DownloadLinkMadeWithAKey_KeyDeleted_IsNotFound()
+        public async Task ShareLinkMadeWithAKey_KeyDeleted_IsNotFound()
         {
             CreatedShelfKey created = await _host.CreateKeyAsync("docs", ShelfPermission.Read);
             using HttpClient key = _host.CreateKeyClient(created.Secret);
@@ -513,7 +513,7 @@ namespace ByteShelf.Server.Tests.Access
         }
 
         [Fact]
-        public async Task DownloadLinkMadeByAMember_GrantTakenAwayAndGivenBack_IsNotFoundThenServesTheFile()
+        public async Task ShareLinkMadeByAMember_GrantTakenAwayAndGivenBack_IsNotFoundThenServesTheFile()
         {
             await _host.GrantMemberAsync("docs", ShelfAccessPermission.Read);
             ShareLink link = await CreateLinkAsync(_host.MemberClient, "/existing.txt");

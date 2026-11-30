@@ -5,7 +5,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SharePage } from './SharePage';
+import { useEffect } from 'react';
 import { usePluginDocuments } from '../hooks/usePluginDocuments';
+import { pluginHost } from '../lib/plugins/pluginHost';
 import type { Viewer, ViewerProps } from '../lib/preview/viewerRegistry';
 import { saveTokens } from '../services/authService';
 import type { Share, SharedFile, SharedFolderListing } from '../services/shareService';
@@ -21,6 +23,14 @@ vi.mock('../hooks/useViewers', async (original) => {
   const actual = await original<typeof import('../hooks/useViewers')>();
   return { useViewers: () => actual.useViewers().with('notes', added.viewers) };
 });
+
+/** The files saved here, by the address one was saved from or the name a blob was saved under, as plain HTTP saves it. */
+const saved = vi.hoisted(() => [] as string[]);
+vi.mock('../lib/localBlobs', async (original) => ({
+  ...(await original<typeof import('../lib/localBlobs')>()),
+  saveFrom: (href: string) => void saved.push(href),
+  saveBlob: (_blob: Blob, name: string) => void saved.push(name),
+}));
 
 const CODE = 'Code12345678';
 
@@ -41,15 +51,22 @@ describe('a share link\'s page', () => {
   let container: HTMLDivElement;
   let sent: string[];
 
-  /** Answers the page's reads: what the link shares, the folder listings by path, and no plugins. */
-  function serve(share: Share | null, listings: Record<string, SharedFolderListing> = {}): void {
+  /**
+   * Answers the page's reads: what the link shares, or why not (made anew for each ask), the folder listings by
+   * path, and `plugins`; a path with no listing is one the link does not reach.
+   */
+  function serve(share: Share | (() => Response) | null, listings: Record<string, SharedFolderListing> = {}, plugins: unknown[] = []): void {
     sent = stubServer(async (request) => {
       const url = new URL(request.url);
       if (url.pathname === `/api/shares/${CODE}`) {
+        if (typeof share === 'function') return share();
         return share ? Response.json(share) : Response.json({ message: 'This link is not valid, has run out or was revoked.', code: 'not_found' }, { status: 404 });
       }
-      if (url.pathname === `/api/shares/${CODE}/entries`) return Response.json(listings[url.searchParams.get('path') ?? '/']);
-      if (url.pathname === `/api/shares/${CODE}/plugins`) return Response.json({ plugins: [] });
+      if (url.pathname === `/api/shares/${CODE}/entries`) {
+        const listing = listings[url.searchParams.get('path') ?? '/'];
+        return listing ? Response.json(listing) : Response.json({ message: 'This link reaches no such folder.', code: 'not_found' }, { status: 404 });
+      }
+      if (url.pathname === `/api/shares/${CODE}/plugins`) return Response.json({ plugins });
       if (url.pathname === `/api/shares/${CODE}/documents`) return Response.json({ contents: { notes: { words: 'apple' } } });
       if (url.pathname === `/api/shares/${CODE}/content`) return new Response('the notes', { headers: { 'Content-Type': 'text/plain' } });
       return new Response(null, { status: 404 });
@@ -58,7 +75,7 @@ describe('a share link\'s page', () => {
 
   async function open(address = `/s/${CODE}`): Promise<void> {
     await act(async () => root.render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })}>
         <MemoryRouter initialEntries={[address]}>
           <Routes><Route path="/s/:code" element={<SharePage />} /></Routes>
         </MemoryRouter>
@@ -68,6 +85,7 @@ describe('a share link\'s page', () => {
 
   beforeEach(() => {
     added.viewers = [];
+    saved.length = 0;
     localStorage.clear();
     installFakeWebLocks();
     container = document.body.appendChild(document.createElement('div'));
@@ -156,7 +174,7 @@ describe('a share link\'s page', () => {
     await shows('b.txt');
 
     expect(sent).toContain(`GET /api/shares/${CODE}/entries?path=%2Fday%201`);
-    expect(Array.from(container.querySelectorAll('nav a, nav span')).map((crumb) => crumb.textContent).filter(Boolean)).toEqual(expect.arrayContaining(['holiday', 'day 1']));
+    expect(crumbs()).toEqual([['holiday', `/s/${CODE}`], ['day 1', null]]);
   });
 
   it('shows a file of a shared folder in the preview, to view and save alone', async () => {
@@ -179,4 +197,115 @@ describe('a share link\'s page', () => {
 
     await shows('This link is not valid, has run out or was revoked.');
   });
+
+  it('opens a folder below by its row, and goes back up by its crumbs', async () => {
+    serve({ entry: 'folder', name: 'holiday', expiresAt: EXPIRES_AT }, {
+      '/': { name: 'holiday', path: '/', folders: [{ name: 'day 1', path: '/day 1', itemCount: 1 }], files: [] },
+      '/day 1': { name: 'day 1', path: '/day 1', folders: [], files: [{ ...NOTES, id: 'f2', name: 'b.txt', path: '/day 1/b.txt' }] },
+    });
+    await open();
+    await shows('1 item');
+
+    await act(async () => container.querySelector<HTMLAnchorElement>('a[aria-label="Open the folder day 1"]')!.click());
+    await shows('b.txt');
+    expect(crumbs()).toEqual([['holiday', `/s/${CODE}`], ['day 1', null]]);
+
+    await act(async () => container.querySelector<HTMLAnchorElement>('nav a')!.click());
+    await shows('1 item');
+    expect(container.textContent).not.toContain('b.txt');
+    expect(crumbs()).toEqual([['holiday', null]]);
+  });
+
+  it('says a shared folder with nothing in it is empty', async () => {
+    serve({ entry: 'folder', name: 'holiday', expiresAt: EXPIRES_AT }, { '/': { name: 'holiday', path: '/', folders: [], files: [] } });
+
+    await open();
+
+    await shows('This folder is empty.');
+  });
+
+  it('says why a folder below could not be read, and a preview of a file in it says so too rather than loading', async () => {
+    serve({ entry: 'folder', name: 'holiday', expiresAt: EXPIRES_AT });
+
+    await open(`/s/${CODE}?path=${encodeURIComponent('/gone')}&preview=f1`);
+
+    await shows('This link reaches no such folder.');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('This link reaches no such folder.');
+    expect(dialogTitles()).toEqual(['Preview']);
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('This link reaches no such folder.');
+  });
+
+  it('closes the preview of a file the folder no longer holds', async () => {
+    serve({ entry: 'folder', name: 'holiday', expiresAt: EXPIRES_AT }, { '/': { name: 'holiday', path: '/', folders: [], files: [NOTES] } });
+
+    await open(`/s/${CODE}?preview=gone`);
+    await shows('notes.txt');
+
+    await vi.waitFor(() => expect(dialogTitles()).toEqual([]));
+  });
+
+  it('saves a file of a shared folder from its row, through the link', async () => {
+    serve({ entry: 'folder', name: 'holiday', expiresAt: EXPIRES_AT }, { '/': { name: 'holiday', path: '/', folders: [], files: [NOTES] } });
+    await open();
+    await shows('notes.txt');
+
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Download notes.txt"]')!.click());
+
+    // Read whole over plain HTTP, as the tests' page is, through the link.
+    await vi.waitFor(() => expect(saved).toEqual(['notes.txt']));
+    expect(sent).toContain(`GET /api/shares/${CODE}/content?id=f1`);
+  });
+
+  it('says why a link to what was encrypted since shows nothing', async () => {
+    serve(() => Response.json({ message: 'What this link shares is encrypted with a password.', code: 'conflict' }, { status: 409 }));
+
+    await open();
+
+    await shows('What this link shares is encrypted with a password.');
+  });
+
+  it('shows a file link\'s file whatever folder its address names', async () => {
+    serve({ entry: 'file', name: 'notes.txt', expiresAt: EXPIRES_AT, file: NOTES });
+
+    await open(`/s/${CODE}?path=${encodeURIComponent('/elsewhere')}`);
+    await shows('the notes');
+
+    expect(sent.filter((request) => request.includes('/entries'))).toEqual([]);
+  });
+
+  it('loads the plugins the link\'s own list names, and never the signed-in app\'s list', async () => {
+    saveTokens({ token: 't', expiresAt: inAnHour(), refreshToken: 'r' });
+    const load = vi.spyOn(pluginHost, 'load').mockResolvedValue();
+    const listed = [{ id: 'notes', moduleUrl: '/plugins/notes/plugin.js', stylesheetUrl: null }];
+    serve({ entry: 'file', name: 'notes.txt', expiresAt: EXPIRES_AT, file: NOTES }, {}, listed);
+
+    await open();
+
+    await vi.waitFor(() => expect(load).toHaveBeenCalledWith(listed));
+    expect(sent.filter((request) => request.includes('/api/plugins'))).toEqual([]);
+  });
+
+  it('keeps the page when a viewer throws as it goes, as the preview of a file closes', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    function Throwing() {
+      useEffect(() => () => {
+        throw new Error('Could not let go.');
+      }, []);
+      return <p>shown by throwing</p>;
+    }
+    added.viewers = [{ id: 'throwing', mediaTypes: ['text/plain'], extensions: [], component: Throwing }];
+    serve({ entry: 'folder', name: 'holiday', expiresAt: EXPIRES_AT }, { '/': { name: 'holiday', path: '/', folders: [], files: [NOTES] } });
+    await open(`/s/${CODE}?preview=f1`);
+    await shows('shown by throwing');
+
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="Close"]')!.click());
+
+    await shows('notes.txt');
+    expect(container.querySelector('h1')?.textContent).toBe('holiday');
+  });
+
+  /** The crumbs, each by its text and where it links to; null for the last, which is where the page is. */
+  function crumbs(): [string, string | null][] {
+    return Array.from(container.querySelectorAll('nav li:not([aria-hidden])')).map((crumb) => [crumb.textContent ?? '', crumb.querySelector('a')?.getAttribute('href') ?? null]);
+  }
 });

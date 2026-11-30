@@ -298,12 +298,15 @@ describe('a shelf\'s settings tabs', () => {
     expect(container.textContent).toContain('/reports/q3.pdf');
   });
 
-  it('names a share link to a file now in the trash', async () => {
-    links = [TRASHED_LINK];
+  it.each([
+    ['file', 'A file in the trash'],
+    ['folder', 'A folder in the trash'],
+  ] as const)('names a share link to a %s now in the trash', async (entry, named) => {
+    links = [{ ...TRASHED_LINK, entry } as ShelfLink];
 
-    await open('/shelves/docs/settings/links', 'A file in the trash');
+    await open('/shelves/docs/settings/links', named);
 
-    expect(container.querySelector('[aria-label="Revoke the link to A file in the trash"]')).not.toBeNull();
+    expect(container.querySelector(`[aria-label="Revoke the link to ${named}"]`)).not.toBeNull();
   });
 
   it('says why when who is signed in could not be loaded, rather than sending them to another tab', async () => {

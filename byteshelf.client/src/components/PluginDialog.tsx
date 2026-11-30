@@ -1,7 +1,8 @@
 import { Suspense } from 'react';
 import { Spinner } from '../ui';
 import { PluginIdentity } from '../contexts/PluginIdentity';
-import { DocumentsOf, type DocumentsSource } from '../hooks/usePluginDocuments';
+import { DocumentsOf } from '../hooks/usePluginDocuments';
+import type { DocumentsSource } from '../lib/plugins/documentsSource';
 import { ErrorBoundary } from './ErrorBoundary';
 import { FormDialog } from './FormDialog';
 import type { DrawDialog } from '../lib/drawDialog';
