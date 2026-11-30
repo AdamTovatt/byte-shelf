@@ -126,7 +126,9 @@ contents again ([Metadata](ByteShelf.Server/Metadata/Metadata.md)).
 | `ASPNETCORE_URLS` | no | Where Kestrel listens. |
 
 A secret is generated into `keys/` on first start, readable by the owner only: `jwt-secret` signs
-sign-ins. It travels with the root, so a copied or restored root keeps its sign-ins.
+sign-ins. It travels with the root, so a copied or restored root keeps its sign-ins. A root made by an
+earlier version may also hold `keys/link-secret`, which signed links before they carried codes: nothing
+reads it, and it can be deleted.
 
 Links that work without signing in, the share links any key or user with read access can make for up to
 7 days and the upload links any key or user that may store can make for up to 24 hours, need no secret:
@@ -191,7 +193,9 @@ credential, are outside the limits.
   previews and saves files under `/api/open` with the session's token in a `Secure` cookie scoped to
   that path, which a browser keeps only over HTTPS. Over plain HTTP it falls back to reading each
   file whole into the page, which works but holds large files in memory. Do not log request or
-  response headers at the proxy: that cookie carries the token, as `Authorization` does.
+  response headers at the proxy: that cookie carries the token, as `Authorization` does. Nor request
+  URLs, which a proxy's access log holds by default: share, upload and reset links carry their secret
+  code or token in the URL, so a log of them is a list of working links.
 - Leave framing and loading to the page itself: a proxy that adds `X-Frame-Options: DENY` or
   `frame-ancestors 'none'` to what is under `/api/open` (`SAMEORIGIN` and `'self'` work), or a
   `Content-Security-Policy` that does not allow frames and media from `'self'` and `blob:`, and images

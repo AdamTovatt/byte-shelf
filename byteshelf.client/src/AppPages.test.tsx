@@ -12,8 +12,10 @@ function Children({ children }: { children: ReactNode }) {
   return children;
 }
 
-vi.mock('./contexts/AuthContext', () => ({ AuthProvider: Children, useAuth: () => ({ isAuthenticated: true }) }));
-vi.mock('./components/layout/AppShell', () => ({ AppShell: Children }));
+const auth = vi.hoisted(() => ({ isAuthenticated: true }));
+vi.mock('./contexts/AuthContext', () => ({ AuthProvider: Children, useAuth: () => auth }));
+vi.mock('./components/layout/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <div data-app-shell>{children}</div> }));
+vi.mock('./pages/SharePage', () => ({ SharePage: () => <p>the share page</p> }));
 vi.mock('./components/NewVersionBanner', () => ({ NewVersionBanner: () => null }));
 vi.mock('./components/StartupToast', () => ({ StartupToast: () => null }));
 vi.mock('./hooks/useInvalidationStream', () => ({ useInvalidationStream: () => undefined }));
@@ -30,6 +32,7 @@ let root: Root;
 let container: HTMLDivElement;
 
 beforeEach(() => {
+  auth.isAuthenticated = true;
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   history.replaceState(null, '', '/shelves/docs');
   container = document.body.appendChild(document.createElement('div'));
@@ -47,4 +50,15 @@ it('goes on to the next page as what a plugin drew in the last one throws as it 
   await act(async () => container.querySelector('a')!.click());
 
   expect(container.textContent).toContain('the shelves');
+});
+
+it.each([true, false])('shows a share link\'s page as it is, outside the signed-in app, signed in or not: %s', async (signedIn) => {
+  auth.isAuthenticated = signedIn;
+  history.replaceState(null, '', '/s/Code12345678');
+
+  await act(async () => root.render(<QueryClientProvider client={new QueryClient()}><App /></QueryClientProvider>));
+
+  expect(container.textContent).toBe('the share page');
+  expect(container.querySelector('[data-app-shell]')).toBeNull();
+  expect(window.location.pathname).toBe('/s/Code12345678');
 });

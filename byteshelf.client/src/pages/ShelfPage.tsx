@@ -4,7 +4,8 @@ import { CleanupBoundary } from '../components/CleanupBoundary';
 import { FolderListing } from '../components/FolderListing';
 import { TypedFolder } from '../components/TypedFolder';
 import { useFolderView } from '../hooks/useFolderView';
-import { DocumentsOf, shelfDocuments } from '../hooks/usePluginDocuments';
+import { DocumentsOf } from '../hooks/usePluginDocuments';
+import { shelfDocuments } from '../lib/plugins/documentsSource';
 import { useShelfWork } from '../hooks/useShelfWork';
 import { pathFromRoute } from '../lib/shelfPaths';
 

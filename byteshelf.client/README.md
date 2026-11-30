@@ -126,7 +126,8 @@ npm run codegen    # in a second terminal
   plugins made from the file and from the two beside it (`lib/derived/derivedReader.ts`), which an `<img>`
   loads by its address, or from a blob where the page cannot keep the session's cookie. `FilePreview` shows
   any file a viewer takes; on a shelf, `LiveFilePreview` adds the live file's Details and the plugins' actions
-  menu, which a share page and the trash have none of.
+  menu, which a share page and the trash have none of. What a viewer is given, the same over a page and as a
+  file link's page, is `hooks/useViewerStage.ts`, drawn by `components/preview/StagedFile.tsx`.
   - *Viewers* (`components/preview/viewers/`) are `{ id, mediaTypes, extensions, component, unavailable?, clearOfBars? }`,
     held by a registry that never changes (`lib/preview/viewerRegistry.ts`) and is read through
     `hooks/useViewers.ts` alone: the built-in ones, listed in `BUILT_IN_VIEWERS` (`viewers/index.ts`), and

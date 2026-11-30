@@ -1,12 +1,13 @@
 import { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { Spinner, getErrorMessage } from '../ui';
+import { CleanupBoundary } from '../components/CleanupBoundary';
 import { ShareMessage } from '../components/share/ShareChrome';
 import { SharedFileView } from '../components/share/SharedFileView';
 import { SharedFolderView } from '../components/share/SharedFolderView';
-import { DocumentsOf, type DocumentsSource } from '../hooks/usePluginDocuments';
+import { DocumentsOf } from '../hooks/usePluginDocuments';
 import { PluginListOf, useLoadPlugins, type PluginList } from '../hooks/usePluginHost';
-import { useShare, useSharedPlugins } from '../hooks/useShareQueries';
+import { shareDocuments, useShare, useSharedPlugins } from '../hooks/useShareQueries';
 import { sharedContent } from '../services/contentService';
 
 /**
@@ -18,11 +19,14 @@ export function SharePage() {
   const { code = '' } = useParams();
   const { data, isError } = useSharedPlugins(code);
   const plugins = useMemo<PluginList>(() => ({ plugins: data, isError }), [data, isError]);
-  const documents = useMemo<DocumentsSource>(() => ({ kind: 'share', code }), [code]);
+  const documents = useMemo(() => shareDocuments(code), [code]);
   return (
     <PluginListOf.Provider value={plugins}>
       <DocumentsOf.Provider value={documents}>
-        <Shared code={code} />
+        {/* Outside the signed-in app's, which has its own: what a viewer throws as it goes takes nothing else with it. */}
+        <CleanupBoundary>
+          <Shared code={code} />
+        </CleanupBoundary>
       </DocumentsOf.Provider>
     </PluginListOf.Provider>
   );

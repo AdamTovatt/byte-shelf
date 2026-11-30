@@ -1,27 +1,21 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { Modal, getErrorMessage, iconMap } from '../../ui';
-import type { DerivedReader } from '../../lib/derived/derivedReader';
+import { useState, type ReactNode } from 'react';
+import { Modal, iconMap } from '../../ui';
 import { BackdropClick } from '../../lib/preview/backdropClick';
 import type { Steps } from '../../lib/preview/neighbours';
 import type { ShownPreview } from '../../lib/preview/shownPreview';
 import { ZoomedSwipe, type Swipes } from '../../lib/preview/swipe';
-import { useViewerPreviewHost } from '../../lib/preview/viewerPreview';
-import type { Neighbour } from '../../lib/preview/viewerRegistry';
 import type { FileActions } from '../../hooks/useFileActions';
-import { useDerivedReaders, type DerivedOf } from '../../hooks/useDerivedReaders';
 import { useNoPullToRefresh } from '../../hooks/useNoPullToRefresh';
 import { useSwipe } from '../../hooks/useSwipe';
 import { isPlainKey, isTypingTarget } from '../../lib/keys';
-import type { OpenableFile, ReadableFile } from '../../services/fileReading';
+import type { OpenableFile } from '../../services/fileReading';
 import type { ShelfFile, ViewedFile } from '../../services/shelfService';
 import { FileDetailsDialog } from '../FileDetailsDialog';
 import { openFile, opensInTab, saveFiles } from '../fileOpening';
 import { FileActionsMenu } from './FileActionsMenu';
 import { BarButton, FloatingBars } from './FloatingBars';
-import { useShownFile } from '../../hooks/useShownFile';
-import { PreviewContent } from './PreviewContent';
-import { PreviewMessage } from './PreviewMessage';
-import { PreviewSpinner } from './PreviewSpinner';
+import { useViewerStage } from '../../hooks/useViewerStage';
+import { StagedFile } from './StagedFile';
 
 interface FilePreviewProps<F extends ViewedFile> extends ShownPreview<F> {
   /** For a live file: what is done with it on its shelf (`LiveFilePreview`). */
@@ -51,16 +45,13 @@ export function LiveFilePreview({ shelf, actions, ...shown }: ShownPreview<Shelf
 export function FilePreview<F extends ViewedFile>({ previewed, error, steps, previous, next, onClose, live, asksPassword }: FilePreviewProps<F>) {
   const [detailing, setDetailing] = useState(false);
   const file = previewed?.file;
-  const shownFile = useShownFile(previewed, asksPassword);
-  const [derived, previousDerived, nextDerived] = useDerivedReaders([shownFile.shownBy ? derivedOf(previewed) : null, derivedOf(previous), derivedOf(next)]);
-  const neighbours = useMemo(() => [...neighbour(previous?.file, previousDerived), ...neighbour(next?.file, nextDerived)], [previous?.file, previousDerived, next?.file, nextDerived]);
-  const { target } = shownFile;
+  const stage = useViewerStage(previewed, asksPassword, previous, next);
+  const { host, shown: { target } } = stage;
   const swipes: Swipes = { onLeft: steps?.toNext, onRight: steps?.toPrevious, onDown: onClose };
   const swipe = useSwipe(swipes);
-  const host = useViewerPreviewHost();
   useNoPullToRefresh();
 
-  /** A key it hears as the overlay on top: the viewer's first, then a step to the file beside it. */
+  /** A key it hears as the overlay on top, through the modal: the viewer's first, then a step to the file beside it. */
   function onKeyDown(event: KeyboardEvent): void {
     host.offer(event);
     if (!isPlainKey(event) || event.defaultPrevented || ownsArrowKeys(event.target)) return;
@@ -95,7 +86,7 @@ export function FilePreview<F extends ViewedFile>({ previewed, error, steps, pre
         <div className="flex min-h-0 flex-1 flex-col" {...swipe}>
           <BackdropClick.Provider value={onClose}>
             <ZoomedSwipe.Provider value={swipes}>
-              {target ? <PreviewContent shown={shownFile} target={target} derived={derived} neighbours={neighbours} /> : error ? <PreviewMessage message={getErrorMessage(error, 'Could not load the file.')} /> : <PreviewSpinner />}
+              <StagedFile stage={stage} error={error} />
             </ZoomedSwipe.Provider>
           </BackdropClick.Provider>
         </div>
@@ -104,14 +95,6 @@ export function FilePreview<F extends ViewedFile>({ previewed, error, steps, pre
       {file && detailing && live?.details(file, () => setDetailing(false))}
     </Modal>
   );
-}
-
-function derivedOf(readable: ReadableFile | null): DerivedOf | null {
-  return readable && { file: readable.file, source: readable.reading.source };
-}
-
-function neighbour(file: ViewedFile | undefined, derived: DerivedReader | null): Neighbour[] {
-  return file && derived ? [{ file, derived }] : [];
 }
 
 /** The previous and next file, around where this one stands. */

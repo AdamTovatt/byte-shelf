@@ -51,7 +51,12 @@ namespace ByteShelf.Server.Tests.Shares
 
             HttpResponseMessage response = await _host.AnonymousClient.GetAsync(link.Url);
 
+            // Named only as what the link shares: never by the shelf or the file's path.
+            string refusal = await response.Content.ReadAsStringAsync();
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            Assert.Contains(SharedEntries.Named, refusal, StringComparison.Ordinal);
+            Assert.DoesNotContain("docs", refusal, StringComparison.Ordinal);
+            Assert.DoesNotContain("a.txt", refusal, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -231,7 +236,7 @@ namespace ByteShelf.Server.Tests.Shares
         }
 
         [Fact]
-        public async Task Links_Listed_NeverCarryTheirToken()
+        public async Task Links_Listed_NeverCarryTheirCode()
         {
             await PutAsync("/a.txt", "a");
             ShareLink link = await CreateLinkAsync("/a.txt");
@@ -243,13 +248,13 @@ namespace ByteShelf.Server.Tests.Shares
         }
 
         [Fact]
-        public async Task Link_ItsUploadLinkToken_IsNotFound()
+        public async Task Link_ItsUploadLinkCode_IsNotFound()
         {
             HttpResponseMessage made = await _host.AdminClient.PostAsJsonAsync("/api/shelves/docs/upload-link", new CreateUploadLinkRequest { Path = "/a.txt" });
             UploadLink uploadLink = (await made.Content.ReadFromJsonAsync<UploadLink>())!;
-            string token = uploadLink.Url[$"/{UploadLinks.Route}/".Length..];
+            string code = uploadLink.Url[$"/{UploadLinks.Route}/".Length..];
 
-            HttpResponseMessage response = await _host.AnonymousClient.GetAsync($"/{ShareLinks.Route}/{token}");
+            HttpResponseMessage response = await _host.AnonymousClient.GetAsync($"/{ShareLinks.Route}/{code}");
 
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }

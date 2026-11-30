@@ -7,4 +7,9 @@ export const FILE_ROW = {
   name: 'min-w-0 truncate text-body-md text-fg',
   /** Where its size is, at the main part's end. */
   size: 'ml-auto shrink-0 pl-2 text-body-sm text-muted',
+  /**
+   * An action's room after the main part, as a small `IconButton` takes it: given to the button, and to the
+   * gap a row without one leaves, so what is said of each entry lines up.
+   */
+  action: 'size-6 shrink-0',
 } as const;

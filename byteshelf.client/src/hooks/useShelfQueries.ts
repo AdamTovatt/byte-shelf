@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { keepPreviousData, notifyManager, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { QUERY_RETRIES } from '../lib/queryClient';
+import { unlessNotThere } from '../lib/queryClient';
 import { listingsAt, queryKeys } from '../lib/queryKeys';
 import type { SearchCriteria } from '../lib/searchFilters';
 import {
@@ -28,7 +28,6 @@ import {
   type Entry,
   type ShelfFile,
 } from '../services/shelfService';
-import { isNotFound } from '../services/apiClient';
 import { joinPath, parentPath } from '../lib/shelfPaths';
 import { getErrorMessage } from '../ui';
 
@@ -136,11 +135,6 @@ export function useDeletion(shelf: string, deletionId: string | null) {
     enabled: deletionId !== null,
     retry: unlessNotThere,
   });
-}
-
-/** Asks again, as for any query, unless the server said it is not there. */
-function unlessNotThere(failures: number, error: Error): boolean {
-  return failures < QUERY_RETRIES && !isNotFound(error);
 }
 
 /**

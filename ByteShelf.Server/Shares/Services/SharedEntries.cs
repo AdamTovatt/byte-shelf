@@ -148,8 +148,8 @@ namespace ByteShelf.Server.Shares.Services
         }
 
         /// <summary>A link that opens as a page, opened: what its page reads, through <c>/api/shares/{code}</c>.</summary>
-        /// <exception cref="NotFoundException">No such link, it is one that opens as the file, or as <see cref="OpenAsync(FoundLink{ShareLinkTarget})"/>.</exception>
-        /// <exception cref="ConflictException">As <see cref="OpenAsync(FoundLink{ShareLinkTarget})"/>.</exception>
+        /// <exception cref="NotFoundException">No such link, it is one that opens as the file, or as <see cref="OpenAsync"/>.</exception>
+        /// <exception cref="ConflictException">As <see cref="OpenAsync"/>.</exception>
         public async Task<OpenedShare> OpenPageAsync(string code)
         {
             // A link that opens as the file is the file's contents at /s/{code} alone: none of what a page reads.
@@ -167,22 +167,22 @@ namespace ByteShelf.Server.Shares.Services
         {
             return found.Target switch
             {
-                FileShareTarget target => await OpenAsync(found, target),
-                FolderShareTarget target => await OpenAsync(found, target),
+                FileShareTarget target => await OpenFileAsync(found, target),
+                FolderShareTarget target => await OpenFolderAsync(found, target),
                 _ => throw new InvalidOperationException($"No share is defined for a {found.Target.Entry} link."),
             };
         }
 
-        /// <summary>A file link opened, as <see cref="OpenAsync(FoundLink{ShareLinkTarget})"/>, with its target as it is narrowed.</summary>
-        public async Task<OpenedFileShare> OpenAsync(FoundLink<ShareLinkTarget> found, FileShareTarget target)
+        /// <summary>A file link opened, as <see cref="OpenAsync"/>, with its target as it is narrowed.</summary>
+        private async Task<OpenedFileShare> OpenFileAsync(FoundLink<ShareLinkTarget> found, FileShareTarget target)
         {
             ShelfAccess access = await _shareLinks.ResolveAsync(found, NotValid);
             FileRecord file = await FindFileAsync(access.Shelf.Id, EntryReference.ForId(target.FileId), Named) ?? throw Gone();
             return new OpenedFileShare(access, found.Link.ExpiresAt, file);
         }
 
-        /// <summary>A folder link opened, as <see cref="OpenAsync(FoundLink{ShareLinkTarget})"/>, with its target as it is narrowed.</summary>
-        public async Task<OpenedFolderShare> OpenAsync(FoundLink<ShareLinkTarget> found, FolderShareTarget target)
+        /// <summary>A folder link opened, as <see cref="OpenAsync"/>, with its target as it is narrowed.</summary>
+        private async Task<OpenedFolderShare> OpenFolderAsync(FoundLink<ShareLinkTarget> found, FolderShareTarget target)
         {
             ShelfAccess access = await _shareLinks.ResolveAsync(found, NotValid);
             DirectoryRecord folder = await FindFolderAsync(access.Shelf.Id, EntryReference.ForId(target.DirectoryId), Named) ?? throw Gone();
@@ -331,13 +331,14 @@ namespace ByteShelf.Server.Shares.Services
 
         /// <summary>The live file <paramref name="reference"/> names, which a link may share; null when there is none.</summary>
         /// <param name="named">How a refusal names it.</param>
-        /// <exception cref="ConflictException">It is encrypted.</exception>
+        /// <exception cref="ConflictException">It is encrypted, or is inside an encrypted folder, as a plain file stored there before the folder was encrypted is.</exception>
         private async Task<FileRecord?> FindFileAsync(Guid shelfId, EntryReference reference, string named)
         {
             FileRecord? file = await _shelfTree.FindFileAsync(shelfId, reference);
             if (file != null)
             {
                 ShelfEncryption.RequireSharedFile(file.Encrypted, named);
+                await _encryption.RequireSharedFolderAsync(file.DirectoryId, named);
             }
 
             return file;
@@ -397,7 +398,7 @@ namespace ByteShelf.Server.Shares.Services
                 return null;
             }
 
-            return ShelfPath.Root + string.Join(ShelfPath.Separator, directoryNames.Skip(folderNames.Count).Append(file.Name));
+            return directoryNames.Skip(folderNames.Count).Append(file.Name).Aggregate(ShelfPath.Root, ShelfPath.Combine);
         }
 
         private SharedFile ToSharedFile(FileRecord file, string path)

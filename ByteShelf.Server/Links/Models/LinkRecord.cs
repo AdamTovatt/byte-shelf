@@ -21,7 +21,7 @@ namespace ByteShelf.Server.Links.Models
     /// </summary>
     public sealed record LinkColumns
     {
-        /// <summary>What a share link opens as, as stored: <c>page</c> or <c>file</c>.</summary>
+        /// <summary>What a file's share link opens as, as stored: <c>page</c> or <c>file</c>. A folder's has none: it opens as a page alone.</summary>
         public string? Opens { get; init; }
 
         /// <summary>The file the link names; the row goes when the file does.</summary>

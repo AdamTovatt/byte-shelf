@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { PluginDialog } from '../components/PluginDialog';
 import { useShowDialog } from '../contexts/DialogHost';
+import { shelfDocuments } from '../lib/plugins/documentsSource';
 import { fileActionsFor, type OfferedAction } from '../lib/plugins/offeredActions';
 import type { ClosableReader } from '../lib/content/contentReader';
 import { openableReader } from '../lib/content/openableReader';
@@ -10,7 +11,6 @@ import type { DrawDialog } from '../lib/drawDialog';
 import type { OpenableFile } from '../services/fileReading';
 import type { ShelfFile } from '../services/shelfService';
 import { useClosedWhenGone } from './useClosedWhenGone';
-import { shelfDocuments } from './usePluginDocuments';
 import { usePluginHost } from './usePluginHost';
 
 /** The plugins' file actions on one shelf. */

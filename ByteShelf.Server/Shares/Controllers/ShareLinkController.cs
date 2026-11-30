@@ -51,9 +51,9 @@ namespace ByteShelf.Server.Shares.Controllers
         public async Task<IActionResult> Open(string code, [FromQuery] bool download = false)
         {
             FoundLink<ShareLinkTarget>? found = await _shareLinks.FindAsync(code);
-            if (found is { Target: FileShareTarget { Opens: ShareOpens.File } target })
+            if (found is { Target: FileShareTarget { Opens: ShareOpens.File } })
             {
-                OpenedFileShare share = await _sharedEntries.OpenAsync(found, target);
+                OpenedShare share = await _sharedEntries.OpenAsync(found);
                 SharedEntries.ReachedFile reached = await _sharedEntries.FileAsync(share, path: null, id: null);
                 return FileContentResponse.Send(this, await _sharedEntries.OpenContentAsync(reached), download);
             }
