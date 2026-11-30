@@ -9,15 +9,15 @@ namespace ByteShelf.Cli.Tests
         [InlineData("12H", 12 * 60)]
         [InlineData(" 7d ", 7 * 24 * 60)]
         [InlineData("10080m", 7 * 24 * 60)]
-        public void ForDownload_ALifetime_AnswersIt(string text, int minutes)
+        public void ForShare_ALifetime_AnswersIt(string text, int minutes)
         {
-            Assert.Equal(TimeSpan.FromMinutes(minutes), LinkLifetimes.ForDownload(text));
+            Assert.Equal(TimeSpan.FromMinutes(minutes), LinkLifetimes.ForShare(text));
         }
 
         [Fact]
-        public void ForDownload_None_AnswersNull()
+        public void ForShare_None_AnswersNull()
         {
-            Assert.Null(LinkLifetimes.ForDownload(null));
+            Assert.Null(LinkLifetimes.ForShare(null));
         }
 
         [Theory]
@@ -31,9 +31,9 @@ namespace ByteShelf.Cli.Tests
         [InlineData("8d")]
         [InlineData("10081m")]
         [InlineData("99999999999m")]
-        public void ForDownload_NotALifetimeALinkMayHave_ThrowsUsage(string text)
+        public void ForShare_NotALifetimeALinkMayHave_ThrowsUsage(string text)
         {
-            Assert.Throws<UsageException>(() => LinkLifetimes.ForDownload(text));
+            Assert.Throws<UsageException>(() => LinkLifetimes.ForShare(text));
         }
 
         [Theory]

@@ -20,7 +20,7 @@ namespace ByteShelf.Server.Tests.Access
             ["EntriesController.GetContent"] = ShelfOperation.Read,
             ["EntriesController.PutContent"] = ShelfOperation.Add,
             ["EntriesController.SwapContent"] = ShelfOperation.Write,
-            ["EntriesController.CreateDownloadLink"] = ShelfOperation.Read,
+            ["EntriesController.CreateShareLink"] = ShelfOperation.Read,
             ["EntriesController.CreateUploadLink"] = ShelfOperation.Add,
             ["DerivedFilesController.Get"] = ShelfOperation.Read,
             ["DerivedFilesController.GetDeleted"] = ShelfOperation.Read,

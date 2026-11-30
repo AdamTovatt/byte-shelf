@@ -29,8 +29,11 @@ namespace ByteShelf.Tools.Mcp
             """;
 
         private const string FromSharing = """
-            share_file makes a link anyone can open without signing in, for 24 hours or the time asked
-            for (at most 7 days); use it to hand a person a file, or to fetch anything else. A link
+            share makes a link to a file or a folder that anyone can open without signing in, for 24
+            hours or the time asked for (at most 7 days). A file's link answers the file itself, to
+            fetch anything else, or with opens set to page a page that shows it with a Download
+            button, to hand a person a file; a folder's is always such a page, where its holder
+            browses and downloads what is under the folder, leaving out what is encrypted. A link
             answers with its id: list_links shows the links that have not run out, and revoke_link
             ends one sooner. To read a file once, make its link for a few minutes and revoke it once
             read. A share link stops working while whoever made it can no longer read the shelf.

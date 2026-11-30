@@ -104,14 +104,24 @@ namespace ByteShelfClient.InMemory
 
         public DirectoryNode GetDirectory(EntryReference reference)
         {
-            DirectoryNode? directory = reference.Id != null
+            return FindDirectory(reference) ?? throw InMemoryErrors.NotFound($"There is no directory '{reference}' on this shelf.");
+        }
+
+        /// <summary>The live directory a reference names; null when there is none.</summary>
+        public DirectoryNode? FindDirectory(EntryReference reference)
+        {
+            return reference.Id != null
                 ? Directories.FirstOrDefault(candidate => candidate.Id == reference.Id && candidate.IsLive)
                 : FindDirectory(reference.Path!);
-
-            return directory ?? throw InMemoryErrors.NotFound($"There is no directory '{reference}' on this shelf.");
         }
 
         public FileNode GetFile(EntryReference reference)
+        {
+            return FindFile(reference) ?? throw InMemoryErrors.NotFound($"There is no file '{reference}' on this shelf.");
+        }
+
+        /// <summary>The live file a reference names; null when there is none.</summary>
+        public FileNode? FindFile(EntryReference reference)
         {
             FileNode? file = null;
             if (reference.Id != null)
@@ -124,7 +134,7 @@ namespace ByteShelfClient.InMemory
                 file = directory == null ? null : LiveFilesIn(directory.Id).FirstOrDefault(candidate => candidate.Name == ShelfPath.GetName(reference.Path!));
             }
 
-            return file ?? throw InMemoryErrors.NotFound($"There is no file '{reference}' on this shelf.");
+            return file;
         }
 
         /// <summary>The live directory at <paramref name="normalizedPath"/>, creating every missing one on the way.</summary>
@@ -482,14 +492,17 @@ namespace ByteShelfClient.InMemory
         }
 
         /// <summary>
-        /// A link, as the server's row holds it: a download link's file, or an upload link's place, and
-        /// who made it. The server drops it with its file or maker; listing here leaves those out instead.
+        /// A link, as the server's row holds it: a share link's file or folder and what it opens as, or an
+        /// upload link's place, and who made it. The server drops it with its file, folder or maker; listing
+        /// here leaves those out instead.
         /// </summary>
         internal sealed class LinkRow
         {
             public required Guid Id { get; init; }
             public required ShelfLinkKind Kind { get; init; }
+            public ShareOpens? Opens { get; init; }
             public Guid? FileId { get; init; }
+            public Guid? DirectoryId { get; init; }
             public string? Path { get; init; }
             public bool Overwrite { get; init; }
             public string? Description { get; init; }

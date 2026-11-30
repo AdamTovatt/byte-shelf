@@ -186,17 +186,18 @@ namespace ByteShelf.Tools.Mcp
 
         // Not marked read-only, though the shelf does not change: a link hands the file to anyone who gets
         // it, so a host that runs read-only tools unasked should still ask before this one.
-        [McpServerTool(Name = "share_file", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
+        [McpServerTool(Name = "share", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
         [ToolNeeds(ToolNeed.Read)]
-        [Description("Makes a link to one file that anyone who has it can open without signing in, until it runs out or is revoked; the answer gives the link's id, which revokes it. It works only while you may still read the shelf. A file stored over the linked one is a new file the link does not reach; a file in the trash is not found by it until restored.")]
-        public Task<string> ShareFileAsync(
-            [Description("The file's path.")] string path,
+        [Description("Makes a link that shares a file or a folder with anyone who has it, without signing in, until it runs out or is revoked; the answer gives the link's id, which revokes it. A file's link opens as the file's contents by default, to fetch it (such as with curl), or as a page that shows it in ByteShelf's viewers with a Download button. A folder's link opens as a page where its holder browses, views and downloads what is under the folder each time, leaving out encrypted files and folders. It works only while you may still read the shelf. A file stored over the shared one is a new file the link does not reach; what is in the trash is not found by it until restored.")]
+        public Task<string> ShareAsync(
+            [Description("The file's or folder's path.")] string path,
+            [Description("What the link opens as: file, the contents (a file's default), or page, a page to view and download it on (always for a folder).")] string? opens = null,
             [Description("How long the link works, in " + LinkLifetimes.Examples + "; 24h by default, at most 7d.")] string? expiresIn = null,
             [Description(ShelfDescription)] string? shelf = null,
             CancellationToken cancellationToken = default)
         {
             return RunOnShelfAsync(shelf, cancellationToken, async (shelfClient, _) => TextFormat.Link(
-                await shelfClient.CreateDownloadLinkAsync(path, LinkLifetimes.ForDownload(expiresIn), cancellationToken)));
+                await shelfClient.CreateShareLinkAsync(path, LinkOpens.Parse(opens), LinkLifetimes.ForShare(expiresIn), cancellationToken)));
         }
 
         [McpServerTool(Name = "create_upload_link", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
@@ -230,7 +231,7 @@ namespace ByteShelf.Tools.Mcp
         // Read is all it needs: anyone may revoke the links they made. The server says whether this one is theirs.
         [McpServerTool(Name = "revoke_link", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
         [ToolNeeds(ToolNeed.Read)]
-        [Description("Ends a share or upload link by its id, as share_file, create_upload_link and list_links give it: nothing more is served through it. One you made, or any on the shelf if you may write there. To read a file once through a link, make it with share_file for a few minutes and revoke it after.")]
+        [Description("Ends a share or upload link by its id, as share, create_upload_link and list_links give it: nothing more is served through it. One you made, or any on the shelf if you may write there. To read a file once through a link, make it with share for a few minutes and revoke it after.")]
         public Task<string> RevokeLinkAsync(
             [Description("The link's id.")] Guid linkId,
             [Description(ShelfDescription)] string? shelf = null,
@@ -751,8 +752,8 @@ namespace ByteShelf.Tools.Mcp
         private string WhereToGetIt()
         {
             return _host.ReachesLocalFiles
-                ? "save it to a local file with localPath, or make a link with share_file"
-                : "make a link to it with share_file and fetch it from there, such as with curl";
+                ? "save it to a local file with localPath, or make a link with share"
+                : "make a link to it with share and fetch it from there, such as with curl";
         }
 
         /// <summary>How to get a file in the trash whole: a local file where there is one; no link reaches the trash.</summary>
@@ -760,7 +761,7 @@ namespace ByteShelf.Tools.Mcp
         {
             return _host.ReachesLocalFiles
                 ? "save it to a local file with localPath"
-                : $"restore it and make a link with share_file, or a person can save it with: byteshelf get-deleted {shelf} {deletionId:D} --path '{file.Path}'";
+                : $"restore it and make a link with share, or a person can save it with: byteshelf get-deleted {shelf} {deletionId:D} --path '{file.Path}'";
         }
 
         private static TextContentBlock Text(string text)

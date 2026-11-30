@@ -1,6 +1,7 @@
 using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Access.Repositories;
 using ByteShelf.Server.Shared.Errors;
+using ByteShelf.Server.Shares.Services;
 using ByteShelf.Server.Storage.Models;
 using ByteShelf.Server.Storage.Services;
 using ByteShelf.Server.Tests.TestUtilities;
@@ -20,7 +21,8 @@ namespace ByteShelf.Server.Tests.Storage
         private Shelf _shelf = null!;
         private ShelfAccess _admin = null!;
 
-        private DownloadLinks DownloadLinks => Services.GetRequiredService<DownloadLinks>();
+        private ShareLinks ShareLinks => Services.GetRequiredService<ShareLinks>();
+        private SharedEntries SharedEntries => Services.GetRequiredService<SharedEntries>();
         private UploadLinks UploadLinks => Services.GetRequiredService<UploadLinks>();
         private ILinkService LinkService => Services.GetRequiredService<ILinkService>();
         private IStorageMaintenance Maintenance => Services.GetRequiredService<IStorageMaintenance>();
@@ -36,14 +38,14 @@ namespace ByteShelf.Server.Tests.Storage
         public async Task Find_UntilTheLinkRunsOut_AnswersItsRow()
         {
             ShelfFile file = await StoreTextAsync(_shelf, "/a.txt", "a");
-            DownloadLink link = await DownloadLinks.CreateAsync(_admin, file.Id, TimeSpan.FromMinutes(10));
+            ShareLink link = await SharedEntries.CreateLinkAsync(_admin, file.Id, null, TimeSpan.FromMinutes(10));
 
             Clock.Advance(TimeSpan.FromMinutes(10) - TimeSpan.FromTicks(1));
-            FoundLink<DownloadLinkTarget>? before = await DownloadLinks.FindAsync(TokenOf(link.Url));
+            FoundLink<ShareLinkTarget>? before = await ShareLinks.FindAsync(ServerTestHost.SecretOf(link.Url));
             Clock.Advance(TimeSpan.FromTicks(1));
-            FoundLink<DownloadLinkTarget>? at = await DownloadLinks.FindAsync(TokenOf(link.Url));
+            FoundLink<ShareLinkTarget>? at = await ShareLinks.FindAsync(ServerTestHost.SecretOf(link.Url));
 
-            Assert.Equal((new DownloadLinkTarget(file.Id), _admin.Caller.Reference), (before?.Target, before?.Link.CreatedBy));
+            Assert.Equal((new FileShareTarget(file.Id, ShareOpens.File), _admin.Caller.Reference), (before?.Target, before?.Link.CreatedBy));
             Assert.Null(at);
         }
 
@@ -52,18 +54,18 @@ namespace ByteShelf.Server.Tests.Storage
         {
             UploadLink link = await UploadLinks.CreateAsync(_admin, new CreateUploadLinkRequest { Path = "/räksmörgås/a.txt", Overwrite = true, Description = "  en beskrivning  " }.Normalize());
 
-            FoundLink<UploadLinkTarget>? found = await UploadLinks.FindAsync(TokenOf(link.Url));
+            FoundLink<UploadLinkTarget>? found = await UploadLinks.FindAsync(ServerTestHost.SecretOf(link.Url));
 
             Assert.Equal((new UploadLinkTarget("/räksmörgås/a.txt", true, "en beskrivning"), _admin.Caller.Reference), (found?.Target, found?.Link.CreatedBy));
         }
 
         [Fact]
-        public async Task Find_DownloadLinksToken_IsNoUploadLink()
+        public async Task Find_ShareLinksCode_IsNoUploadLink()
         {
             ShelfFile file = await StoreTextAsync(_shelf, "/a.txt", "a");
-            DownloadLink link = await DownloadLinks.CreateAsync(_admin, file.Id, null);
+            ShareLink link = await SharedEntries.CreateLinkAsync(_admin, file.Id, null, null);
 
-            Assert.Null(await UploadLinks.FindAsync(TokenOf(link.Url)));
+            Assert.Null(await UploadLinks.FindAsync(ServerTestHost.SecretOf(link.Url)));
         }
 
         [Fact]
@@ -72,7 +74,7 @@ namespace ByteShelf.Server.Tests.Storage
             ShelfFile file = await StoreTextAsync(_shelf, "/a.txt", "a");
             ShelfAccess reader = await GrantedAsync("reader@byteshelf.test", ShelfAccessPermission.Read);
             ShelfAccess writer = await GrantedAsync("writer@byteshelf.test", ShelfAccessPermission.ReadWrite);
-            DownloadLink readers = await DownloadLinks.CreateAsync(reader, file.Id, null);
+            ShareLink readers = await SharedEntries.CreateLinkAsync(reader, file.Id, null, null);
             Clock.Advance(TimeSpan.FromSeconds(1));
             UploadLink writers = await UploadLinks.CreateAsync(writer, new CreateUploadLinkRequest { Path = "/b.txt", Overwrite = true, Description = "the report" }.Normalize());
 
@@ -82,7 +84,7 @@ namespace ByteShelf.Server.Tests.Storage
                 new[]
                 {
                     (writers.Id, ShelfLinkKind.Upload, "/b.txt", (Guid?)null, true, "the report", "writer", true),
-                    (readers.Id, ShelfLinkKind.Download, "/a.txt", file.Id, false, (string?)null, "reader", false),
+                    (readers.Id, ShelfLinkKind.Share, "/a.txt", file.Id, false, (string?)null, "reader", false),
                 },
                 links.Select(link => (link.Id, link.Kind, link.Path!, link.FileId, link.Overwrite, link.Description, link.CreatedBy.Name, link.CreatedBy.IsCaller)));
         }
@@ -92,8 +94,8 @@ namespace ByteShelf.Server.Tests.Storage
         {
             ShelfFile file = await StoreTextAsync(_shelf, "/a.txt", "a");
             ShelfAccess reader = await GrantedAsync("reader@byteshelf.test", ShelfAccessPermission.Read);
-            DownloadLink own = await DownloadLinks.CreateAsync(reader, file.Id, null);
-            await DownloadLinks.CreateAsync(_admin, file.Id, null);
+            ShareLink own = await SharedEntries.CreateLinkAsync(reader, file.Id, null, null);
+            await SharedEntries.CreateLinkAsync(_admin, file.Id, null, null);
 
             IReadOnlyList<ShelfLink> links = await LinkService.ListAsync(reader);
 
@@ -126,7 +128,7 @@ namespace ByteShelf.Server.Tests.Storage
         public async Task List_FileMovedThenTrashed_GivesItsPathThenNone()
         {
             ShelfFile file = await StoreTextAsync(_shelf, "/a.txt", "a");
-            await DownloadLinks.CreateAsync(_admin, file.Id, null);
+            await SharedEntries.CreateLinkAsync(_admin, file.Id, null, null);
 
             await FileService.MoveFileAsync(_shelf, EntryReference.ForId(file.Id), "/moved/deeper/b.txt");
             string? moved = Assert.Single(await LinkService.ListAsync(_admin)).Path;
@@ -141,11 +143,11 @@ namespace ByteShelf.Server.Tests.Storage
         {
             ShelfFile file = await StoreTextAsync(_shelf, "/a.txt", "a");
             ShelfAccess reader = await GrantedAsync("reader@byteshelf.test", ShelfAccessPermission.Read);
-            DownloadLink link = await DownloadLinks.CreateAsync(reader, file.Id, null);
+            ShareLink link = await SharedEntries.CreateLinkAsync(reader, file.Id, null, null);
 
             await LinkService.RevokeAsync(reader, link.Id);
 
-            Assert.Null(await DownloadLinks.FindAsync(TokenOf(link.Url)));
+            Assert.Null(await ShareLinks.FindAsync(ServerTestHost.SecretOf(link.Url)));
         }
 
         [Fact]
@@ -153,11 +155,11 @@ namespace ByteShelf.Server.Tests.Storage
         {
             ShelfFile file = await StoreTextAsync(_shelf, "/a.txt", "a");
             ShelfAccess reader = await GrantedAsync("reader@byteshelf.test", ShelfAccessPermission.Read);
-            DownloadLink link = await DownloadLinks.CreateAsync(_admin, file.Id, null);
+            ShareLink link = await SharedEntries.CreateLinkAsync(_admin, file.Id, null, null);
 
             await Assert.ThrowsAsync<NotFoundException>(() => LinkService.RevokeAsync(reader, link.Id));
 
-            Assert.Equal(link.Id, (await DownloadLinks.FindAsync(TokenOf(link.Url)))?.Link.Id);
+            Assert.Equal(link.Id, (await ShareLinks.FindAsync(ServerTestHost.SecretOf(link.Url)))?.Link.Id);
         }
 
         [Fact]
@@ -169,7 +171,7 @@ namespace ByteShelf.Server.Tests.Storage
 
             await LinkService.RevokeAsync(writer, link.Id);
 
-            Assert.Null(await UploadLinks.FindAsync(TokenOf(link.Url)));
+            Assert.Null(await UploadLinks.FindAsync(ServerTestHost.SecretOf(link.Url)));
         }
 
         [Fact]
@@ -180,7 +182,7 @@ namespace ByteShelf.Server.Tests.Storage
 
             await Assert.ThrowsAsync<NotFoundException>(() => LinkService.RevokeAsync(_admin, link.Id));
 
-            Assert.Equal(link.Id, (await UploadLinks.FindAsync(TokenOf(link.Url)))?.Link.Id);
+            Assert.Equal(link.Id, (await UploadLinks.FindAsync(ServerTestHost.SecretOf(link.Url)))?.Link.Id);
         }
 
         [Fact]
@@ -204,11 +206,11 @@ namespace ByteShelf.Server.Tests.Storage
 
             await KeyService.RemoveGrantAsync(_shelf, keyId);
 
-            await Assert.ThrowsAsync<NotFoundException>(() => UploadLinks.OpenAsync(TokenOf(link.Url), "gone"));
+            await Assert.ThrowsAsync<NotFoundException>(() => UploadLinks.OpenAsync(ServerTestHost.SecretOf(link.Url), "gone"));
 
             await KeyService.SetGrantAsync(_shelf, keyId, ShelfPermission.AddOnly);
 
-            Assert.Equal(_shelf.Id, (await UploadLinks.OpenAsync(TokenOf(link.Url), "gone")).Access.Shelf.Id);
+            Assert.Equal(_shelf.Id, (await UploadLinks.OpenAsync(ServerTestHost.SecretOf(link.Url), "gone")).Access.Shelf.Id);
         }
 
         [Fact]
@@ -216,7 +218,7 @@ namespace ByteShelf.Server.Tests.Storage
         {
             ShelfAccess reader = await GrantedAsync("reader@byteshelf.test", ShelfAccessPermission.Read);
             ShelfFile file = await StoreTextAsync(_shelf, "/a.txt", "a");
-            await DownloadLinks.CreateAsync(reader, file.Id, null);
+            await SharedEntries.CreateLinkAsync(reader, file.Id, null, null);
 
             await Services.GetRequiredService<IUserService>().DeleteUserAsync(reader.Caller.UserId!.Value);
 
@@ -227,7 +229,7 @@ namespace ByteShelf.Server.Tests.Storage
         public async Task FilePurged_RemovesItsLinks()
         {
             ShelfFile file = await StoreTextAsync(_shelf, "/a.txt", "a");
-            await DownloadLinks.CreateAsync(_admin, file.Id, null);
+            await SharedEntries.CreateLinkAsync(_admin, file.Id, null, null);
             await FileService.DeleteFileAsync(_shelf, EntryReference.ForId(file.Id));
 
             await TrashService.EmptyAsync(_shelf, CancellationToken.None);
@@ -243,7 +245,7 @@ namespace ByteShelf.Server.Tests.Storage
 
             await ShelfService.DeleteAsync(other);
 
-            Assert.Null(await UploadLinks.FindAsync(TokenOf(link.Url)));
+            Assert.Null(await UploadLinks.FindAsync(ServerTestHost.SecretOf(link.Url)));
         }
 
         [Fact]
@@ -256,11 +258,6 @@ namespace ByteShelf.Server.Tests.Storage
             StorageMaintenanceSummary summary = await Maintenance.RunAsync(Clock.GetUtcNow(), CancellationToken.None);
 
             Assert.Equal((1, later.Id), (summary.ExpiredLinks, Assert.Single(await LinkService.ListAsync(_admin)).Id));
-        }
-
-        private static string TokenOf(string url)
-        {
-            return url[(url.LastIndexOf('/') + 1)..];
         }
 
         private Task<ShelfAccess> AccessAsync(ShelfCaller caller, Shelf? shelf = null)

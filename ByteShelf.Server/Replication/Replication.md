@@ -157,7 +157,7 @@ copy was read is applied after it as well.
 ## Read-only
 
 On a replica `ReplicaReadOnlyFilter`, applied to every controller, refuses every action but GET and HEAD
-with 409 `read_only_replica`, unless it carries `[AllowedOnReplica]`: asking for a download link,
+with 409 `read_only_replica`, unless it carries `[AllowedOnReplica]`: asking for a share link,
 revoking a link, signing in with a passkey (which records the sign-in on the replica alone), and
 promoting. A replica's links are its own `shelf_link` rows, which the change log
 leaves out, so replication never carries them either way and a whole copy leaves them be. They go with

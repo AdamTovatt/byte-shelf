@@ -14,7 +14,7 @@ namespace ByteShelf.Server.Tests.Shared
             LinkTokens tokens = new LinkTokens(root.Root);
             Guid linkId = Guid.NewGuid();
 
-            bool read = tokens.TryRead("download-link", tokens.Create("download-link", linkId), out Guid readId);
+            bool read = tokens.TryRead("another-link", tokens.Create("another-link", linkId), out Guid readId);
 
             Assert.Equal((true, linkId), (read, readId));
         }
@@ -25,7 +25,7 @@ namespace ByteShelf.Server.Tests.Shared
             await using TestRoot root = TestRoot.Create();
             LinkTokens tokens = new LinkTokens(root.Root);
 
-            Assert.False(tokens.TryRead("upload-link", tokens.Create("download-link", Guid.NewGuid()), out _));
+            Assert.False(tokens.TryRead("upload-link", tokens.Create("another-link", Guid.NewGuid()), out _));
         }
 
         [Fact]
@@ -33,9 +33,9 @@ namespace ByteShelf.Server.Tests.Shared
         {
             await using TestRoot first = TestRoot.Create();
             await using TestRoot second = TestRoot.Create();
-            string token = new LinkTokens(first.Root).Create("download-link", Guid.NewGuid());
+            string token = new LinkTokens(first.Root).Create("another-link", Guid.NewGuid());
 
-            Assert.False(new LinkTokens(second.Root).TryRead("download-link", token, out _));
+            Assert.False(new LinkTokens(second.Root).TryRead("another-link", token, out _));
         }
 
         [Fact]
@@ -43,9 +43,9 @@ namespace ByteShelf.Server.Tests.Shared
         {
             await using TestRoot root = TestRoot.Create();
             Guid linkId = Guid.NewGuid();
-            string token = new LinkTokens(root.Root).Create("download-link", linkId);
+            string token = new LinkTokens(root.Root).Create("another-link", linkId);
 
-            bool read = new LinkTokens(root.Root).TryRead("download-link", token, out Guid readId);
+            bool read = new LinkTokens(root.Root).TryRead("another-link", token, out Guid readId);
 
             Assert.Equal((true, linkId), (read, readId));
         }
@@ -59,10 +59,10 @@ namespace ByteShelf.Server.Tests.Shared
         {
             await using TestRoot root = TestRoot.Create();
             LinkTokens tokens = new LinkTokens(root.Root);
-            byte[] bytes = Base64Url.DecodeFromChars(tokens.Create("download-link", Guid.NewGuid()));
+            byte[] bytes = Base64Url.DecodeFromChars(tokens.Create("another-link", Guid.NewGuid()));
             bytes[index] ^= 1;
 
-            Assert.False(tokens.TryRead("download-link", Base64Url.EncodeToString(bytes), out _));
+            Assert.False(tokens.TryRead("another-link", Base64Url.EncodeToString(bytes), out _));
         }
 
         [Theory]
@@ -74,7 +74,7 @@ namespace ByteShelf.Server.Tests.Shared
         {
             await using TestRoot root = TestRoot.Create();
 
-            Assert.False(new LinkTokens(root.Root).TryRead("download-link", token, out _));
+            Assert.False(new LinkTokens(root.Root).TryRead("another-link", token, out _));
         }
 
         [Fact]
@@ -82,9 +82,9 @@ namespace ByteShelf.Server.Tests.Shared
         {
             await using TestRoot root = TestRoot.Create();
             LinkTokens tokens = new LinkTokens(root.Root);
-            byte[] bytes = Base64Url.DecodeFromChars(tokens.Create("download-link", Guid.NewGuid()));
+            byte[] bytes = Base64Url.DecodeFromChars(tokens.Create("another-link", Guid.NewGuid()));
 
-            Assert.False(tokens.TryRead("download-link", Base64Url.EncodeToString([.. bytes, 0]), out _));
+            Assert.False(tokens.TryRead("another-link", Base64Url.EncodeToString([.. bytes, 0]), out _));
         }
     }
 }

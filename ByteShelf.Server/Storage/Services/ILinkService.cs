@@ -4,7 +4,7 @@ using ByteShelfCommon;
 namespace ByteShelf.Server.Storage.Services
 {
     /// <summary>
-    /// A shelf's download and upload links, to see and revoke. Anyone sees and revokes the links they
+    /// A shelf's share and upload links, to see and revoke. Anyone sees and revokes the links they
     /// made; a caller who may write on the shelf, every one of its links.
     /// </summary>
     public interface ILinkService

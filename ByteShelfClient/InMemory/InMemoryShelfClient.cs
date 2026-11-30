@@ -329,20 +329,50 @@ namespace ByteShelfClient.InMemory
         /// A link under the reserved <c>.invalid</c> domain: nothing serves it, but it names the file and
         /// runs out as a server's link would.
         /// </summary>
-        public Task<DownloadLink> CreateDownloadLinkAsync(EntryReference file, TimeSpan? lifetime = null, CancellationToken cancellationToken = default)
+        public Task<ShareLink> CreateShareLinkAsync(EntryReference entry, ShareOpens? opens = null, TimeSpan? lifetime = null, CancellationToken cancellationToken = default)
         {
-            ArgumentNullException.ThrowIfNull(file);
-            TimeSpan normalized = DownloadLink.Lifetime.Normalize(lifetime);
+            ArgumentNullException.ThrowIfNull(entry);
+            TimeSpan normalized = ShareLink.Lifetime.Normalize(lifetime);
             return Run(cancellationToken, shelf =>
             {
-                FileNode linked = shelf.GetFile(file);
-                if (linked.Encrypted)
+                string named = $"'{entry}'";
+                LinkRow link;
+                if (shelf.FindFile(entry) is FileNode file)
                 {
-                    throw InMemoryErrors.Conflict($"'{shelf.ToShelfFile(linked).Path}' is encrypted with a password, so it is opened in a client that has the password, never by a link.");
+                    if (file.Encrypted)
+                    {
+                        throw InMemoryErrors.Conflict($"{named} is encrypted with a password, so it is opened in a client that has the password, never by a link.");
+                    }
+
+                    link = AddLink(shelf, ShelfLinkKind.Share, normalized, opens: opens ?? ShareOpens.File, fileId: file.Id);
+                }
+                else if (shelf.FindDirectory(entry) is DirectoryNode directory)
+                {
+                    if (opens == ShareOpens.File)
+                    {
+                        throw InMemoryErrors.Invalid($"{named} is a folder, and a folder's link opens as a page.");
+                    }
+
+                    if (shelf.EncryptedFolderOf(directory.Id) != null)
+                    {
+                        throw InMemoryErrors.Conflict($"{named} is or is inside a folder encrypted with a password, so it is opened in a client that has the password, never by a link.");
+                    }
+
+                    link = AddLink(shelf, ShelfLinkKind.Share, normalized, opens: ShareOpens.Page, directoryId: directory.Id);
+                }
+                else
+                {
+                    throw InMemoryErrors.NotFound($"There is no file or folder {named} on this shelf.");
                 }
 
-                LinkRow link = AddLink(shelf, ShelfLinkKind.Download, normalized, fileId: linked.Id);
-                return new DownloadLink { Id = link.Id, Url = $"https://byteshelf.invalid/api/downloads/{link.Id:N}", ExpiresAt = link.ExpiresAt };
+                return new ShareLink
+                {
+                    Id = link.Id,
+                    Url = $"https://byteshelf.invalid/s/{link.Id:N}",
+                    Entry = link.FileId != null ? SharedEntryKind.File : SharedEntryKind.Folder,
+                    Opens = link.Opens!.Value,
+                    ExpiresAt = link.ExpiresAt,
+                };
             });
         }
 
@@ -785,13 +815,15 @@ namespace ByteShelfClient.InMemory
             return Write(cancellationToken, shelf => _store.RemoveKeyGrant(keyId, shelf));
         }
 
-        private LinkRow AddLink(InMemoryShelf shelf, ShelfLinkKind kind, TimeSpan lifetime, Guid? fileId = null, string? path = null, bool overwrite = false, string? description = null)
+        private LinkRow AddLink(InMemoryShelf shelf, ShelfLinkKind kind, TimeSpan lifetime, ShareOpens? opens = null, Guid? fileId = null, Guid? directoryId = null, string? path = null, bool overwrite = false, string? description = null)
         {
             LinkRow link = new LinkRow
             {
                 Id = Guid.NewGuid(),
                 Kind = kind,
+                Opens = opens,
                 FileId = fileId,
+                DirectoryId = directoryId,
                 Path = path,
                 Overwrite = overwrite,
                 Description = description,
@@ -805,25 +837,37 @@ namespace ByteShelfClient.InMemory
         }
 
         /// <summary>
-        /// The links listed: not run out, and with their maker and file still there, which the server
-        /// removes a link with.
+        /// The links listed: not run out, and with their maker, file and folder still there, which the
+        /// server removes a link with.
         /// </summary>
         private IEnumerable<LinkRow> LiveLinks(InMemoryShelf shelf)
         {
             return shelf.Links.Where(link => link.ExpiresAt > _store.Now
                 && _store.Users.Any(user => user.Id == link.MakerId)
-                && (link.FileId == null || shelf.Files.Any(file => file.Id == link.FileId)));
+                && (link.FileId == null || shelf.Files.Any(file => file.Id == link.FileId))
+                && (link.DirectoryId == null || shelf.Directories.Any(directory => directory.Id == link.DirectoryId)));
         }
 
         private ShelfLink ToShelfLink(InMemoryShelf shelf, LinkRow link)
         {
             FileNode? file = link.FileId == null ? null : shelf.Files.Single(each => each.Id == link.FileId);
+            DirectoryNode? directory = link.DirectoryId == null ? null : shelf.Directories.Single(each => each.Id == link.DirectoryId);
+            string? path = (file, directory) switch
+            {
+                (FileNode shared, _) => shared.IsLive ? shelf.ToShelfFile(shared).Path : null,
+                (_, DirectoryNode shared) => shared.IsLive ? shelf.ToShelfDirectory(shared).Path : null,
+                _ => link.Path,
+            };
+
             return new ShelfLink
             {
                 Id = link.Id,
                 Kind = link.Kind,
-                Path = file == null ? link.Path : file.IsLive ? shelf.ToShelfFile(file).Path : null,
+                Entry = link.Kind != ShelfLinkKind.Share ? null : file != null ? SharedEntryKind.File : SharedEntryKind.Folder,
+                Opens = link.Opens,
+                Path = path,
                 FileId = link.FileId,
+                DirectoryId = link.DirectoryId,
                 Overwrite = link.Overwrite,
                 Description = link.Description,
                 CreatedBy = new LinkMaker

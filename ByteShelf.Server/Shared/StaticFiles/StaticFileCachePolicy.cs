@@ -67,19 +67,31 @@ namespace ByteShelf.Server.Shared.StaticFiles
                 bool isPageRequest = (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method))
                     && !context.Request.Path.StartsWithSegments("/api");
 
-                // Resolved per request: WebRootPath is null when no web UI has been published.
-                string? indexPath = FindIndexHtml(app.Environment.WebRootPath);
-
-                if (!isPageRequest || indexPath == null)
+                if (!isPageRequest || !await TrySendPageAsync(context.Response, app.Environment, StatusCodes.Status200OK))
                 {
                     context.Response.StatusCode = StatusCodes.Status404NotFound;
-                    return;
                 }
-
-                ApplyNoCache(context.Response);
-                context.Response.ContentType = "text/html";
-                await context.Response.SendFileAsync(indexPath);
             }
+        }
+
+        /// <summary>
+        /// Answers the web UI's entry document with <paramref name="statusCode"/> and <see cref="ApplyNoCache"/>, for a
+        /// route of the web UI's own; false, having sent nothing, when no web UI has been published.
+        /// </summary>
+        public static async Task<bool> TrySendPageAsync(HttpResponse response, IWebHostEnvironment environment, int statusCode)
+        {
+            // Resolved per request: WebRootPath is null when no web UI has been published.
+            string? indexPath = FindIndexHtml(environment.WebRootPath);
+            if (indexPath == null)
+            {
+                return false;
+            }
+
+            response.StatusCode = statusCode;
+            ApplyNoCache(response);
+            response.ContentType = "text/html";
+            await response.SendFileAsync(indexPath);
+            return true;
         }
     }
 }

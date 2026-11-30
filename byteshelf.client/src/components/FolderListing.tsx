@@ -28,7 +28,7 @@ import { MoveDialog } from './MoveDialog';
 import { ShelfHeader } from './ShelfHeader';
 import { PREFETCHED_SUBFOLDERS, useCreateDirectory, useDeleteEntry, useDuplicateSearch, useFileSearch, useListing, useMoveEntry, usePrefetchListing, useRestoreDeletion, useSetDescription } from '../hooks/useShelfQueries';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
-import { useCreateDownloadLink } from '../hooks/useLinkQueries';
+import { useCreateShareLink } from '../hooks/useLinkQueries';
 import { useSelection, type SelectionClickModifiers } from '../hooks/useSelection';
 import { useFoundFiles } from '../hooks/useFoundFiles';
 import { useFolderRows, useUploadFiles } from '../contexts/UploadHost';
@@ -87,7 +87,7 @@ export function FolderListing({ shelf, path, work: { encryption, reading, fileAc
   const overlayOpen = useIsOverlayOpen();
   const deleteEntry = useDeleteEntry(shelf);
   const restore = useRestoreDeletion(shelf);
-  const createDownloadLink = useCreateDownloadLink(shelf);
+  const createShareLink = useCreateShareLink(shelf);
   const uploadFiles = useUploadFiles();
   const [creatingDirectory, setCreatingDirectory] = useState(false);
   const [renaming, setRenaming] = useState<Entry | null>(null);
@@ -135,7 +135,7 @@ export function FolderListing({ shelf, path, work: { encryption, reading, fileAc
    * HTTP), the toast holds it in a field to copy from.
    */
   async function copyLink(file: ShelfFile): Promise<void> {
-    const link = createDownloadLink.mutateAsync(file.id).then((created) => ({ ...created, url: new URL(created.url, window.location.origin).href }));
+    const link = createShareLink.mutateAsync({ id: file.id }).then((created) => ({ ...created, url: new URL(created.url, window.location.origin).href }));
     const copied = copyWhenReady(link.then((created) => created.url));
 
     await runOrToast(async () => {

@@ -721,7 +721,7 @@ namespace ByteShelf.Server.Tests.Replication
         }
 
         [Fact]
-        public async Task Replica_RefusesWritesButNotDownloadLinks()
+        public async Task Replica_RefusesWritesButNotShareLinks()
         {
             await _pair.PutOnPrimaryAsync("docs", "/a.txt", "a");
             await _pair.PairAsync();
@@ -730,7 +730,7 @@ namespace ByteShelf.Server.Tests.Replication
 
             using StringContent content = new StringContent("b", Encoding.UTF8, "text/plain");
             HttpResponseMessage write = await replica.PutAsync("/api/shelves/docs/content?path=/b.txt", content);
-            HttpResponseMessage link = await replica.PostAsync("/api/shelves/docs/download-link?path=/a.txt", null);
+            HttpResponseMessage link = await replica.PostAsync("/api/shelves/docs/share-link?path=/a.txt", null);
 
             Assert.Equal(HttpStatusCode.Conflict, write.StatusCode);
             Assert.Equal(ErrorCodes.ReadOnlyReplica, (await write.Content.ReadFromJsonAsync<ErrorResponse>())!.Code);
@@ -744,8 +744,8 @@ namespace ByteShelf.Server.Tests.Replication
             await _pair.PairAsync();
             await _pair.SyncAsync();
             using HttpClient replica = await _pair.SignInOnReplicaAsync();
-            HttpResponseMessage made = await replica.PostAsync("/api/shelves/docs/download-link?path=/a.txt", null);
-            DownloadLink link = (await made.Content.ReadFromJsonAsync<DownloadLink>())!;
+            HttpResponseMessage made = await replica.PostAsync("/api/shelves/docs/share-link?path=/a.txt", null);
+            ShareLink link = (await made.Content.ReadFromJsonAsync<ShareLink>())!;
             string url = new Uri(link.Url).PathAndQuery;
             await _pair.PutOnPrimaryAsync("docs", "/b.txt", "b");
             await _pair.SyncAsync();
@@ -770,8 +770,8 @@ namespace ByteShelf.Server.Tests.Replication
             await _pair.PairAsync();
             await _pair.SyncAsync();
             using HttpClient member = await _pair.Replica.CreateSignedInClientAsync(ServerTestHost.MemberEmail);
-            HttpResponseMessage made = await member.PostAsync("/api/shelves/docs/download-link?path=/a.txt", null);
-            string url = new Uri((await made.Content.ReadFromJsonAsync<DownloadLink>())!.Url).PathAndQuery;
+            HttpResponseMessage made = await member.PostAsync("/api/shelves/docs/share-link?path=/a.txt", null);
+            string url = new Uri((await made.Content.ReadFromJsonAsync<ShareLink>())!.Url).PathAndQuery;
             string served = await _pair.Replica.AnonymousClient.GetStringAsync(url);
 
             (await _pair.Primary.AdminClient.DeleteAsync($"/api/users/{_pair.Primary.MemberId}")).EnsureSuccessStatusCode();

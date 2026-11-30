@@ -36,8 +36,10 @@ directory count, encrypted and empty files are left out, and `--limit` counts gr
 `stat` shows what was read, and the fields plugins declare, with a file's record (`stat --json` prints the
 record alone, as the server answers it). `describe` sets one description on the files named before it (`describe
 docs:/a.pdf /b.pdf "Signed"`) and `describe --clear` removes theirs; `put --description` stores one
-with the file. `share` prints a link that opens a file without
-signing in, for 24 hours or the `--expires` given (`30m`, `12h`, up to `7d`), and the link's id.
+with the file. `share` prints a link that shares a file or a folder without
+signing in, for 24 hours or the `--expires` given (`30m`, `12h`, up to `7d`), and the link's id. A
+file's link opens as the file, or with `--opens page` as a page that shows it with a Download button; a
+folder's opens as a page where its holder browses, views and downloads what is under it.
 `link list` shows a shelf's share and upload links that have not run out, with their ids: yours, or every
 one on the shelf if you may write there. `link revoke` ends one by its id, under the same rule. A link
 also stops working while whoever made it may no longer read the shelf (store there, for an upload
@@ -69,7 +71,8 @@ encrypted file as the age file it is stored as, which `age -d` opens, unless `--
 `--password-file` asks to decrypt it: saved into a local folder it gets `.age` added to its name, and
 saved to a named file or `-` it is written there as it is. A folder's encrypted files are saved the
 same way, as `.age` files, and a folder's password is checked first. `share` refuses an encrypted
-file, since a link would hand out bytes only the password opens. The password is read from the
+file or folder, since a link would hand out bytes only the password opens, and a folder's link leaves out
+what is encrypted under it. The password is read from the
 terminal without echo, a new one twice, or from the next line of standard input when one is piped
 in, or from the first line of `--password-file`; never from an argument. `put -` reads the file from
 standard input, so a password it needs must come from `--password-file`. A lost password cannot be

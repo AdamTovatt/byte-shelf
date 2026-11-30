@@ -7,8 +7,8 @@ namespace ByteShelfCommon
     [JsonConverter(typeof(CamelCaseEnumConverter<ShelfLinkKind>))]
     public enum ShelfLinkKind
     {
-        /// <summary>Reads one file: a <see cref="DownloadLink"/>, made to share it.</summary>
-        Download,
+        /// <summary>Shares a file or a folder: a <see cref="ShareLink"/>.</summary>
+        Share,
 
         /// <summary>Stores one file at a path: an <see cref="UploadLink"/>.</summary>
         Upload,

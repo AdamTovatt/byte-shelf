@@ -89,6 +89,27 @@ namespace ByteShelf.Server.Tests.TestUtilities
             return (await response.Content.ReadFromJsonAsync<ShelfInfo>())!;
         }
 
+        /// <summary>A share code of the right shape that names no link.</summary>
+        public const string NoSuchShareCode = "NoSuchLink00";
+
+        /// <summary>
+        /// Makes a share link to <paramref name="path"/> on <paramref name="shelf"/> as the admin, opening as
+        /// <paramref name="opens"/> (<c>page</c> or <c>file</c>) when given, and answers it.
+        /// </summary>
+        public async Task<ShareLink> ShareAsAdminAsync(string shelf, string path, string? opens = null)
+        {
+            string query = $"path={Uri.EscapeDataString(path)}" + (opens == null ? string.Empty : $"&opens={opens}");
+            HttpResponseMessage response = await AdminClient.PostAsync($"/api/shelves/{shelf}/share-link?{query}", null);
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<ShareLink>())!;
+        }
+
+        /// <summary>The secret a link's URL ends in: a share link's code, or an upload link's token.</summary>
+        public static string SecretOf(string url)
+        {
+            return url[(url.LastIndexOf('/') + 1)..];
+        }
+
         /// <summary>Stores <paramref name="contents"/> on <paramref name="shelf"/> as the admin, typed <paramref name="contentType"/>, and answers the file.</summary>
         public async Task<ShelfFile> PutAsAdminAsync(string shelf, string path, byte[] contents, string contentType)
         {
@@ -131,13 +152,15 @@ namespace ByteShelf.Server.Tests.TestUtilities
 
         /// <param name="configureServices">Runs once the server's own services are registered, such as to route its calls to another host or replace a service.</param>
         /// <param name="pluginsPath">The folder of plugins to load; none when null.</param>
-        public static async Task<ServerTestHost> StartAsync(Action<IServiceCollection>? configureServices = null, string? pluginsPath = null)
+        /// <param name="webRootPath">The folder the web UI is published in; none when null, as without a built web UI.</param>
+        public static async Task<ServerTestHost> StartAsync(Action<IServiceCollection>? configureServices = null, string? pluginsPath = null, string? webRootPath = null)
         {
             TestRoot root = TestRoot.Create();
 
             // Development, which checks the registrations as the container is built.
+            string[] args = webRootPath == null ? ["--environment", "Development"] : ["--environment", "Development", "--webroot", webRootPath];
             WebApplication app = Program.BuildApplication(
-                Program.CreateBuilder(["--environment", "Development"]),
+                Program.CreateBuilder(args),
                 ServerSettings.Open(root.Root) with { PluginsPath = pluginsPath },
                 builder =>
                 {

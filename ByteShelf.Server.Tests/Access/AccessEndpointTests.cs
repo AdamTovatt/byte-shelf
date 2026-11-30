@@ -119,9 +119,9 @@ namespace ByteShelf.Server.Tests.Access
         {
             using HttpClient key = await _host.CreateKeyClientAsync("docs", permission);
 
-            HttpResponseMessage created = await key.PostAsync("/api/shelves/docs/download-link?path=/existing.txt", null);
+            HttpResponseMessage created = await key.PostAsync("/api/shelves/docs/share-link?path=/existing.txt", null);
             created.EnsureSuccessStatusCode();
-            DownloadLink link = (await created.Content.ReadFromJsonAsync<DownloadLink>())!;
+            ShareLink link = (await created.Content.ReadFromJsonAsync<ShareLink>())!;
 
             Assert.Equal("old", await _host.AnonymousClient.GetStringAsync(link.Url));
         }
@@ -505,7 +505,7 @@ namespace ByteShelf.Server.Tests.Access
         {
             CreatedShelfKey created = await _host.CreateKeyAsync("docs", ShelfPermission.Read);
             using HttpClient key = _host.CreateKeyClient(created.Secret);
-            DownloadLink link = await CreateLinkAsync(key, "/existing.txt");
+            ShareLink link = await CreateLinkAsync(key, "/existing.txt");
 
             (await _host.AdminClient.DeleteAsync($"/api/keys/{created.Key.Id}/grants/docs")).EnsureSuccessStatusCode();
 
@@ -516,7 +516,7 @@ namespace ByteShelf.Server.Tests.Access
         public async Task DownloadLinkMadeByAMember_GrantTakenAwayAndGivenBack_IsNotFoundThenServesTheFile()
         {
             await _host.GrantMemberAsync("docs", ShelfAccessPermission.Read);
-            DownloadLink link = await CreateLinkAsync(_host.MemberClient, "/existing.txt");
+            ShareLink link = await CreateLinkAsync(_host.MemberClient, "/existing.txt");
 
             (await _host.AdminClient.DeleteAsync($"/api/shelves/docs/access/{_host.MemberId}")).EnsureSuccessStatusCode();
             HttpResponseMessage withoutAccess = await _host.AnonymousClient.GetAsync(link.Url);
@@ -527,11 +527,11 @@ namespace ByteShelf.Server.Tests.Access
             Assert.Equal("old", await _host.AnonymousClient.GetStringAsync(link.Url));
         }
 
-        private static async Task<DownloadLink> CreateLinkAsync(HttpClient client, string path)
+        private static async Task<ShareLink> CreateLinkAsync(HttpClient client, string path)
         {
-            HttpResponseMessage created = await client.PostAsync($"/api/shelves/docs/download-link?path={Uri.EscapeDataString(path)}", null);
+            HttpResponseMessage created = await client.PostAsync($"/api/shelves/docs/share-link?path={Uri.EscapeDataString(path)}", null);
             created.EnsureSuccessStatusCode();
-            return (await created.Content.ReadFromJsonAsync<DownloadLink>())!;
+            return (await created.Content.ReadFromJsonAsync<ShareLink>())!;
         }
 
         /// <summary>Starts an upload on docs, and sends <paramref name="text"/> as its one chunk when given.</summary>

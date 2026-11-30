@@ -88,15 +88,40 @@ namespace ByteShelf.Server.Storage.Services
         }
 
         /// <summary>
-        /// Throws unless a download link may be made to <paramref name="file"/>: never to an encrypted
-        /// one, which is opened in a client that has its password.
+        /// Throws unless a share link may reach a file: never an encrypted one, which is opened in a client
+        /// that has its password. Asked as the link is made and again each time it is used.
         /// </summary>
+        /// <param name="encrypted">Whether the file is encrypted.</param>
+        /// <param name="named">How the refusal names it: its path to whoever makes the link, never to whoever holds one.</param>
         /// <exception cref="ConflictException">It is encrypted.</exception>
-        public static void RequireDownloadLinkTarget(ShelfFile file)
+        public static void RequireSharedFile(bool encrypted, string named)
         {
-            if (file.Encrypted)
+            if (encrypted)
             {
-                throw new ConflictException($"'{file.Path}' is encrypted with a password, so it is opened in a client that has the password, never by a link.");
+                throw SharedFileEncrypted(named);
+            }
+        }
+
+        /// <summary>The refusal of a share link to an encrypted file, which <see cref="RequireSharedFile"/> throws.</summary>
+        /// <param name="named">How the refusal names it, as for <see cref="RequireSharedFile"/>.</param>
+        public static ConflictException SharedFileEncrypted(string named)
+        {
+            return new ConflictException($"{named} is encrypted with a password, so it is opened in a client that has the password, never by a link.");
+        }
+
+        /// <summary>
+        /// Throws unless a share link may reach a folder: never one that is encrypted or inside an encrypted
+        /// one, as everything stored there from its encryption on is encrypted. What is encrypted below a
+        /// folder that may be shared is left out of what its link reaches instead. Asked as the link is made
+        /// and again each time it is used.
+        /// </summary>
+        /// <param name="named">How the refusal names it, as for <see cref="RequireSharedFile"/>.</param>
+        /// <exception cref="ConflictException">It is, or is inside, an encrypted folder.</exception>
+        public async Task RequireSharedFolderAsync(Guid directoryId, string named, IDbSession? session = null)
+        {
+            if (await _directoryRepository.GetEncryptedAncestorOrSelfAsync(directoryId, session) != null)
+            {
+                throw new ConflictException($"{named} is or is inside a folder encrypted with a password, so it is opened in a client that has the password, never by a link.");
             }
         }
 

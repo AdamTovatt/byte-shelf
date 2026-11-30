@@ -3,15 +3,16 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using ByteShelf.Server.Shared;
+using ByteShelf.Server.Shares.Services;
 using ByteShelf.Server.Storage.Services;
 using ByteShelf.Server.Tests.TestUtilities;
 using ByteShelfCommon;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace ByteShelf.Server.Tests.Storage
+namespace ByteShelf.Server.Tests.Shares
 {
     /// <summary>Links that let anyone holding one open or save one file without a token, until they run out or are revoked.</summary>
-    public sealed class DownloadLinksTests : IAsyncLifetime
+    public sealed class ShareLinksTests : IAsyncLifetime
     {
         private ServerTestHost _host = null!;
 
@@ -30,7 +31,7 @@ namespace ByteShelf.Server.Tests.Storage
         public async Task Link_WithoutAToken_SavesTheFileUnderItsName()
         {
             await PutAsync("/notes/a.txt", "the contents");
-            DownloadLink link = await CreateLinkAsync("/notes/a.txt");
+            ShareLink link = await CreateLinkAsync("/notes/a.txt");
 
             HttpResponseMessage response = await _host.AnonymousClient.GetAsync(link.Url + "?download=true");
 
@@ -44,7 +45,7 @@ namespace ByteShelf.Server.Tests.Storage
         public async Task Link_FileEncryptedInPlaceSince_Returns409()
         {
             ShelfFile file = await PutAsync("/a.txt", "plain contents");
-            DownloadLink link = await CreateLinkAsync("/a.txt");
+            ShareLink link = await CreateLinkAsync("/a.txt");
             using StringContent encrypted = new StringContent("age-encryption.org/v1\nencrypted contents");
             (await _host.AdminClient.PutAsync($"/api/shelves/docs/content/swap?id={file.Id}&sha256={file.Sha256}&encrypted=true", encrypted)).EnsureSuccessStatusCode();
 
@@ -58,9 +59,9 @@ namespace ByteShelf.Server.Tests.Storage
         {
             await PutAsync("/a.txt", "a");
 
-            DownloadLink link = await CreateLinkAsync("/a.txt");
+            ShareLink link = await CreateLinkAsync("/a.txt");
 
-            Assert.StartsWith("/api/downloads/", link.Url, StringComparison.Ordinal);
+            Assert.StartsWith("/s/", link.Url, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -70,12 +71,12 @@ namespace ByteShelf.Server.Tests.Storage
             (await host.AdminClient.PostAsJsonAsync("/api/shelves", new CreateShelfRequest { Name = "docs" })).EnsureSuccessStatusCode();
             (await host.AdminClient.PutAsync("/api/shelves/docs/content?path=/a.txt", new StringContent("public"))).EnsureSuccessStatusCode();
 
-            HttpResponseMessage response = await host.AdminClient.PostAsync("/api/shelves/docs/download-link?path=/a.txt", null);
+            HttpResponseMessage response = await host.AdminClient.PostAsync("/api/shelves/docs/share-link?path=/a.txt", null);
             response.EnsureSuccessStatusCode();
-            Uri link = new Uri((await response.Content.ReadFromJsonAsync<DownloadLink>())!.Url);
+            Uri link = new Uri((await response.Content.ReadFromJsonAsync<ShareLink>())!.Url);
 
             Assert.Equal("https://files.example.com", link.GetLeftPart(UriPartial.Authority));
-            Assert.StartsWith("/shelf/api/downloads/", link.AbsolutePath, StringComparison.Ordinal);
+            Assert.StartsWith("/shelf/s/", link.AbsolutePath, StringComparison.Ordinal);
             Assert.Equal("public", await host.AnonymousClient.GetStringAsync(link.AbsolutePath["/shelf".Length..]));
         }
 
@@ -83,7 +84,7 @@ namespace ByteShelf.Server.Tests.Storage
         public async Task Link_Altered_IsNotFound()
         {
             await PutAsync("/a.txt", "a");
-            DownloadLink link = await CreateLinkAsync("/a.txt");
+            ShareLink link = await CreateLinkAsync("/a.txt");
 
             // A character in the middle: the last one may carry only unused bits.
             HttpResponseMessage response = await _host.AnonymousClient.GetAsync(WithCharacterAt(link.Url, link.Url.Length / 2, 'A', 'B'));
@@ -95,7 +96,7 @@ namespace ByteShelf.Server.Tests.Storage
         public async Task Link_CharacterOutsideTheAlphabet_IsNotFound()
         {
             await PutAsync("/a.txt", "a");
-            DownloadLink link = await CreateLinkAsync("/a.txt");
+            ShareLink link = await CreateLinkAsync("/a.txt");
 
             HttpResponseMessage response = await _host.AnonymousClient.GetAsync(WithCharacterAt(link.Url, link.Url.Length / 2, '*', '*'));
 
@@ -106,7 +107,7 @@ namespace ByteShelf.Server.Tests.Storage
         public async Task Link_Range_AnswersThatPart()
         {
             await PutAsync("/a.txt", "the contents");
-            DownloadLink link = await CreateLinkAsync("/a.txt");
+            ShareLink link = await CreateLinkAsync("/a.txt");
             using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get, link.Url);
             request.Headers.Range = new RangeHeaderValue(4, 6);
 
@@ -120,8 +121,8 @@ namespace ByteShelf.Server.Tests.Storage
         public async Task Link_MadeById_SavesTheFile()
         {
             ShelfFile file = await PutAsync("/a.txt", "by id");
-            HttpResponseMessage created = await _host.AdminClient.PostAsync($"/api/shelves/docs/download-link?id={file.Id}", null);
-            DownloadLink link = (await created.Content.ReadFromJsonAsync<DownloadLink>())!;
+            HttpResponseMessage created = await _host.AdminClient.PostAsync($"/api/shelves/docs/share-link?id={file.Id}", null);
+            ShareLink link = (await created.Content.ReadFromJsonAsync<ShareLink>())!;
 
             HttpResponseMessage response = await _host.AnonymousClient.GetAsync(link.Url);
 
@@ -132,7 +133,7 @@ namespace ByteShelf.Server.Tests.Storage
         public async Task Link_ShelfDeleted_IsNotFound()
         {
             await PutAsync("/a.txt", "a");
-            DownloadLink link = await CreateLinkAsync("/a.txt");
+            ShareLink link = await CreateLinkAsync("/a.txt");
             (await _host.AdminClient.DeleteAsync("/api/shelves/docs/files?path=/a.txt")).EnsureSuccessStatusCode();
             (await _host.AdminClient.DeleteAsync("/api/shelves/docs/trash")).EnsureSuccessStatusCode();
             (await _host.AdminClient.DeleteAsync("/api/shelves/docs")).EnsureSuccessStatusCode();
@@ -146,7 +147,7 @@ namespace ByteShelf.Server.Tests.Storage
         public async Task Link_FileMovedToTheTrash_IsNotFound()
         {
             await PutAsync("/a.txt", "a");
-            DownloadLink link = await CreateLinkAsync("/a.txt");
+            ShareLink link = await CreateLinkAsync("/a.txt");
             (await _host.AdminClient.DeleteAsync("/api/shelves/docs/files?path=/a.txt")).EnsureSuccessStatusCode();
 
             HttpResponseMessage response = await _host.AnonymousClient.GetAsync(link.Url);
@@ -158,7 +159,7 @@ namespace ByteShelf.Server.Tests.Storage
         public async Task Link_FileRestoredFromTheTrash_WorksAgain()
         {
             await PutAsync("/a.txt", "a");
-            DownloadLink link = await CreateLinkAsync("/a.txt");
+            ShareLink link = await CreateLinkAsync("/a.txt");
             HttpResponseMessage deleted = await _host.AdminClient.DeleteAsync("/api/shelves/docs/files?path=/a.txt");
             TrashEntry entry = (await deleted.Content.ReadFromJsonAsync<TrashEntry>())!;
             (await _host.AdminClient.PostAsync($"/api/shelves/docs/trash/{entry.DeletionId}/restore", null)).EnsureSuccessStatusCode();
@@ -172,7 +173,7 @@ namespace ByteShelf.Server.Tests.Storage
         public async Task Link_FileStoredOver_IsNotFound()
         {
             await PutAsync("/a.txt", "old");
-            DownloadLink link = await CreateLinkAsync("/a.txt");
+            ShareLink link = await CreateLinkAsync("/a.txt");
             using StringContent content = new StringContent("new", Encoding.UTF8, "text/plain");
             (await _host.AdminClient.PutAsync("/api/shelves/docs/content?path=/a.txt&overwrite=true", content)).EnsureSuccessStatusCode();
 
@@ -187,7 +188,7 @@ namespace ByteShelf.Server.Tests.Storage
             await PutAsync("/a.txt", "a");
             DateTimeOffset before = DateTimeOffset.UtcNow;
 
-            DownloadLink link = await CreateLinkAsync("/a.txt");
+            ShareLink link = await CreateLinkAsync("/a.txt");
 
             Assert.InRange(link.ExpiresAt, before.AddHours(24), DateTimeOffset.UtcNow.AddHours(24));
         }
@@ -196,7 +197,7 @@ namespace ByteShelf.Server.Tests.Storage
         public async Task Link_Revoked_IsNotFound()
         {
             await PutAsync("/a.txt", "a");
-            DownloadLink link = await CreateLinkAsync("/a.txt");
+            ShareLink link = await CreateLinkAsync("/a.txt");
 
             HttpResponseMessage revoked = await _host.AdminClient.DeleteAsync($"/api/shelves/docs/links/{link.Id}");
             HttpResponseMessage response = await _host.AnonymousClient.GetAsync(link.Url);
@@ -209,13 +210,13 @@ namespace ByteShelf.Server.Tests.Storage
         {
             await PutAsync("/a.txt", "a");
             using HttpClient key = await _host.CreateKeyClientAsync("docs", ShelfPermission.Read);
-            HttpResponseMessage made = await key.PostAsync("/api/shelves/docs/download-link?path=/a.txt&expiresInMinutes=5", null);
-            DownloadLink own = (await made.Content.ReadFromJsonAsync<DownloadLink>())!;
+            HttpResponseMessage made = await key.PostAsync("/api/shelves/docs/share-link?path=/a.txt&expiresInMinutes=5", null);
+            ShareLink own = (await made.Content.ReadFromJsonAsync<ShareLink>())!;
             await CreateLinkAsync("/a.txt");
 
             ShelfLink listed = Assert.Single((await key.GetFromJsonAsync<IReadOnlyList<ShelfLink>>("/api/shelves/docs/links"))!);
 
-            Assert.Equal((own.Id, ShelfLinkKind.Download, "/a.txt", LinkMakerKind.Key, true, own.ExpiresAt), (listed.Id, listed.Kind, listed.Path, listed.CreatedBy.Kind, listed.CreatedBy.IsCaller, listed.ExpiresAt));
+            Assert.Equal((own.Id, ShelfLinkKind.Share, "/a.txt", LinkMakerKind.Key, true, own.ExpiresAt), (listed.Id, listed.Kind, listed.Path, listed.CreatedBy.Kind, listed.CreatedBy.IsCaller, listed.ExpiresAt));
         }
 
         [Fact]
@@ -226,19 +227,19 @@ namespace ByteShelf.Server.Tests.Storage
 
             string json = await _host.AdminClient.GetStringAsync("/api/shelves/docs/links");
 
-            Assert.Contains("\"kind\":\"download\"", json, StringComparison.Ordinal);
+            Assert.Contains("\"kind\":\"share\"", json, StringComparison.Ordinal);
         }
 
         [Fact]
         public async Task Links_Listed_NeverCarryTheirToken()
         {
             await PutAsync("/a.txt", "a");
-            DownloadLink link = await CreateLinkAsync("/a.txt");
+            ShareLink link = await CreateLinkAsync("/a.txt");
 
             string json = await _host.AdminClient.GetStringAsync("/api/shelves/docs/links");
 
             Assert.Contains(link.Id.ToString("D"), json, StringComparison.Ordinal);
-            Assert.DoesNotContain(link.Url[$"/{DownloadLinks.Route}/".Length..], json, StringComparison.Ordinal);
+            Assert.DoesNotContain(link.Url[$"/{ShareLinks.Route}/".Length..], json, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -248,7 +249,7 @@ namespace ByteShelf.Server.Tests.Storage
             UploadLink uploadLink = (await made.Content.ReadFromJsonAsync<UploadLink>())!;
             string token = uploadLink.Url[$"/{UploadLinks.Route}/".Length..];
 
-            HttpResponseMessage response = await _host.AnonymousClient.GetAsync($"/{DownloadLinks.Route}/{token}");
+            HttpResponseMessage response = await _host.AnonymousClient.GetAsync($"/{ShareLinks.Route}/{token}");
 
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
@@ -259,9 +260,9 @@ namespace ByteShelf.Server.Tests.Storage
             await PutAsync("/a.txt", "a");
             DateTimeOffset before = DateTimeOffset.UtcNow;
 
-            HttpResponseMessage response = await _host.AdminClient.PostAsync("/api/shelves/docs/download-link?path=/a.txt&expiresInMinutes=10080", null);
+            HttpResponseMessage response = await _host.AdminClient.PostAsync("/api/shelves/docs/share-link?path=/a.txt&expiresInMinutes=10080", null);
             response.EnsureSuccessStatusCode();
-            DownloadLink link = (await response.Content.ReadFromJsonAsync<DownloadLink>())!;
+            ShareLink link = (await response.Content.ReadFromJsonAsync<ShareLink>())!;
 
             Assert.InRange(link.ExpiresAt, before.AddDays(7), DateTimeOffset.UtcNow.AddDays(7));
         }
@@ -274,7 +275,7 @@ namespace ByteShelf.Server.Tests.Storage
         {
             await PutAsync("/a.txt", "a");
 
-            HttpResponseMessage response = await _host.AdminClient.PostAsync($"/api/shelves/docs/download-link?path=/a.txt&expiresInMinutes={expiresInMinutes}", null);
+            HttpResponseMessage response = await _host.AdminClient.PostAsync($"/api/shelves/docs/share-link?path=/a.txt&expiresInMinutes={expiresInMinutes}", null);
 
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
             Assert.Equal(ErrorCodes.InvalidRequest, (await response.Content.ReadFromJsonAsync<ErrorResponse>())?.Code);
@@ -285,7 +286,7 @@ namespace ByteShelf.Server.Tests.Storage
         {
             await PutAsync("/a.txt", "a");
 
-            HttpResponseMessage response = await _host.MemberClient.PostAsync("/api/shelves/docs/download-link?path=/a.txt", null);
+            HttpResponseMessage response = await _host.MemberClient.PostAsync("/api/shelves/docs/share-link?path=/a.txt", null);
 
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
@@ -305,11 +306,11 @@ namespace ByteShelf.Server.Tests.Storage
             return (await response.Content.ReadFromJsonAsync<ShelfFile>())!;
         }
 
-        private async Task<DownloadLink> CreateLinkAsync(string path)
+        private async Task<ShareLink> CreateLinkAsync(string path)
         {
-            HttpResponseMessage response = await _host.AdminClient.PostAsync($"/api/shelves/docs/download-link?path={Uri.EscapeDataString(path)}", null);
+            HttpResponseMessage response = await _host.AdminClient.PostAsync($"/api/shelves/docs/share-link?path={Uri.EscapeDataString(path)}", null);
             response.EnsureSuccessStatusCode();
-            return (await response.Content.ReadFromJsonAsync<DownloadLink>())!;
+            return (await response.Content.ReadFromJsonAsync<ShareLink>())!;
         }
     }
 }

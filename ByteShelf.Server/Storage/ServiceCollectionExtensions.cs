@@ -18,7 +18,6 @@ namespace ByteShelf.Server.Storage
             services.AddSingleton<StagingArea>();
             services.AddSingleton<UploadLocks>();
             services.AddSingleton<LinkTokens>();
-            services.AddScoped<DownloadLinks>();
             services.AddScoped<UploadLinks>();
             services.AddScoped<LinkAccess>();
             services.AddScoped<ILinkService, LinkService>();

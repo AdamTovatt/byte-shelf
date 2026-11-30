@@ -24,11 +24,11 @@ describe('copyWhenReady', () => {
     const write = vi.fn<(items: RecordingClipboardItem[]) => Promise<void>>().mockResolvedValue(undefined);
     useClipboard({ write } as unknown as Partial<Clipboard>);
 
-    const copied = await copyWhenReady(Promise.resolve('https://files.test/api/downloads/abc'));
+    const copied = await copyWhenReady(Promise.resolve('https://files.test/s/k7Qm2xPa9cZt'));
 
     expect(copied).toBe(true);
     const [item] = write.mock.calls[0][0];
-    expect(await (await item.items['text/plain']).text()).toBe('https://files.test/api/downloads/abc');
+    expect(await (await item.items['text/plain']).text()).toBe('https://files.test/s/k7Qm2xPa9cZt');
   });
 
   it('writes plain text where the browser has no clipboard items', async () => {

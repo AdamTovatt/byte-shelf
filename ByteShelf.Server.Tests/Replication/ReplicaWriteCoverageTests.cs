@@ -20,7 +20,7 @@ namespace ByteShelf.Server.Tests.Replication
         {
             // Actions marked [AllowedOnReplica]: they change nothing a replica holds, or only a replica does
             // them. A replica's links are its own, which replication never carries.
-            "POST api/shelves/{shelf}/download-link",
+            "POST api/shelves/{shelf}/share-link",
             "DELETE api/shelves/{shelf}/links/{linkId:guid}",
             "POST api/replication/promote",
 

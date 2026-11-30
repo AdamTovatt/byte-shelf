@@ -45,7 +45,7 @@ the same words:
   `IShelfClient.OpenDerivedAsync` and waited for (`AgentPreviews`), with where to get it whole; one
   there is none of gets only the pointer. Through the CLI an agent saves a larger image with
   `localPath` and looks at it there.
-  Anything else moves as a local file, through the API, or by a link: `share_file` to fetch one,
+  Anything else moves as a local file, through the API, or by a link: `share` to fetch one or hand a file or folder to a person,
   `create_upload_link` to have one sent in, answered with the `curl` command that sends it. Both
   answer the link's id; `list_links` shows the links that have not run out and `revoke_link` ends
   one.

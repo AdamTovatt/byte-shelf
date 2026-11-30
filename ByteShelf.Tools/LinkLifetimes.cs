@@ -12,11 +12,11 @@ namespace ByteShelf.Tools
         // anything up to it is a lifetime, and the rule then says whether a link may have it.
         private const int MaxCount = 1_000_000;
 
-        /// <summary>The download link lifetime <paramref name="text"/> names, or null for none (the server's default).</summary>
-        /// <exception cref="UsageException">It is not a lifetime, or one <see cref="DownloadLink.Lifetime"/> refuses.</exception>
-        public static TimeSpan? ForDownload(string? text)
+        /// <summary>The share link lifetime <paramref name="text"/> names, or null for none (the server's default).</summary>
+        /// <exception cref="UsageException">It is not a lifetime, or one <see cref="ShareLink.Lifetime"/> refuses.</exception>
+        public static TimeSpan? ForShare(string? text)
         {
-            return Parse(text, DownloadLink.Lifetime);
+            return Parse(text, ShareLink.Lifetime);
         }
 
         /// <summary>The upload link lifetime <paramref name="text"/> names, or null for none (the server's default).</summary>

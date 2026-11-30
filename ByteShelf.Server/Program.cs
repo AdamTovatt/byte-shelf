@@ -21,6 +21,7 @@ using ByteShelf.Server.Shared.Middleware;
 using ByteShelf.Server.Shared.RateLimiting;
 using ByteShelf.Server.Shared.Root;
 using ByteShelf.Server.Shared.StaticFiles;
+using ByteShelf.Server.Shares;
 using ByteShelf.Server.Storage;
 using ByteShelf.Server.Users;
 using ByteShelf.Server.Users.Services;
@@ -190,6 +191,7 @@ namespace ByteShelf.Server
             services.AddMetadataServices();
             services.AddDerivedServices();
             services.AddAccessServices();
+            services.AddShareServices();
         }
 
         /// <summary>The builder the server is built with, before anything of its own is registered.</summary>

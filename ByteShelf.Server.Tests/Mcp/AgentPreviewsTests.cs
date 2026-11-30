@@ -77,7 +77,7 @@ namespace ByteShelf.Server.Tests.Mcp
             _clock.Advance(WaitLimit);
 
             Assert.Equal(
-                "A preview of /a.heic is still being made: call again in a while, or make a link to it with share_file and fetch it from there, such as with curl.",
+                "A preview of /a.heic is still being made: call again in a while, or make a link to it with share and fetch it from there, such as with curl.",
                 (await Assert.ThrowsAsync<McpException>(() => read)).Message);
         }
 

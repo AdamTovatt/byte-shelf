@@ -21,6 +21,13 @@ namespace ByteShelf.Server.Storage.Repositories
         Task<IReadOnlyList<DirectoryWithTotals>> GetLiveChildrenAsync(Guid parentId, IDbSession? session = null);
 
         /// <summary>
+        /// The live directories directly inside <paramref name="parentId"/> that are not encrypted, by name, each
+        /// with how many live entries it holds directly that are neither encrypted files nor encrypted
+        /// directories: a folder as a share link shows it, which never reaches what is encrypted.
+        /// </summary>
+        Task<IReadOnlyList<DirectoryWithPlainCount>> GetLivePlainChildrenAsync(Guid parentId, IDbSession? session = null);
+
+        /// <summary>
         /// The live directories under <paramref name="directoryId"/>, down to <paramref name="maxDepth"/>
         /// levels when set (1: only those directly in it), whose full path comes after
         /// <paramref name="after"/>; by full path, each with that path, at most <paramref name="maxRows"/>

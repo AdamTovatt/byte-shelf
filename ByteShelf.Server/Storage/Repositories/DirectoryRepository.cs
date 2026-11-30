@@ -119,6 +119,28 @@ namespace ByteShelf.Server.Storage.Repositories
         }
 
         /// <inheritdoc />
+        public async Task<IReadOnlyList<DirectoryWithPlainCount>> GetLivePlainChildrenAsync(Guid parentId, IDbSession? session = null)
+        {
+            return await UseSessionAsync(async (dbSession) =>
+            {
+                string query = $@"
+                    SELECT {SelectColumns},
+                        (SELECT COUNT(*) FROM directory inner_directory
+                            WHERE inner_directory.parent_id = directory.id AND inner_directory.deleted_at IS NULL AND inner_directory.encryption_check IS NULL)
+                        + (SELECT COUNT(*) FROM file
+                            WHERE file.directory_id = directory.id AND file.deleted_at IS NULL AND file.encrypted = 0) AS {nameof(DirectoryCountEntity.PlainItemCount)}
+                    FROM directory
+                    WHERE parent_id = @{nameof(parentId)} AND deleted_at IS NULL AND encryption_check IS NULL
+                    ORDER BY name";
+
+                IEnumerable<DirectoryCountEntity> entities = await dbSession.Connection.QueryAsync<DirectoryCountEntity>(
+                    query, new { parentId }, transaction: dbSession.Transaction);
+
+                return (IReadOnlyList<DirectoryWithPlainCount>)entities.Select(entity => new DirectoryWithPlainCount(entity.ToDomain(), entity.PlainItemCount)).ToList();
+            }, session);
+        }
+
+        /// <inheritdoc />
         public async Task<IReadOnlyList<(DirectoryRecord Directory, string Path)>> GetLiveSubtreeAsync(Guid directoryId, string directoryPath, int? maxDepth, string? after, int maxRows, IDbSession? session = null)
         {
             SubtreeWalk walk = SubtreeWalk.ForDirectories(directoryId, directoryPath, maxDepth);
@@ -507,6 +529,11 @@ namespace ByteShelf.Server.Storage.Repositories
             public long SizeBytes { get; set; }
             public int FileCount { get; set; }
             public int EncryptedFileCount { get; set; }
+        }
+
+        internal sealed class DirectoryCountEntity : DirectoryEntity
+        {
+            public int PlainItemCount { get; set; }
         }
 
         internal class DirectoryEntity

@@ -27,8 +27,8 @@ namespace ByteShelf.Server.Storage.Services
 
         /// <summary>
         /// The maker's access to the link's shelf, once it is known the maker may still do what the link
-        /// does: read, for a download link; for an upload link, store as it does, at a place that takes a
-        /// plain file. Whether a download link's file may be served is the caller's to check, on the file.
+        /// does: read, for a share link; for an upload link, store as it does, at a place that takes a
+        /// plain file. Whether what a share link shares may be served is the caller's to check, on the entry.
         /// </summary>
         /// <exception cref="NotFoundException">The maker no longer has access to the shelf; <paramref name="notFoundMessage"/>, which tells the holder no more than that.</exception>
         /// <exception cref="PermissionDeniedException">The maker may no longer store there, or overwrite when the link does.</exception>
@@ -50,7 +50,7 @@ namespace ByteShelf.Server.Storage.Services
 
             switch (link.Target)
             {
-                case DownloadLinkTarget:
+                case ShareLinkTarget:
                     access.Require(ShelfOperation.Read);
                     break;
                 case UploadLinkTarget upload:

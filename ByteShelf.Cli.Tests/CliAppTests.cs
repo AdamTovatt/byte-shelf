@@ -513,7 +513,7 @@ namespace ByteShelf.Cli.Tests
 
             CliRun run = await RunAsync("share", "docs:/a.txt", "--expires", "2h", "--json");
 
-            DownloadLink link = JsonSerializer.Deserialize(run.Output, ByteShelfJsonContext.Default.DownloadLink)!;
+            ShareLink link = JsonSerializer.Deserialize(run.Output, ByteShelfJsonContext.Default.ShareLink)!;
             Assert.InRange(link.ExpiresAt, before.AddHours(2), DateTimeOffset.UtcNow.AddHours(2));
         }
 
@@ -527,15 +527,28 @@ namespace ByteShelf.Cli.Tests
             string[] lines = run.Output.TrimEnd().Split(Environment.NewLine);
             Guid linkId = Assert.Single(await Docs.GetLinksAsync()).Id;
             Assert.Matches("^https?://[^ ]+$", lines[0]);
-            Assert.StartsWith("Works for anyone who has it until ", lines[1], StringComparison.Ordinal);
+            Assert.StartsWith("Opens as the file's contents, for anyone who has it until ", lines[1], StringComparison.Ordinal);
             Assert.EndsWith($", unless revoked sooner: its id is {linkId:D}.", lines[1], StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public async Task Share_OpensPageAndAFolder_PrintWhatEachOpensAs()
+        {
+            await UploadAsync("/photos/a.txt", "a");
+
+            CliRun page = await RunAsync("share", "docs:/photos/a.txt", "--opens", "page");
+            CliRun folder = await RunAsync("share", "docs:/photos");
+
+            Assert.StartsWith("Opens as a page that shows the file, with a Download button, for anyone ", page.Output.Split(Environment.NewLine)[1], StringComparison.Ordinal);
+            Assert.StartsWith("Opens as a page to browse, view and download what is under the folder, but anything encrypted, for anyone ", folder.Output.Split(Environment.NewLine)[1], StringComparison.Ordinal);
+            Assert.Equal(new[] { ShareOpens.Page, ShareOpens.Page }, (await Docs.GetLinksAsync()).Select(link => link.Opens!.Value));
         }
 
         [Fact]
         public async Task LinkList_AsText_PrintsEachLinkWithItsIdReachMakerAndExpiry()
         {
             await UploadAsync("/a.txt", "a");
-            DownloadLink download = await Docs.CreateDownloadLinkAsync("/a.txt");
+            ShareLink share = await Docs.CreateShareLinkAsync("/a.txt");
             UploadLink upload = await Docs.CreateUploadLinkAsync("/in/b.txt", new UploadLinkOptions { Overwrite = true });
             await Docs.DeleteFileAsync("/a.txt");
 
@@ -545,7 +558,7 @@ namespace ByteShelf.Cli.Tests
                 new[]
                 {
                     $"{upload.Id:D}  stores /in/b.txt, replacing a file there  by Admin (you)  until {TextFormat.Time(upload.ExpiresAt)}",
-                    $"{download.Id:D}  reads a file in the trash  by Admin (you)  until {TextFormat.Time(download.ExpiresAt)}",
+                    $"{share.Id:D}  shares a file in the trash as the file  by Admin (you)  until {TextFormat.Time(share.ExpiresAt)}",
                 },
                 run.Output.TrimEnd().Split(Environment.NewLine));
         }

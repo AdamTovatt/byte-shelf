@@ -393,14 +393,14 @@ function LinksSection({ shelf }: { shelf: string }) {
   );
 }
 
-/** What a link reaches: a share link's file as it is now, or the place an upload link stores at. */
+/** What a link reaches: a share link's file or folder as it is now, or the place an upload link stores at. */
 function linkPlace(link: ShelfLink): string {
-  return link.path ?? 'A file in the trash';
+  return link.path ?? (link.entry === 'folder' ? 'A folder in the trash' : 'A file in the trash');
 }
 
 /** What a link is, who made it and when it runs out. */
 function linkDetails(link: ShelfLink): string {
-  const kind = link.kind === 'download' ? 'Share link' : link.overwrite ? 'Upload link, replaces a file there' : 'Upload link';
+  const kind = link.kind === 'share' ? 'Share link' : link.overwrite ? 'Upload link, replaces a file there' : 'Upload link';
   const maker = link.createdBy.isCaller ? `${link.createdBy.name} (you)` : link.createdBy.name;
   return `${kind} · by ${maker} · until ${formatTime(link.expiresAt)}`;
 }

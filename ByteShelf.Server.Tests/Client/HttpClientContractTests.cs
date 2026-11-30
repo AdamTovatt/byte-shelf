@@ -44,11 +44,11 @@ namespace ByteShelf.Server.Tests.Client
         }
 
         [Fact]
-        public async Task CreateDownloadLinkAsync_Link_ServesTheFileWithoutSigningIn()
+        public async Task CreateShareLinkAsync_Link_ServesTheFileWithoutSigningIn()
         {
             await UploadTextAsync("/a.txt", "shared");
 
-            DownloadLink link = await Shelf.CreateDownloadLinkAsync("/a.txt");
+            ShareLink link = await Shelf.CreateShareLinkAsync("/a.txt");
 
             Assert.StartsWith(_http.BaseAddress!.AbsoluteUri, link.Url, StringComparison.Ordinal);
             Assert.Equal("shared", await _host.AnonymousClient.GetStringAsync(new Uri(link.Url)));
