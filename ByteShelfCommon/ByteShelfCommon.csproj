@@ -17,12 +17,12 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Description>Shared contract of ByteShelf, a self-hosted file store: the request and response types the server and ByteShelfClient exchange, path rules, and source-generated JSON.</Description>
     <Copyright>MIT</Copyright>
-    <Version>4.1.0</Version>
+    <Version>5.0.0</Version>
     <!-- Major and minor alone: a server loads a plugin built against an earlier or the same one (ByteShelf.Server/Plugins/Plugins.md), and a patch adds nothing it could miss. -->
     <AssemblyVersion>$([System.Version]::Parse('$(Version)').ToString(2)).0.0</AssemblyVersion>
     <!-- The whole version, patch included, which the file version would otherwise take from the assembly version. -->
     <FileVersion>$([System.Version]::Parse('$(Version)').ToString(3)).0</FileVersion>
-    <PackageReleaseNotes>DerivedKind gains Stream, the contents remade for streaming, which a ByteShelf server 3.2.0 or later with the video plugin makes. ShelfFile.Derived leaves out kinds this version does not know, so a later server's new kinds no longer fail a listing; 4.0.x fails to read a listing that names Stream. See https://github.com/AdamTovatt/byte-shelf/blob/client-v$(Version)/ByteShelfCommon/README.md</PackageReleaseNotes>
+    <PackageReleaseNotes>Breaking: DownloadLink is replaced by ShareLink, a link to a file or a folder that says which (Entry, SharedEntryKind) and what it opens as (Opens, ShareOpens: Page or File), with the same lifetime bounds. ShelfLink is abstract, a ShareLinkListing (Entry, EntryId, Opens, Path) or an UploadLinkListing (Path, Overwrite, Description), told apart by kind in JSON (share or upload), and ShelfLinkKind is gone. These are the links of a ByteShelf server 4.0.0 or later, and a plugin built against this version loads only there. See https://github.com/AdamTovatt/byte-shelf/blob/client-v$(Version)/ByteShelfCommon/README.md</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

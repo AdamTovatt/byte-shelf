@@ -18,8 +18,8 @@
     <PackageTags>storage, api, client, byteshelf, byte shelf, file storage</PackageTags>
     <Description>Client for ByteShelf, a self-hosted file store: an interface over shelves, files and directories, an HTTP implementation, and an in-memory one for tests.</Description>
     <Copyright>MIT</Copyright>
-    <Version>4.1.0</Version>
-    <PackageReleaseNotes>Built on ByteShelfCommon 4.1.0, so it lists folders of a server with the video plugin, which 4.0.x fails on, and leaves out kinds of derived files it does not know. OpenDerivedAsync takes DerivedKind.Stream, which is not made when asked for: it is not_ready while the server makes it in the background. See https://github.com/AdamTovatt/byte-shelf/blob/client-v$(Version)/ByteShelfClient/README.md</PackageReleaseNotes>
+    <Version>5.0.0</Version>
+    <PackageReleaseNotes>Breaking: built on ByteShelfCommon 5.0.0, where DownloadLink is ShareLink and ShelfLink is a ShareLinkListing or an UploadLinkListing. IShelfClient.CreateDownloadLinkAsync is CreateShareLinkAsync(entry, opens, lifetime), which shares a file or a folder: a file's link opens as its contents unless ShareOpens.Page asks for a page that shows it, and a folder's as a page to browse it, encrypted files and folders left out. An implementation of its own must follow; the HTTP and in-memory clients have it. CreateShareLinkAsync and GetLinksAsync need a ByteShelf server 4.0.0 or later; the rest works with 3.0.0 or later. See https://github.com/AdamTovatt/byte-shelf/blob/client-v$(Version)/ByteShelfClient/README.md</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>
