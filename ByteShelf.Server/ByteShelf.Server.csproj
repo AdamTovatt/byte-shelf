@@ -2,27 +2,12 @@
 
   <PropertyGroup>
     <AssemblyName>ByteShelf.Server</AssemblyName>
-    <Version>4.0.0</Version>
+    <Version>4.0.1</Version>
     <!-- The GitHub release's notes (release.yml), above the list of pull requests it generates. -->
     <PackageReleaseNotes>
-**Upgrading**
+**Fixed**
 
-- Every share link (download link) and upload link made before the upgrade stops working: migration v0018 drops them all, since a link now carries a code of which the server keeps only the SHA-256. Make new ones. `keys/link-secret`, which signed the old links, is no longer read and can be deleted.
-- Plugins of plugin api 1 are not loaded. Those released with the server (`byteshelf/images`, `byteshelf/markdown`, `byteshelf/video`) are api 2 in this release, and updaemon updates them with it; a plugin from elsewhere must be built for api 2 (https://github.com/AdamTovatt/byte-shelf/blob/server-v$(Version)/ByteShelf.Server/Plugins/Plugins.md#versions).
-- Update apps that use ByteShelfClient to 5.0.0, and the CLI to 4.0.0, for links: older ones fail to make a download link on this server, and to list a shelf's links once one is a share link. Those versions in turn need this server for making share links and listing links; the rest works with 3.0.0 or later.
-- Replicas need nothing of their own: nothing replication carries changes, and each server's links are its own, so v0018 drops a replica's too. Upgrade a replica with its primary, as always.
-
-**New**
-
-- Share links to files and folders, `/s/{code}`, working without signing in for up to 7 days or until revoked. The web UI's Share dialog replaces Copy link: a file's link opens as a page in ByteShelf, showing it in the viewer of the plugin that takes it with a Download button, or as just the file; a folder's opens as a page to browse, view and download what is under it at each use, encrypted files and folders left out. The page names no shelf, path from its root or server version. In the API, the CLI and MCP a file's link opens as the file unless `page` is asked for.
-- For plugins, api 2: a viewer gets the file as `ViewedFile`, which names no shelf or folder, wherever it is shown from, a share page included, where `usePluginDocuments` answers the document about the contents alone. What a plugin's reader answers is served to whoever holds a share link to the file, so it must hold only what a viewer needs to show it.
-
-**Changed**
-
-- `POST download-link` and `GET /api/downloads/{token}` are gone: `POST share-link` (with `opens`) makes a link, and the share page reads through `/api/shares/{code}`.
-- `GET links` answers each link in a new shape, which a script that reads it must follow: `kind` is `share` (was `download`) or `upload`; a share link has `entry`, `entryId` (was `fileId`) and `opens`, and no `overwrite` or `description`; an upload link no longer has `fileId`.
-- Upload links' URLs carry a 12-character code instead of a signed token.
-- The MCP tool `share_file` is `share`, and shares folders too.
+- A shared folder's page steps between its files in the preview as a shelf's preview does: the arrow keys, the previous and next buttons and a swipe left or right go through the files a viewer shows, and the next one loads ahead. A file no viewer shows opens in a new tab instead of the preview.
     </PackageReleaseNotes>
     <SpaRoot>..\byteshelf.client</SpaRoot>
     <SpaProxyLaunchCommand>npm run dev</SpaProxyLaunchCommand>
