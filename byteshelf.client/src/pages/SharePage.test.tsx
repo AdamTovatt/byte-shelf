@@ -11,6 +11,7 @@ import { pluginHost } from '../lib/plugins/pluginHost';
 import type { Viewer, ViewerProps } from '../lib/preview/viewerRegistry';
 import { saveTokens } from '../services/authService';
 import type { Share, SharedFile, SharedFolderListing } from '../services/shareService';
+import { stubTabs } from '../test/browser';
 import { inAnHour, stubServer } from '../test/fakeServer';
 import { installFakeWebLocks } from '../test/fakeWebLocks';
 import { dialogTitles, shows } from '../test/dom';
@@ -188,6 +189,83 @@ describe('a share link\'s page', () => {
     expect(dialogTitles()).toEqual(['notes.txt']);
     expect(Array.from(document.querySelectorAll('[role="dialog"] button')).map((button) => button.getAttribute('aria-label')).filter(Boolean))
       .toEqual(expect.not.arrayContaining(['Details']));
+  });
+
+  describe('the preview of a shared folder\'s files', () => {
+    /** Notes a viewer takes, and an archive none does, between them. */
+    const FILES: SharedFile[] = [
+      { ...NOTES, id: 'a', name: 'a.txt', path: '/a.txt' },
+      { ...NOTES, id: 'z', name: 'z.zip', path: '/z.zip', contentType: 'application/zip' },
+      { ...NOTES, id: 'c', name: 'c.txt', path: '/c.txt' },
+    ];
+
+    beforeEach(() => serve({ entry: 'folder', name: 'holiday', expiresAt: EXPIRES_AT }, { '/': { name: 'holiday', path: '/', folders: [], files: FILES } }));
+    afterEach(() => vi.restoreAllMocks());
+
+    it('steps by the arrow keys through the files a viewer takes, past one none takes', async () => {
+      await open(`/s/${CODE}?preview=a`);
+      await previews({ name: 'a.txt', position: '1 of 2' });
+
+      press('ArrowRight');
+      await previews({ name: 'c.txt', position: '2 of 2' });
+
+      press('ArrowLeft');
+      await previews({ name: 'a.txt', position: '1 of 2' });
+    });
+
+    it('steps by the buttons beside where the file stands, each only where there is a file to go to', async () => {
+      await open(`/s/${CODE}?preview=c`);
+      await previews({ name: 'c.txt', position: '2 of 2' });
+      expect(stepButton('Next file').disabled).toBe(true);
+
+      await act(async () => stepButton('Previous file').click());
+
+      await previews({ name: 'a.txt', position: '1 of 2' });
+      expect(stepButton('Previous file').disabled).toBe(true);
+    });
+
+    it('opens a file no viewer takes in a new tab, through the link, rather than the preview', async () => {
+      const tabs = stubTabs();
+      await open();
+      await shows('z.zip');
+
+      expect(row('z.zip').title).toContain('new tab');
+      expect(row('a.txt').title).not.toContain('new tab');
+      await act(async () => row('z.zip').click());
+
+      await vi.waitFor(() => expect(tabs).toHaveLength(1));
+      expect(sent).toContain(`GET /api/shares/${CODE}/content?id=z`);
+      expect(previewed()).toBeNull();
+    });
+
+    function press(key: string): void {
+      act(() => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      });
+    }
+
+    function row(name: string): HTMLButtonElement {
+      return Array.from(container.querySelectorAll('button')).find((button) => button.textContent?.includes(name))!;
+    }
+
+    function stepButton(label: string): HTMLButtonElement {
+      return document.querySelector<HTMLButtonElement>(`[role="dialog"] button[aria-label="${label}"]`)!;
+    }
+
+    /** The file in the preview by its name, and where it stands among the files it steps through; null with no preview. */
+    function previewed(): { name: string; position: string | undefined } | null {
+      const dialog = document.querySelector('[role="dialog"]');
+      if (!dialog) return null;
+      const position = [...dialog.querySelectorAll('span')].map((span) => span.textContent!).find((text) => /^\d+ of \d+\+?$/.test(text));
+      return { name: dialog.querySelector('h2')!.textContent!, position };
+    }
+
+    function previews(expected: ReturnType<typeof previewed>): Promise<void> {
+      return vi.waitFor(async () => {
+        await act(async () => {});
+        expect(previewed()).toEqual(expected);
+      });
+    }
   });
 
   it('says why a link that no longer works shows nothing', async () => {

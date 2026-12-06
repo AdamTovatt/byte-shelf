@@ -4,7 +4,7 @@ import { Button, Icon, iconMap } from '../../ui';
 import { DarkTheme } from '../../ui/components/ui/DarkTheme';
 import { formatBytes } from '../../lib/format';
 import type { ContentSource } from '../../services/contentService';
-import { sharedReadable, type Share, type SharedFile } from '../../services/shareService';
+import { asViewedFile, sharedReading, type Share, type SharedFile } from '../../services/shareService';
 import { saveFiles } from '../fileOpening';
 import { FloatingBars } from '../preview/FloatingBars';
 import { useViewerStage } from '../../hooks/useViewerStage';
@@ -23,7 +23,7 @@ interface SharedFileViewProps {
  * it in, its controls in the bar at the bottom, and when the link stops working.
  */
 export function SharedFileView({ share, file, source }: SharedFileViewProps) {
-  const previewed = useMemo(() => sharedReadable(file, source), [file, source]);
+  const previewed = useMemo(() => ({ file: asViewedFile(file), reading: sharedReading(source) }), [file, source]);
   const stage = useViewerStage(previewed, false);
   const { host, shown: { target } } = stage;
   const { offer } = host;

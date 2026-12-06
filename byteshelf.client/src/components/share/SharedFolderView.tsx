@@ -3,12 +3,14 @@ import { generatePath, useSearchParams } from 'react-router-dom';
 import { ROUTES } from '../../lib/routes';
 import { Breadcrumbs, EmptyState, IconButton, Spinner, cn, iconMap, PAGE_CONTENT_WIDTH, type BreadcrumbItem } from '../../ui';
 import { useCloseWhenGone, usePreviewParam } from '../../hooks/usePreviewParam';
+import { usePreviewSteps } from '../../hooks/usePreviewSteps';
 import { useSharedFolder } from '../../hooks/useShareQueries';
 import { formatBytes } from '../../lib/format';
 import { pathSegments } from '../../lib/shelfPaths';
 import type { ContentSource } from '../../services/contentService';
-import { asViewedFile, sharedReadable, type Share, type SharedFile, type SharedFolderListing } from '../../services/shareService';
-import { openable } from '../../services/fileReading';
+import { asViewedFile, sharedReading, type Share, type SharedFolder } from '../../services/shareService';
+import { openable, type FileReading } from '../../services/fileReading';
+import type { ViewedFile } from '../../services/shelfService';
 import { CardList } from '../CardList';
 import { EntryRow } from '../EntryRow';
 import { LoadError } from '../LoadError';
@@ -30,16 +32,20 @@ interface SharedFolderViewProps {
 /**
  * A folder link's page: the folder's name, crumbs from the shared folder down to the one shown, its folders
  * with how many items each holds and its files with their sizes and a download each, and when the link stops
- * working. A click on a file shows it in the app's preview, which offers nothing but viewing and saving it. A
- * typed folder is listed as any other: its plugin's view of it is the app's alone.
+ * working. A click on a file shows it in the app's preview, which offers nothing but viewing and saving it and
+ * steps through the folder's files a viewer takes, as a shelf's does; a file no viewer takes opens in a new tab
+ * instead. A typed folder is listed as any other: its plugin's view of it is the app's alone.
  */
 export function SharedFolderView({ code, share, source }: SharedFolderViewProps) {
   const [params] = useSearchParams();
   const path = params.get(PATH_PARAM) ?? '/';
   const { data: listing, error, isLoading } = useSharedFolder(code, path, true);
+  const reading = useMemo(() => sharedReading(source), [source]);
+  const shown = useMemo(() => ({ files: listing?.files.map(asViewedFile) ?? [] }), [listing]);
   const preview = usePreviewParam();
-  const previewedFile = listing?.files.find((file) => file.id === preview.id) ?? null;
-  const previewed = useMemo(() => previewedFile && sharedReadable(previewedFile, source), [previewedFile, source]);
+  const { steps, previous, next, showsInPreview, open } = usePreviewSteps(preview, shown, reading);
+  const previewedFile = shown.files.find((file) => file.id === preview.id) ?? null;
+  const previewed = useMemo(() => previewedFile && { file: previewedFile, reading }, [previewedFile, reading]);
   useCloseWhenGone(preview.id !== null && listing !== undefined && previewedFile === null, preview.close);
 
   return (
@@ -49,34 +55,47 @@ export function SharedFolderView({ code, share, source }: SharedFolderViewProps)
         <Breadcrumbs items={crumbs(code, share.name, path)} size="md" />
         {isLoading && <div className="flex justify-center py-8"><Spinner /></div>}
         <LoadError error={error} failure="Could not read this folder." />
-        {listing && <Rows listing={listing} source={source} linkTo={(folder) => folderAddress(code, folder)} onOpen={(file) => preview.open(file.id)} />}
+        {listing && (
+          <Rows
+            folders={listing.folders}
+            files={shown.files}
+            reading={reading}
+            linkTo={(folder) => folderAddress(code, folder)}
+            showsInPreview={showsInPreview}
+            onOpen={open}
+          />
+        )}
       </main>
       <ShareExpiry expiresAt={share.expiresAt} />
       {preview.id !== null && (
         // A folder that could not be read says so over the page too, rather than loading its file for ever.
-        <FilePreview previewed={previewed} error={error} steps={null} previous={null} next={null} onClose={preview.close} asksPassword={false} />
+        <FilePreview previewed={previewed} error={error} steps={steps} previous={previous} next={next} onClose={preview.close} asksPassword={false} />
       )}
     </div>
   );
 }
 
 interface RowsProps {
-  listing: SharedFolderListing;
-  source: ContentSource;
+  folders: SharedFolder[];
+  files: ViewedFile[];
+  /** What reads the link's files. */
+  reading: FileReading;
   linkTo: (path: string) => string;
-  onOpen: (file: SharedFile) => void;
+  showsInPreview: (file: ViewedFile) => boolean;
+  onOpen: (file: ViewedFile) => void;
 }
 
 /**
  * One list of the folder's folders, with what each holds, then its files, with their sizes and a download
  * each, in the rows a shelf's listing has.
  */
-function Rows({ listing, source, linkTo, onOpen }: RowsProps) {
-  if (listing.folders.length === 0 && listing.files.length === 0) return <EmptyState message="This folder is empty." />;
+function Rows({ folders, files, reading, linkTo, showsInPreview, onOpen }: RowsProps) {
+  const { source } = reading;
+  if (folders.length === 0 && files.length === 0) return <EmptyState message="This folder is empty." />;
 
   return (
     <CardList className="overflow-hidden">
-      {listing.folders.map((folder) => (
+      {folders.map((folder) => (
         <EntryRow
           key={folder.path}
           source={source}
@@ -86,11 +105,12 @@ function Rows({ listing, source, linkTo, onOpen }: RowsProps) {
           actions={<span aria-hidden className={FILE_ROW.action} />}
         />
       ))}
-      {listing.files.map((file) => (
+      {files.map((file) => (
         <EntryRow
           key={file.id}
           source={source}
-          entry={{ kind: 'file', value: asViewedFile(file) }}
+          entry={{ kind: 'file', value: file }}
+          opensIn={showsInPreview(file) ? 'preview' : 'tab'}
           onOpen={() => onOpen(file)}
           facts={<span className={FILE_ROW.size}>{formatBytes(file.sizeBytes)}</span>}
           actions={(
@@ -101,7 +121,7 @@ function Rows({ listing, source, linkTo, onOpen }: RowsProps) {
               aria-label={`Download ${file.name}`}
               title="Download"
               className={FILE_ROW.action}
-              onClick={() => void saveFiles([openable(sharedReadable(file, source))])}
+              onClick={() => void saveFiles([openable({ file, reading })])}
             />
           )}
         />

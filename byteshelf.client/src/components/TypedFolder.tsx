@@ -3,12 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { Icon, PageLayout, Spinner, iconMap } from '../ui';
 import { PluginIdentity } from '../contexts/PluginIdentity';
 import { useFolderContents } from '../hooks/useFolderContents';
-import { useShelfPreview, type ShelfPreview, type ShownFiles } from '../hooks/useShelfPreview';
+import type { ShownFiles } from '../hooks/usePreviewSteps';
+import { useShelfPreview, type ShelfPreview } from '../hooks/useShelfPreview';
 import { useInvalidateShelf, useShelf } from '../hooks/useShelfQueries';
 import type { ViewedFolder } from '../hooks/useFolderView';
 import type { ShelfWork } from '../hooks/useShelfWork';
 import { folderListingRoute } from '../lib/shelfPaths';
 import { folderKey } from '../lib/openFolder';
+import type { ShelfFile } from '../services/shelfService';
 import { ErrorBoundary } from './ErrorBoundary';
 import { LiveFilePreview } from './preview/FilePreview';
 import { ShelfHeader } from './ShelfHeader';
@@ -22,7 +24,7 @@ interface TypedFolderProps {
 }
 
 /** The files of a viewer's folder, of which each is previewed alone: which belong together, only the viewer knows. */
-const ALONE: ShownFiles = { files: [] };
+const ALONE: ShownFiles<ShelfFile> = { files: [] };
 
 const LOADING = <PageLayout><Spinner /></PageLayout>;
 
