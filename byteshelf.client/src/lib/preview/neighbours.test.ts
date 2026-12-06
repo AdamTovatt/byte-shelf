@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { ShelfFile } from '../../services/shelfService';
 import { neighboursOf } from './neighbours';
 
-const files = ['a', 'b', 'c'].map((id) => ({ id }) as ShelfFile);
+const files = ['a', 'b', 'c'].map((id) => ({ id }));
 
 describe('where a previewed file stands', () => {
   it.each([

@@ -4,7 +4,7 @@
 import { publicClient, unwrapResponse } from './apiClient';
 import type { components } from '../types/api';
 import type { ContentSource } from './contentService';
-import { fileReading, type Decryption, type ReadableFile } from './fileReading';
+import { fileReading, type Decryption, type FileReading } from './fileReading';
 import type { ViewedFile } from './shelfService';
 
 export type Share = components['schemas']['Share'];
@@ -42,7 +42,7 @@ export function asViewedFile(file: SharedFile): ViewedFile {
 /** A link reaches no encrypted file, so nothing it reads is ever decrypted, nor a password asked for. */
 const NO_DECRYPTION: Decryption = { read: () => Promise.resolve(null), unlock: () => Promise.resolve(null) };
 
-/** A shared file and what reads it, from `source`, the link's (`sharedContent`). */
-export function sharedReadable(file: SharedFile, source: ContentSource): ReadableFile {
-  return { file: asViewedFile(file), reading: fileReading(source, NO_DECRYPTION) };
+/** What reads the files a link reaches, from `source`, the link's (`sharedContent`). */
+export function sharedReading(source: ContentSource): FileReading {
+  return fileReading(source, NO_DECRYPTION);
 }

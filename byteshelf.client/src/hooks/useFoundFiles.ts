@@ -1,10 +1,10 @@
 import { useMemo } from 'react';
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
 import type { ShelfFile } from '../services/shelfService';
-import type { ShownFiles } from './useShelfPreview';
+import type { ShownFiles } from './usePreviewSteps';
 
 /** The files a search found so far, `filesOf` a page of it, and how the preview gets the next. */
-export function useFoundFiles<Page>(search: UseInfiniteQueryResult<InfiniteData<Page>, Error>, filesOf: (page: Page) => ShelfFile[]): ShownFiles {
+export function useFoundFiles<Page>(search: UseInfiniteQueryResult<InfiniteData<Page>, Error>, filesOf: (page: Page) => ShelfFile[]): ShownFiles<ShelfFile> {
   const { data, hasNextPage, fetchNextPage } = search;
   const files = useMemo(() => data?.pages.flatMap(filesOf) ?? [], [data, filesOf]);
   if (!hasNextPage) return { files };
