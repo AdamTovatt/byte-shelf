@@ -59,7 +59,8 @@ namespace ByteShelf.Server.Tests.Plugins.Processes
             int child = await Plugins.ChildOfAsync("a");
             IReadOnlyList<ProcStat> process = ProcStat.OfThreads(ProcStat.Of(child).Parent);
 
-            // The runtime's own threads, then the plugin's, and the process it started.
+            // The runtime's own threads, then the plugin's, and the process it started; but one that ended while they were
+            // read, which runs at no priority.
             IReadOnlyList<ProcStat> threads = [.. process, .. ProcStat.OfThreads(child)];
 
             int expected = lowest ? LowestNice : ProcStat.Of(Environment.ProcessId).Nice;
