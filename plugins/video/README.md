@@ -94,7 +94,7 @@ GPL, as libx264 is. The tarballs they are built of are pinned by URL and SHA-256
 pinned by its digest, but the build tools it installs are the newest of its Alpine branch, as Alpine keeps no older
 ones. `ffmpeg.yml` publishes a build as the release `ffmpeg-<build>`, never the repository's latest: one
 `ffmpeg-<build>-<runtime>.tar.xz` per runtime and their source, `ffmpeg-<build>-source.tar.xz`, the tarballs with
-the scripts. `release.yml` attaches that source to each server release too, so it is beside each plugin zip that
+the scripts. `release-server.yml` attaches that source to each server release too, so it is beside each plugin zip that
 carries ffmpeg.
 
 Each is in `ffmpeg/<runtime>/` of the plugin's zip with its licences (`LICENSE.txt`) and what it is, what it is built

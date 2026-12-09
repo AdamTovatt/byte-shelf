@@ -13,18 +13,28 @@ started from; `--contentRoot` and `ASPNETCORE_CONTENTROOT` are ignored.
 
 ## Releases
 
-Pushing a tag `server-v<version>`, such as `server-v2.0.0`, runs `.github/workflows/release.yml`.
-The tag's version must equal `<Version>` in `ByteShelf.Server.csproj`, or nothing is released. The
-release holds `byteshelf-linux-arm64.zip` and `byteshelf-linux-x64.zip`, each a self-contained
-publish with `updaemon.json` at its root, `byteshelf-<id>.zip` for each plugin in `plugins/`, the
-source of the ffmpeg the video plugin carries (`ffmpeg-<build>-source.tar.xz`), and a `SHA256SUMS`
-that updaemon checks each download against. Its notes are `<PackageReleaseNotes>` in the same
-csproj, above the pull requests GitHub lists since the last release. The `client-v` and `cli-v`
-tags publish to NuGet and make no GitHub release. An `ffmpeg-<build>` tag publishes the video
-plugin's ffmpeg as a release of its own (`.github/workflows/ffmpeg.yml`, [video](plugins/video/README.md)),
-which is never marked latest. So the latest release is always the server's, which is the one
-updaemon installs and updates to. Each package's `<PackageReleaseNotes>` is its release notes on
-nuget.org.
+Each release is made by pushing a tag. A tag's version must equal `<Version>` in its project's csproj,
+or nothing is released, and each package's `<PackageReleaseNotes>` is its release notes on nuget.org.
+
+- `server-v<version>`, such as `server-v2.0.0`, runs `.github/workflows/release-server.yml`. The release
+  holds `byteshelf-linux-arm64.zip` and `byteshelf-linux-x64.zip`, each a self-contained publish with
+  `updaemon.json` at its root, `byteshelf-<id>.zip` for each plugin in `plugins/`, the source of the
+  ffmpeg the video plugin carries (`ffmpeg-<build>-source.tar.xz`), and a `SHA256SUMS` that updaemon
+  checks each download against. Its notes are `<PackageReleaseNotes>` in `ByteShelf.Server.csproj`,
+  above the pull requests GitHub lists since the previous `server-v` tag.
+- `client-v<version>` publishes ByteShelfCommon and ByteShelfClient to NuGet and makes no GitHub release.
+- `cli-v<version>` publishes the [CLI](ByteShelf.Cli/README.md) to NuGet, and through
+  `.github/workflows/release-cli.yml` as a release of its own: one self-contained
+  `byteshelf-cli-<rid>.zip` for each of `linux-x64`, `linux-arm64` and `osx-arm64` with `updaemon.json`
+  at its root, and a `SHA256SUMS`, made only once the CLI's tests pass and each binary has run on its
+  own platform. Its notes are `<PackageReleaseNotes>` in `ByteShelf.Cli.csproj`, above the pull requests
+  GitHub lists since the previous `cli-v` tag.
+- `ffmpeg-<build>` publishes the video plugin's ffmpeg as a release of its own
+  (`.github/workflows/ffmpeg.yml`, [video](plugins/video/README.md)).
+
+Only the server's release is ever marked latest, so the latest release is always the server's: the one
+`updaemon install byteshelf --from github:AdamTovatt/byte-shelf` installs and updates to. The CLI's
+source, `github:AdamTovatt/byte-shelf@cli-v`, takes the newest `cli-v` release instead.
 
 ## Installing
 

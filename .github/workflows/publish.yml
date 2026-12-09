@@ -1,7 +1,8 @@
 name: Publish NuGet
 
 # client-v<version> publishes ByteShelfCommon and ByteShelfClient together, always as a pair at one
-# version. cli-v<version> publishes ByteShelf.Cli. The server is released by release.yml.
+# version. cli-v<version> publishes ByteShelf.Cli. The server is released by release-server.yml,
+# and release-cli.yml makes the CLI's GitHub release on the same cli-v tag.
 on:
   push:
     tags:
@@ -58,29 +59,11 @@ jobs:
         echo "Projects: ${PROJECTS}"
         echo "Test projects: ${TEST_PROJECTS}"
 
-    # Each csproj's <Version> is the single source of truth for its version; the tag only selects
-    # what to publish. Fail fast if any published project disagrees, so a mistyped tag can never
-    # publish an unintended version or split the client pair. Build and pack deliberately do NOT
-    # pass -p:Version: a global Version property propagates into referenced projects and would
-    # stamp ByteShelfClient's dependency on ByteShelfCommon at whatever the tag said.
-    - name: Verify tag version matches csproj
-      env:
-        VERSION: ${{ steps.tag.outputs.VERSION }}
-        PROJECTS: ${{ steps.projects.outputs.PROJECTS }}
-      run: |
-        for PROJECT in $PROJECTS; do
-          CSPROJ="${PROJECT}/${PROJECT}.csproj"
-          CSPROJ_VERSION=$(grep -oP '(?<=<Version>)[^<]+' "$CSPROJ" || true)
-          if [ -z "$CSPROJ_VERSION" ]; then
-            echo "::error::No <Version> found in ${CSPROJ}; add one so the published version is explicit and verifiable."
-            exit 1
-          fi
-          if [ "$CSPROJ_VERSION" != "$VERSION" ]; then
-            echo "::error::Tag version ${VERSION} does not match ${CSPROJ} <Version> ${CSPROJ_VERSION}. Bump the csproj or fix the tag."
-            exit 1
-          fi
-          echo "Version check OK: ${PROJECT} ${VERSION}"
-        done
+    # Fail fast if any published project disagrees with the tag, so the client pair is never split.
+    - uses: ./.github/actions/verify-tag-version
+      with:
+        prefix: ${{ steps.tag.outputs.PACKAGE }}-v
+        projects: ${{ steps.projects.outputs.PROJECTS }}
 
     # dotnet build restores first; test and pack then reuse this Release output.
     - name: Build
