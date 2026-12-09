@@ -1,0 +1,51 @@
+name: Verify tag version
+description: Fails unless the pushed tag is the prefix followed by the <Version> in each project's csproj.
+
+# Each csproj's <Version> is the single source of truth for its version; the tag only says what to release. So a
+# mistyped tag can never release under a version the build does not report, or split a pair released together. The
+# workflows deliberately do NOT pass -p:Version: a global Version property propagates into referenced projects and
+# would stamp a package's dependency on another at whatever the tag said.
+inputs:
+  prefix:
+    description: The tag's text before the version, such as server-v.
+    required: true
+  projects:
+    description: The projects the tag releases, separated by spaces, each the folder that holds <project>.csproj.
+    required: true
+
+outputs:
+  version:
+    description: The version the tag and every project agree on, for the steps after it to use instead of reading the tag again.
+    value: ${{ steps.verify.outputs.version }}
+
+# The tag and the inputs reach the script through env, never pasted in with ${{ }}, so their text is data to the shell
+# and can never run as a command.
+runs:
+  using: composite
+  steps:
+  - id: verify
+    name: Verify tag version matches csproj
+    shell: bash
+    env:
+      PREFIX: ${{ inputs.prefix }}
+      PROJECT_NAMES: ${{ inputs.projects }}
+    run: |
+      if [[ "$GITHUB_REF_NAME" != "$PREFIX"* ]]; then
+        echo "::error::Tag ${GITHUB_REF_NAME} does not start with ${PREFIX}."
+        exit 1
+      fi
+      VERSION="${GITHUB_REF_NAME#"$PREFIX"}"
+      for PROJECT in $PROJECT_NAMES; do
+        CSPROJ="${PROJECT}/${PROJECT}.csproj"
+        CSPROJ_VERSION=$(grep -oP '(?<=<Version>)[^<]+' "$CSPROJ" || true)
+        if [ -z "$CSPROJ_VERSION" ]; then
+          echo "::error::No <Version> found in ${CSPROJ}; add one so the released version is explicit and verifiable."
+          exit 1
+        fi
+        if [ "$CSPROJ_VERSION" != "$VERSION" ]; then
+          echo "::error::Tag version ${VERSION} does not match ${CSPROJ} <Version> ${CSPROJ_VERSION}. Bump the csproj or fix the tag."
+          exit 1
+        fi
+        echo "Version check OK: ${PROJECT} ${VERSION}"
+      done
+      echo "version=${VERSION}" >> "$GITHUB_OUTPUT"

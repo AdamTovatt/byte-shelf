@@ -1,14 +1,13 @@
 using System.Text.Json;
 using ByteShelf.Server.Plugins.Services;
+using ByteShelf.Server.Tests.TestUtilities;
 
 namespace ByteShelf.Server.Tests.Plugins
 {
     /// <summary>What <c>updaemon.json</c> promises updaemon of plugins, which nothing reads before a release is installed.</summary>
     public sealed class UpdaemonManifestTests
     {
-        private static readonly string Repository = FindRepository();
-
-        private static readonly JsonElement Manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(Repository, "ByteShelf.Server", "updaemon.json"))).RootElement;
+        private static readonly JsonElement Manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(Repository.Root, "ByteShelf.Server", "updaemon.json"))).RootElement;
 
         private static readonly JsonElement Extensions = Manifest.GetProperty("extensions");
 
@@ -28,7 +27,7 @@ namespace ByteShelf.Server.Tests.Plugins
         [Fact]
         public void Extensions_KnowEachPluginMadeHere_ByTheAssetReleaseGivesIt()
         {
-            IEnumerable<(string, string)> made = Directory.EnumerateDirectories(Path.Combine(Repository, "plugins"))
+            IEnumerable<(string, string)> made = Directory.EnumerateDirectories(Path.Combine(Repository.Root, "plugins"))
                 .Where(folder => File.Exists(Path.Combine(folder, "plugin.json")))
                 .Select(folder => Path.GetFileName(folder))
                 .Select(id => (id, $"github:AdamTovatt/byte-shelf/byteshelf-{id}.zip"));
@@ -37,17 +36,6 @@ namespace ByteShelf.Server.Tests.Plugins
                 : [];
 
             Assert.Equal(made.Order(), known.Order());
-        }
-
-        private static string FindRepository()
-        {
-            DirectoryInfo? folder = new DirectoryInfo(AppContext.BaseDirectory);
-            while (folder != null && !File.Exists(Path.Combine(folder.FullName, "ByteShelf.slnx")))
-            {
-                folder = folder.Parent;
-            }
-
-            return folder?.FullName ?? throw new InvalidOperationException("The tests run from a build in the repository.");
         }
     }
 }

@@ -1,0 +1,129 @@
+name: Release CLI
+
+# cli-v<version> publishes ByteShelf.Cli as a GitHub release that updaemon installs, beside the NuGet tool that
+# publish.yml pushes on the same tag: one self-contained single-file zip per runtime, named byteshelf-cli-<rid>.zip
+# with updaemon.json at its root, each built and run on a runner of its own platform, and a SHA256SUMS over them that
+# updaemon checks each download against. The release is never the repository's latest, which must stay the server's
+# for the updaemon installs that take the latest release; updaemon finds the CLI's by its cli-v tag prefix.
+# Values that come from the tag reach the scripts through env, never pasted in with ${{ }}, so the tag's text is data
+# to the shell and can never run as a command.
+on:
+  push:
+    tags:
+      - 'cli-v*'
+
+jobs:
+  # Checked first, so nothing is built for a mistyped tag.
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+    - uses: actions/checkout@v6
+
+    - id: version
+      uses: ./.github/actions/verify-tag-version
+      with:
+        prefix: cli-v
+        projects: ByteShelf.Cli
+
+  # Single-file, not native AOT: the MCP server builds its tools' schemas by reflection. osx-arm64 builds on a macOS
+  # runner so the binary is signed as macOS requires.
+  build:
+    needs: verify
+    strategy:
+      matrix:
+        include:
+        - rid: linux-x64
+          runner: ubuntu-24.04
+        - rid: linux-arm64
+          runner: ubuntu-24.04-arm
+        - rid: osx-arm64
+          runner: macos-15
+    runs-on: ${{ matrix.runner }}
+
+    env:
+      RID: ${{ matrix.rid }}
+      VERSION: ${{ needs.verify.outputs.version }}
+
+    steps:
+    - uses: actions/checkout@v6
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: 10.0.x
+
+    # The publish folder is zipped from inside, so updaemon.json and the executable sit at the archive root, which
+    # updaemon takes as the release root. zip keeps the executable bit.
+    - name: Publish and zip
+      run: |
+        dotnet publish ByteShelf.Cli --configuration Release --runtime "$RID" --self-contained true -p:PublishSingleFile=true --output publish
+        test -f publish/updaemon.json
+        mkdir release
+        (cd publish && zip -qr "../release/byteshelf-cli-${RID}.zip" .)
+
+    # The zip is unpacked and the executable its updaemon.json names run on the runner it was built for, the one place
+    # each runtime's runs before a release: it must succeed and report the tag's version. Its output is assigned before
+    # it is compared, so the step's bash -e stops on its exit code too. Any of it failing stops the release.
+    - name: Run what was built
+      run: |
+        CHECK="$(mktemp -d)"
+        unzip -q "release/byteshelf-cli-${RID}.zip" -d "$CHECK"
+        EXECUTABLE="$CHECK/$(jq -r .executable "$CHECK/updaemon.json")"
+        test -x "$EXECUTABLE"
+        OUTPUT="$("$EXECUTABLE" version)"
+        test "$OUTPUT" = "byteshelf ${VERSION}"
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: byteshelf-cli-${{ matrix.rid }}
+        path: release/*.zip
+        if-no-files-found: error
+
+  # publish.yml runs these tests too before it pushes the NuGet tool, but it runs on its own, so the release waits on
+  # this run of them: a CLI that fails them never ships on GitHub.
+  test:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Test
+      run: dotnet test ByteShelf.Cli.Tests --configuration Release
+
+  release:
+    needs: [build, test]
+    runs-on: ubuntu-latest
+
+    # contents: write lets gh create the release and upload its assets.
+    permissions:
+      contents: write
+
+    steps:
+    - uses: actions/checkout@v6
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: 10.0.x
+
+    - uses: actions/download-artifact@v4
+      with:
+        path: release
+        merge-multiple: true
+
+    - name: Write SHA256SUMS
+      working-directory: release
+      run: |
+        sha256sum byteshelf-cli-*.zip > SHA256SUMS
+        cat SHA256SUMS
+
+    - uses: ./.github/actions/create-release
+      with:
+        project: ByteShelf.Cli
+        prefix: cli-v
+        folder: release
+        latest: 'false'

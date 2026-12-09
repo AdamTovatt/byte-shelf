@@ -1,0 +1,51 @@
+name: Create release
+description: Creates the pushed tag's GitHub release from a folder of assets, with notes from a project's csproj.
+
+# The notes are the project's <PackageReleaseNotes>, written with the version they belong to, and below them the pull
+# requests GitHub lists since the previous tag with the same prefix; with none before it, the notes are the csproj's
+# alone. The list starts at that tag, not at the previous release of any kind, since the server's and the CLI's
+# releases land between each other's. The tags are read from the remote, so the checkout needs no history. The caller
+# sets up .NET to read the notes, and gives contents: write to the job.
+inputs:
+  project:
+    description: The project whose <PackageReleaseNotes> are the notes, the folder that holds its csproj.
+    required: true
+  prefix:
+    description: The tag's text before the version, such as server-v.
+    required: true
+  folder:
+    description: The folder whose every file is an asset of the release.
+    required: true
+  latest:
+    description: auto lets GitHub mark the release latest when it is the newest; false never does.
+    required: true
+
+# The tag and the inputs reach the script through env, never pasted in with ${{ }}, so their text is data to the shell
+# and can never run as a command.
+runs:
+  using: composite
+  steps:
+  - name: Create GitHub release
+    shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PROJECT: ${{ inputs.project }}
+      PREFIX: ${{ inputs.prefix }}
+      FOLDER: ${{ inputs.folder }}
+      LATEST: ${{ inputs.latest }}
+    run: |
+      case "$LATEST" in
+        auto)  LATEST_FLAG=() ;;
+        false) LATEST_FLAG=(--latest=false) ;;
+        *)     echo "::error::latest is auto or false, not ${LATEST}." && exit 1 ;;
+      esac
+      PREVIOUS=$(git ls-remote --tags --refs origin "refs/tags/${PREFIX}*" \
+        | sed 's|.*refs/tags/||' \
+        | sort -V \
+        | awk -v current="$GITHUB_REF_NAME" '$0 == current { print previous; exit } { previous = $0 }')
+      echo "Previous tag: ${PREVIOUS:-none}"
+      GENERATED=()
+      if [ -n "$PREVIOUS" ]; then GENERATED=(--generate-notes --notes-start-tag "$PREVIOUS"); fi
+      NOTES="$(mktemp)"
+      dotnet msbuild "$PROJECT" -getProperty:PackageReleaseNotes > "$NOTES"
+      gh release create "$GITHUB_REF_NAME" "$FOLDER"/* --title "$GITHUB_REF_NAME" --notes-file "$NOTES" "${GENERATED[@]}" "${LATEST_FLAG[@]}" --verify-tag

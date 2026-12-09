@@ -6,12 +6,12 @@ description: Store, find, read and share files on a ByteShelf server with the by
 # ByteShelf from the command line
 
 ByteShelf is a self-hosted file store. Files live on **shelves**: each shelf is its own tree of
-directories and files with its own trash and quota. `byteshelf` is its command line, a dotnet tool.
+directories and files with its own trash and quota. `byteshelf` is its command line.
 
 ## Getting set up
 
 ```bash
-dotnet tool install -g ByteShelf.Cli      # once
+dotnet tool install -g ByteShelf.Cli      # once, or without .NET: updaemon install byteshelf-cli --from github:AdamTovatt/byte-shelf@cli-v
 export BYTESHELF_URL=https://files.example.com/
 export BYTESHELF_KEY=bsk_...              # a shelf key from the shelf's settings in the web UI
 byteshelf whoami                          # the server and the shelves the key reaches

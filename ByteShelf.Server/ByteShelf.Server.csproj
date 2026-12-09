@@ -3,7 +3,7 @@
   <PropertyGroup>
     <AssemblyName>ByteShelf.Server</AssemblyName>
     <Version>4.0.1</Version>
-    <!-- The GitHub release's notes (release.yml), above the list of pull requests it generates. -->
+    <!-- The GitHub release's notes (release-server.yml), above the list of pull requests it generates. -->
     <PackageReleaseNotes>
 **Fixed**
 

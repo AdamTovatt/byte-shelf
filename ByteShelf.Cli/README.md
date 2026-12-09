@@ -1,7 +1,8 @@
 # ByteShelf CLI
 
 `byteshelf` works with a ByteShelf server from a terminal, and with `--mcp` serves the same file
-operations to an agent as an MCP server. It is a dotnet tool built on ByteShelfClient.
+operations to an agent as an MCP server. It is built on ByteShelfClient, and installs as a dotnet tool
+or, on a machine without .NET, as a self-contained build through updaemon.
 
 ```bash
 dotnet tool install -g ByteShelf.Cli
@@ -10,6 +11,17 @@ byteshelf put receipt.pdf receipts:/2026/
 byteshelf ls receipts:/2026
 byteshelf get receipts:/2026/receipt.pdf ~/Downloads
 ```
+
+On a machine without .NET, install it with updaemon 1.2 or later instead, which keeps it updated from
+this repository's `cli-v` releases, each a self-contained build for every
+[platform released](https://github.com/AdamTovatt/byte-shelf/blob/master/DEPLOYMENT.md#releases):
+
+```bash
+updaemon install byteshelf-cli --from github:AdamTovatt/byte-shelf@cli-v
+```
+
+This installs the `byteshelf` command. `updaemon install byteshelf` is the server, whose command is
+`byteshelf-server`.
 
 `byteshelf help` lists every command with its options; this page covers the main ones. A place on a
 shelf is written `shelf:/path`; `shelf` alone is its root. Commands take a path without saying whether it is a file or a directory, as a shell's do.

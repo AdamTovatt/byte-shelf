@@ -5,7 +5,7 @@
     plugin builds and kept under obj, never in the repository. A build takes the one of the machine it is on; a
     publish, which is what the plugin's zip is made of, takes every one, so the zip is for all of them. Each comes
     into ffmpeg/<runtime>/ with its licences (LICENSE.txt) and what it is and where its source is (BUILD.txt). The
-    source is FfmpegSourceAsset, which release.yml fetches with FetchFfmpegSource to attach to each server release.
+    source is FfmpegSourceAsset, which release-server.yml fetches with FetchFfmpegSource to attach to each server release.
     README.md says how to move to a newer build.
   -->
   <PropertyGroup>
