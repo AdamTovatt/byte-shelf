@@ -86,20 +86,9 @@ jobs:
         sha256sum * > SHA256SUMS
         cat SHA256SUMS
 
-    - id: previous
-      uses: ./.github/actions/previous-tag
+    - uses: ./.github/actions/create-release
       with:
+        project: ByteShelf.Server
         prefix: server-v
-
-    # The notes are the csproj's <PackageReleaseNotes>, written with the version they belong to, and
-    # gh appends the pull requests merged since the previous server-v tag below them; with none before
-    # it, the notes are the csproj's alone.
-    - name: Create GitHub release
-      env:
-        GH_TOKEN: ${{ github.token }}
-        PREVIOUS_TAG: ${{ steps.previous.outputs.tag }}
-      run: |
-        dotnet msbuild ByteShelf.Server -getProperty:PackageReleaseNotes > release-notes.md
-        GENERATED=()
-        if [ -n "$PREVIOUS_TAG" ]; then GENERATED=(--generate-notes --notes-start-tag "$PREVIOUS_TAG"); fi
-        gh release create "$GITHUB_REF_NAME" release/* --title "$GITHUB_REF_NAME" --notes-file release-notes.md "${GENERATED[@]}" --verify-tag
+        folder: release
+        latest: auto

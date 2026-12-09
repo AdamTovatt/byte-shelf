@@ -13,12 +13,18 @@ inputs:
     description: The projects the tag releases, separated by spaces, each the folder that holds <project>.csproj.
     required: true
 
+outputs:
+  version:
+    description: The version the tag and every project agree on, for the steps after it to use instead of reading the tag again.
+    value: ${{ steps.verify.outputs.version }}
+
 # The tag and the inputs reach the script through env, never pasted in with ${{ }}, so their text is data to the shell
 # and can never run as a command.
 runs:
   using: composite
   steps:
-  - name: Verify tag version matches csproj
+  - id: verify
+    name: Verify tag version matches csproj
     shell: bash
     env:
       PREFIX: ${{ inputs.prefix }}
@@ -42,3 +48,4 @@ runs:
         fi
         echo "Version check OK: ${PROJECT} ${VERSION}"
       done
+      echo "version=${VERSION}" >> "$GITHUB_OUTPUT"

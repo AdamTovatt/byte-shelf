@@ -15,7 +15,7 @@ in the web UI.
 | `ByteShelf.Plugins.Testing` | What plugins' tests take their makers' files with, by the server's rules: the kinds asked for, once each, within their sizes. Not published. |
 | `byteshelf.client` | The web UI (React, TypeScript, Vite): browse and upload to the shelves you reach; for admins, shelves, users, access, keys and replication. The server serves its build. |
 | `plugins` | The plugins released with the server ([plugins/README.md](plugins/README.md)). |
-| `ByteShelf.Cli` | The `byteshelf` dotnet tool (net10.0): the command line, and with `--mcp` an MCP server for agents. Published as the `ByteShelf.Cli` NuGet tool package. |
+| `ByteShelf.Cli` | The `byteshelf` dotnet tool (net10.0): the command line, and with `--mcp` an MCP server for agents. Published as the `ByteShelf.Cli` NuGet tool package, and as self-contained builds in its `cli-v` GitHub releases, which updaemon installs. |
 | `ByteShelf.Tools` | The file operations the CLI's commands and the MCP tools share, and the MCP tools themselves (net10.0), one copy for both MCP servers: the CLI's over stdio and the server's at `/mcp`. Built into both, not published on its own. |
 | `ByteShelf.Server.Tests`, `ByteShelfCommon.Tests`, `ByteShelfClient.Tests`, `ByteShelf.Cli.Tests`, `plugins/images/server.tests`, `plugins/video/server.tests` | xUnit tests; the server's include the client contract, run against both clients, and the CLI's login against the server, and load `ByteShelf.Server.Tests.Plugin`, a plugin of their own, and the images plugin. |
 

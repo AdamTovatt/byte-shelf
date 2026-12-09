@@ -5,6 +5,8 @@ name: Release CLI
 # with updaemon.json at its root, each built and run on a runner of its own platform, and a SHA256SUMS over them that
 # updaemon checks each download against. The release is never the repository's latest, which must stay the server's
 # for the updaemon installs that take the latest release; updaemon finds the CLI's by its cli-v tag prefix.
+# Values that come from the tag reach the scripts through env, never pasted in with ${{ }}, so the tag's text is data
+# to the shell and can never run as a command.
 on:
   push:
     tags:
@@ -12,20 +14,21 @@ on:
 
 jobs:
   # Checked first, so nothing is built for a mistyped tag.
-  # Values that come from the tag reach the scripts through env, never pasted in with ${{ }}, so the tag's text is
-  # data to the shell and can never run as a command.
   verify:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
     - uses: actions/checkout@v6
 
-    - uses: ./.github/actions/verify-tag-version
+    - id: version
+      uses: ./.github/actions/verify-tag-version
       with:
         prefix: cli-v
         projects: ByteShelf.Cli
 
-  # Single-file, not native AOT: Hosting and ModelContextProtocol are not cleanly AOT-safe. osx-arm64 builds on a
-  # macOS runner so the binary is signed as macOS requires.
+  # Single-file, not native AOT: the MCP server builds its tools' schemas by reflection. osx-arm64 builds on a macOS
+  # runner so the binary is signed as macOS requires.
   build:
     needs: verify
     strategy:
@@ -41,6 +44,7 @@ jobs:
 
     env:
       RID: ${{ matrix.rid }}
+      VERSION: ${{ needs.verify.outputs.version }}
 
     steps:
     - uses: actions/checkout@v6
@@ -59,14 +63,16 @@ jobs:
         (cd publish && zip -qr "../release/byteshelf-cli-${RID}.zip" .)
 
     # The zip is unpacked and the executable its updaemon.json names run on the runner it was built for, the one place
-    # each runtime's runs before a release, and it must report this tag's version. Any of it failing stops the release.
+    # each runtime's runs before a release: it must succeed and report the tag's version. Its output is assigned before
+    # it is compared, so the step's bash -e stops on its exit code too. Any of it failing stops the release.
     - name: Run what was built
       run: |
         CHECK="$(mktemp -d)"
         unzip -q "release/byteshelf-cli-${RID}.zip" -d "$CHECK"
         EXECUTABLE="$CHECK/$(jq -r .executable "$CHECK/updaemon.json")"
         test -x "$EXECUTABLE"
-        test "$("$EXECUTABLE" version)" = "byteshelf ${GITHUB_REF_NAME#cli-v}"
+        OUTPUT="$("$EXECUTABLE" version)"
+        test "$OUTPUT" = "byteshelf ${VERSION}"
 
     - uses: actions/upload-artifact@v4
       with:
@@ -115,20 +121,9 @@ jobs:
         sha256sum byteshelf-cli-*.zip > SHA256SUMS
         cat SHA256SUMS
 
-    - id: previous
-      uses: ./.github/actions/previous-tag
+    - uses: ./.github/actions/create-release
       with:
+        project: ByteShelf.Cli
         prefix: cli-v
-
-    # The notes are the csproj's <PackageReleaseNotes>, written with the version they belong to, and gh appends the
-    # pull requests merged since the previous cli-v tag below them; with none before it, the notes are the csproj's
-    # alone.
-    - name: Create GitHub release
-      env:
-        GH_TOKEN: ${{ github.token }}
-        PREVIOUS_TAG: ${{ steps.previous.outputs.tag }}
-      run: |
-        dotnet msbuild ByteShelf.Cli -getProperty:PackageReleaseNotes > release-notes.md
-        GENERATED=()
-        if [ -n "$PREVIOUS_TAG" ]; then GENERATED=(--generate-notes --notes-start-tag "$PREVIOUS_TAG"); fi
-        gh release create "$GITHUB_REF_NAME" release/* --title "$GITHUB_REF_NAME" --notes-file release-notes.md "${GENERATED[@]}" --latest=false --verify-tag
+        folder: release
+        latest: 'false'

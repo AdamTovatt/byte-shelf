@@ -28,15 +28,13 @@ jobs:
       with:
         dotnet-version: 10.0.x
 
+    # The tag names the package; its version is the one verify-tag-version checks and answers below.
     - name: Parse tag
       id: tag
       run: |
-        TAG="${GITHUB_REF_NAME}"
-        PACKAGE="${TAG%-v*}"
-        VERSION="${TAG##*-v}"
+        PACKAGE="${GITHUB_REF_NAME%-v*}"
         echo "PACKAGE=${PACKAGE}" >> "$GITHUB_OUTPUT"
-        echo "VERSION=${VERSION}" >> "$GITHUB_OUTPUT"
-        echo "Publishing '${PACKAGE}' version ${VERSION}"
+        echo "Publishing '${PACKAGE}'"
 
     # Only the published projects and their own test projects are built, never the solution: the
     # server and its web UI play no part, so the runner needs no Node. That leaves out the client
@@ -60,7 +58,8 @@ jobs:
         echo "Test projects: ${TEST_PROJECTS}"
 
     # Fail fast if any published project disagrees with the tag, so the client pair is never split.
-    - uses: ./.github/actions/verify-tag-version
+    - id: version
+      uses: ./.github/actions/verify-tag-version
       with:
         prefix: ${{ steps.tag.outputs.PACKAGE }}-v
         projects: ${{ steps.projects.outputs.PROJECTS }}
@@ -104,7 +103,7 @@ jobs:
     # --skip-duplicate lets a rerun after a partial failure push only what is missing.
     - name: Publish to NuGet
       env:
-        VERSION: ${{ steps.tag.outputs.VERSION }}
+        VERSION: ${{ steps.version.outputs.version }}
         PROJECTS: ${{ steps.projects.outputs.PROJECTS }}
         NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
       run: |
