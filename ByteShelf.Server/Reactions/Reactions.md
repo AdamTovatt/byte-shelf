@@ -1,7 +1,7 @@
 # Reactions
 
 A reaction marks a file with one of six kinds (`FileReaction`): `love` ❤️, `good` 👍, `bad` 👎, `funny` 😂,
-`toLookAt` 👀 (worth a look later) and `done` ✅ (dealt with). It is never text. Each reactor gives each kind to a
+`toLookAt` 👀 (to look at later) and `done` ✅ (dealt with). It is never text. Each reactor gives each kind to a
 file at most once, so a reaction is the file, the reactor and the kind.
 
 ## Who reacts
@@ -9,9 +9,10 @@ file at most once, so a reaction is the file, the reactor and the kind.
 A reactor is a user or a shelf key: the caller's `ShelfCallerReference`, stored as the typed columns `user_id`
 and `shelf_key_id` (`CallerColumns`), exactly one of them set, each a foreign key that cascades. Reading the
 shelf is enough to react (`ShelfOperation.Read`), so every caller with access may, an add-only key included.
+A replica refuses every change, reactions included ([Replication](../Replication/Replication.md)).
 
-Removing a user or a key removes their reactions, each logged as a removal (`IFileReactionRepository.DeleteOfReactorAsync`,
-called by `UserService.RemoveUserAsync` and `ShelfKeyRemoval`), so a replica removes them too. A grant taken
+Removing a user or a key removes their reactions, each logged as a removal (`file_reaction` is one of the
+`CallerOwnedTables`, [Change log](../ChangeLog/ChangeLog.md)), so a replica removes them too. A grant taken
 away keeps the reactions given under it.
 
 ## Endpoints (`ReactionsController`, under `api/shelves/{shelf}`)
@@ -39,8 +40,7 @@ again is the same row. It goes with the file as plugins' documents do (`IFileOwn
 
 Reacting moves no `updatedAt`: a reaction says something about the file, and is no change to it. Giving or
 taking one back makes its file's shelf's contents stale ([Invalidation](../Invalidation/Invalidation.md)), as
-listings carry the counts: one taken back is a removal, whose file is found from the state the log held of it
-before, or every shelf's contents once the log no longer holds that.
+listings carry the counts: one taken back is a removal, logged with its file as its owner.
 
 Reactions are not among what `ChangeEntityType.ForgetsEarlierStates` forgets: they say nothing of the contents,
 and compaction keeps no more than the newest entry of each anyway.

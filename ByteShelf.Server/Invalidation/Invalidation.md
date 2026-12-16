@@ -53,10 +53,9 @@ A plugin's document about a file makes its shelf's contents stale, as a descript
 its fields and search finds the file by them. So does a reaction to a file, as listings carry the counts. The
 entry names the file, whose shelf the publisher looks up, and makes nothing stale once the file is gone, whose
 purge did. A removal of one (a reaction taken back, a document deleted by `--forget-plugin`, or a replica
-removing what its primary no longer has) names no file, so the publisher reads the file from the last state
-the log holds of the row (`IChangeLogRepository.GetLastStatesAsync`) and makes that file's shelf's contents
-stale; once compaction has dropped that state, every shelf's contents are stale; an entry whose state the log forgot for a newer one
-([Change log](../ChangeLog/ChangeLog.md)) says nothing, as the newer follows it.
+removing what its primary no longer has) has no state, and names its file as its owner instead
+(`ChangeLogEntry.OwnerId`, [Change log](../ChangeLog/ChangeLog.md)). An entry whose state the log forgot for a
+newer one names no file and says nothing, as the newer follows it.
 
 Every constant in `InvalidationResources` needs an entry in the web UI's map from resources to
 queries; a missing one silently stops that resource from refreshing, and a client test checks the

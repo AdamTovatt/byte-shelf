@@ -122,7 +122,7 @@ namespace ByteShelf.Server.Users.Repositories
         /// <inheritdoc />
         public async Task<bool> DeleteAsync(Guid userId, DateTimeOffset deletedAt, IDbSession session)
         {
-            string query = $"DELETE FROM user_account WHERE id = @{nameof(userId)} RETURNING id";
+            string query = $"DELETE FROM user_account WHERE id = @{nameof(userId)}";
             return await _changeLog.DeleteAndLogAsync(ChangeEntityType.User, query, new { userId }, deletedAt, session) > 0;
         }
 

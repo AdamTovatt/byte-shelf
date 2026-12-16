@@ -1,3 +1,4 @@
+using ByteShelf.Server.Access.Repositories;
 using ByteShelf.Server.Reactions.Repositories;
 using ByteShelf.Server.Reactions.Services;
 using ByteShelf.Server.Shared;
@@ -13,6 +14,7 @@ namespace ByteShelf.Server.Reactions
             services.TryAddTimeProvider();
             services.AddScoped<IFileReactionRepository, FileReactionRepository>();
             services.AddScoped<IFileOwnedRows>(provider => provider.GetRequiredService<IFileReactionRepository>());
+            services.AddScoped<ICallerOwnedRows>(provider => provider.GetRequiredService<IFileReactionRepository>());
             services.AddScoped<FileReactionService>();
             return services;
         }

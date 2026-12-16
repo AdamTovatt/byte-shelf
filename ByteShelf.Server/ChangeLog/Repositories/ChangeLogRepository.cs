@@ -18,6 +18,7 @@ namespace ByteShelf.Server.ChangeLog.Repositories
             entity_id AS {nameof(ChangeLogEntity.EntityId)},
             action,
             payload,
+            owner_id AS {nameof(ChangeLogEntity.OwnerId)},
             created_at AS {nameof(ChangeLogEntity.CreatedAt)}";
 
         public ChangeLogRepository(DbDataSource dataSource, IDbSessionFactory sessionFactory)
@@ -26,15 +27,19 @@ namespace ByteShelf.Server.ChangeLog.Repositories
         }
 
         /// <inheritdoc />
-        public async Task AppendAsync<TState>(string entityType, Guid entityId, string action, TState? state, DateTimeOffset at, IDbSession session)
+        public Task AppendAsync<TState>(string entityType, Guid entityId, string action, TState? state, DateTimeOffset at, IDbSession session)
             where TState : class
         {
-            string? payload = state == null ? null : ChangePayload.Serialize(state);
+            return InsertAsync(entityType, entityId, action, state == null ? null : ChangePayload.Serialize(state), ownerId: null, at, session);
+        }
+
+        private static async Task InsertAsync(string entityType, Guid entityId, string action, string? payload, Guid? ownerId, DateTimeOffset at, IDbSession session)
+        {
             DateTimeOffset createdAt = at;
 
             string query = $@"
-                INSERT INTO change_log (entity_type, entity_id, action, payload, created_at)
-                VALUES (@{nameof(entityType)}, @{nameof(entityId)}, @{nameof(action)}, @{nameof(payload)}, @{nameof(createdAt)})";
+                INSERT INTO change_log (entity_type, entity_id, action, payload, owner_id, created_at)
+                VALUES (@{nameof(entityType)}, @{nameof(entityId)}, @{nameof(action)}, @{nameof(payload)}, @{nameof(ownerId)}, @{nameof(createdAt)})";
 
             if (ChangeEntityType.ForgetsEarlierStates(entityType))
             {
@@ -48,29 +53,33 @@ namespace ByteShelf.Server.ChangeLog.Repositories
             }
 
             await session.Connection.ExecuteAsync(
-                query, new { entityType, entityId, action, payload, createdAt }, transaction: session.Transaction);
+                query, new { entityType, entityId, action, payload, ownerId, createdAt }, transaction: session.Transaction);
         }
 
         /// <inheritdoc />
-        public Task<int> DeleteAndLogAsync(string entityType, string deleteReturningIds, object parameters, DateTimeOffset at, IDbSession session)
+        public Task<int> DeleteAndLogAsync(string entityType, string delete, object parameters, DateTimeOffset at, IDbSession session)
         {
-            return DeleteAndLogAsAsync(ChangeAction.Purged, entityType, deleteReturningIds, parameters, at, session);
+            return DeleteAndLogAsAsync(ChangeAction.Purged, entityType, delete, parameters, at, session);
         }
 
         /// <inheritdoc />
-        public Task<int> ReleaseAndLogAsync(string entityType, string deleteReturningIds, object parameters, DateTimeOffset at, IDbSession session)
+        public Task<int> ReleaseAndLogAsync(string entityType, string delete, object parameters, DateTimeOffset at, IDbSession session)
         {
-            return DeleteAndLogAsAsync(ChangeAction.Released, entityType, deleteReturningIds, parameters, at, session);
+            return DeleteAndLogAsAsync(ChangeAction.Released, entityType, delete, parameters, at, session);
         }
 
-        private async Task<int> DeleteAndLogAsAsync(string removal, string entityType, string deleteReturningIds, object parameters, DateTimeOffset at, IDbSession session)
+        private static async Task<int> DeleteAndLogAsAsync(string removal, string entityType, string delete, object parameters, DateTimeOffset at, IDbSession session)
         {
-            List<Guid> deleted = (await session.Connection.QueryAsync<Guid>(
-                deleteReturningIds, parameters, transaction: session.Transaction)).ToList();
+            // Written here from the type, so that no removal of a row another owns can be logged without its owner.
+            string returning = ChangeEntityType.Owned.TryGetValue(entityType, out EntityOwner? owner)
+                ? $"RETURNING id, {owner.OwnedColumn} AS {nameof(RemovedEntity.OwnerId)}"
+                : "RETURNING id";
+            List<RemovedEntity> deleted = (await session.Connection.QueryAsync<RemovedEntity>(
+                $"{delete}\n{returning}", parameters, transaction: session.Transaction)).ToList();
 
-            foreach (Guid id in deleted)
+            foreach (RemovedEntity row in deleted)
             {
-                await AppendAsync<object>(entityType, id, removal, null, at, session);
+                await InsertAsync(entityType, row.Id, removal, payload: null, row.OwnerId, at, session);
             }
 
             return deleted.Count;
@@ -230,37 +239,6 @@ namespace ByteShelf.Server.ChangeLog.Repositories
         }
 
         /// <inheritdoc />
-        public async Task<IReadOnlyDictionary<Guid, string>> GetLastStatesAsync(string entityType, IReadOnlyCollection<Guid> entityIds, IDbSession? session = null)
-        {
-            if (entityIds.Count == 0)
-            {
-                return new Dictionary<Guid, string>();
-            }
-
-            return await UseSessionAsync(async (dbSession) =>
-            {
-                string entityIdsJson = GuidTypeHandler.ToJsonArray(entityIds);
-                string query = $@"
-                    SELECT {SelectColumns}
-                    FROM change_log AS entry
-                    WHERE entity_type = @{nameof(entityType)}
-                      AND entity_id IN (SELECT value FROM json_each(@{nameof(entityIdsJson)}))
-                      AND payload IS NOT NULL
-                      AND NOT EXISTS (
-                          SELECT 1 FROM change_log AS newer
-                          WHERE newer.entity_type = entry.entity_type
-                            AND newer.entity_id = entry.entity_id
-                            AND newer.payload IS NOT NULL
-                            AND newer.sequence > entry.sequence)";
-
-                IEnumerable<ChangeLogEntity> entities = await dbSession.Connection.QueryAsync<ChangeLogEntity>(
-                    query, new { entityType, entityIdsJson }, transaction: dbSession.Transaction);
-
-                return (IReadOnlyDictionary<Guid, string>)entities.ToDictionary(entity => entity.EntityId, entity => entity.Payload!);
-            }, session);
-        }
-
-        /// <inheritdoc />
         public async Task<ChangeLogEntry?> GetBySequenceAsync(long sequence, IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>
@@ -272,6 +250,13 @@ namespace ByteShelf.Server.ChangeLog.Repositories
             }, session);
         }
 
+        /// <summary>A row a <c>DELETE</c> removed: its id, and its owner's for a row another owns.</summary>
+        private sealed class RemovedEntity
+        {
+            public Guid Id { get; set; }
+            public Guid? OwnerId { get; set; }
+        }
+
         internal class ChangeLogEntity
         {
             public long Sequence { get; set; }
@@ -279,6 +264,7 @@ namespace ByteShelf.Server.ChangeLog.Repositories
             public Guid EntityId { get; set; }
             public string Action { get; set; } = string.Empty;
             public string? Payload { get; set; }
+            public Guid? OwnerId { get; set; }
             public DateTimeOffset CreatedAt { get; set; }
 
             public ChangeLogEntry ToDomain()
@@ -290,6 +276,7 @@ namespace ByteShelf.Server.ChangeLog.Repositories
                     EntityId = EntityId,
                     Action = Action,
                     Payload = Payload,
+                    OwnerId = OwnerId,
                     CreatedAt = CreatedAt,
                 };
             }

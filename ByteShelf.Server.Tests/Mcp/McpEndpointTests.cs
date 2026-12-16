@@ -26,6 +26,9 @@ namespace ByteShelf.Server.Tests.Mcp
             "download_deleted", "download_file", "find_duplicates", "get_info", "list_directory", "list_links", "list_shelves", "list_trash", "list_tree", "revoke_link", "search_files", "share", "shelf_info",
         };
 
+        /// <summary>Tools reading is enough for that still change the shelf, which a replica therefore never offers.</summary>
+        private static readonly string[] ReactingTools = { "react" };
+
         private static readonly string[] AddTools = { "create_directory", "create_upload_link", "upload_file" };
 
         private static readonly string[] WriteTools = { "delete", "empty_trash", "move", "restore", "set_description" };
@@ -56,9 +59,9 @@ namespace ByteShelf.Server.Tests.Mcp
 
             IEnumerable<string> expected = permission switch
             {
-                ShelfPermission.Read => ReadTools,
-                ShelfPermission.AddOnly => ReadTools.Concat(AddTools),
-                _ => ReadTools.Concat(AddTools).Concat(WriteTools),
+                ShelfPermission.Read => ReadTools.Concat(ReactingTools),
+                ShelfPermission.AddOnly => ReadTools.Concat(ReactingTools).Concat(AddTools),
+                _ => ReadTools.Concat(ReactingTools).Concat(AddTools).Concat(WriteTools),
             };
             Assert.Equal(expected.Order(StringComparer.Ordinal), tools.Select(tool => tool.Name).Order(StringComparer.Ordinal));
         }
@@ -88,7 +91,7 @@ namespace ByteShelf.Server.Tests.Mcp
 
             IList<McpClientTool> tools = await client.ListToolsAsync();
 
-            Assert.Equal(ReadTools.Concat(AddTools).Order(StringComparer.Ordinal), tools.Select(tool => tool.Name).Order(StringComparer.Ordinal));
+            Assert.Equal(ReadTools.Concat(ReactingTools).Concat(AddTools).Order(StringComparer.Ordinal), tools.Select(tool => tool.Name).Order(StringComparer.Ordinal));
         }
 
         [Fact]
@@ -150,7 +153,7 @@ namespace ByteShelf.Server.Tests.Mcp
         }
 
         [Fact]
-        public async Task ListTools_OnAReplica_OffersOnlyTheReadingToolsAndSaysWhy()
+        public async Task ListTools_OnAReplica_OffersOnlyTheReadingToolsThatChangeNothingAndSaysWhy()
         {
             string secret = await CreateKeyAsync("docs", ShelfPermission.ReadWrite);
             await TestReplicas.MarkAsReplicaAsync(_host.Services);
@@ -444,6 +447,45 @@ namespace ByteShelf.Server.Tests.Mcp
             Assert.Equal("Moved /a.txt to /archive/a.txt", TextOf(moved));
             Assert.Equal("Moved /b.txt to /archive/b.txt", TextOf(intoDirectory));
             Assert.Equal("Described /archive/a.txt", TextOf(described));
+        }
+
+        [Fact]
+        public async Task CallTool_ReactWithAReadKey_GivesTheKeysReactionOrSaysWhyNot()
+        {
+            await StoreAsync("/a.txt", Encoding.UTF8.GetBytes("a"), "text/plain");
+            await using McpClient client = await ConnectAsync(await CreateKeyAsync("docs", ShelfPermission.Read));
+
+            CallToolResult given = await client.CallToolAsync("react", new Dictionary<string, object?> { ["paths"] = new[] { "/a.txt", "/missing.txt" }, ["reaction"] = "toLookAt" });
+
+            string[] givenLines = TextOf(given).Split(Environment.NewLine);
+            Assert.Equal("Gave 👀 toLookAt to /a.txt  👀 1 (yours)", givenLines[0]);
+            Assert.StartsWith("Did not react to /missing.txt: ", givenLines[1], StringComparison.Ordinal);
+            Assert.EndsWith("(not_found)", givenLines[1], StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public async Task CallTool_ReactTakingBackWithAReadKey_TakesTheKeysReactionBack()
+        {
+            await StoreAsync("/a.txt", Encoding.UTF8.GetBytes("a"), "text/plain");
+            await using McpClient client = await ConnectAsync(await CreateKeyAsync("docs", ShelfPermission.Read));
+            await client.CallToolAsync("react", new Dictionary<string, object?> { ["paths"] = new[] { "/a.txt" }, ["reaction"] = "toLookAt" });
+
+            CallToolResult takenBack = await client.CallToolAsync("react", new Dictionary<string, object?> { ["paths"] = new[] { "/a.txt" }, ["reaction"] = "toLookAt", ["takeBack"] = true });
+
+            Assert.Equal("Took back 👀 toLookAt from /a.txt", TextOf(takenBack));
+            Assert.Empty((await _host.AdminClient.GetFromJsonAsync<IReadOnlyList<GivenReaction>>("/api/shelves/docs/files/reactions?path=/a.txt"))!);
+        }
+
+        [Fact]
+        public async Task CallTool_ReactWithAKindThereIsNot_SaysWhichThereAre()
+        {
+            await StoreAsync("/a.txt", Encoding.UTF8.GetBytes("a"), "text/plain");
+            await using McpClient client = await ConnectAsync(await CreateKeyAsync("docs", ShelfPermission.Read));
+
+            CallToolResult result = await client.CallToolAsync("react", new Dictionary<string, object?> { ["paths"] = new[] { "/a.txt" }, ["reaction"] = "meh" });
+
+            Assert.Equal(true, result.IsError);
+            Assert.Contains($"'meh' is none of the reactions: {TextFormat.ReactionKinds}.", TextOf(result), StringComparison.Ordinal);
         }
 
         [Fact]

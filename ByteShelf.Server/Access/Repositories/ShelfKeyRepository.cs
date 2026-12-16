@@ -94,7 +94,7 @@ namespace ByteShelf.Server.Access.Repositories
         /// <inheritdoc />
         public async Task<bool> DeleteByIdAsync(Guid id, DateTimeOffset deletedAt, IDbSession session)
         {
-            string query = $"DELETE FROM shelf_key WHERE id = @{nameof(id)} RETURNING id";
+            string query = $"DELETE FROM shelf_key WHERE id = @{nameof(id)}";
             return await _changeLog.DeleteAndLogAsync(ChangeEntityType.ShelfKey, query, new { id }, deletedAt, session) > 0;
         }
 

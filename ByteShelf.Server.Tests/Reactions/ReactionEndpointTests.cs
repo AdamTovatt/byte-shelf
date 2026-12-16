@@ -12,12 +12,13 @@ namespace ByteShelf.Server.Tests.Reactions
     public sealed class ReactionEndpointTests : IAsyncLifetime
     {
         private ServerTestHost _host = null!;
+        private ShelfFile _file = null!;
 
         public async Task InitializeAsync()
         {
             _host = await ServerTestHost.StartAsync();
             await _host.CreateShelfAsync("docs");
-            await _host.PutAsAdminAsync("docs", "/a.txt", "a"u8.ToArray(), "text/plain");
+            _file = await _host.PutAsAdminAsync("docs", "/a.txt", "a"u8.ToArray(), "text/plain");
         }
 
         public async Task DisposeAsync()
@@ -70,7 +71,7 @@ namespace ByteShelf.Server.Tests.Reactions
         }
 
         [Fact]
-        public async Task DeleteKey_KeyThatReacted_LogsTheRemovalOfEachReaction()
+        public async Task DeleteKey_KeyThatReacted_LogsTheRemovalOfEachReactionWithItsFile()
         {
             CreatedShelfKey created = await _host.CreateKeyAsync("docs", ShelfPermission.Read);
             using HttpClient key = _host.CreateKeyClient(created.Secret);
@@ -81,11 +82,11 @@ namespace ByteShelf.Server.Tests.Reactions
 
             Assert.Empty(await GetReactionsAsync(_host.AdminClient));
             await using IDbSession session = await _host.TestRoot.SessionFactory.CreateSessionAsync();
-            Assert.Equal(2, await TestQueries.CountAsync(session, $"change_log WHERE entity_type = '{ChangeEntityType.FileReaction}' AND payload IS NULL"));
+            Assert.Equal(2, await TestQueries.CountAsync(session, $"change_log WHERE entity_type = '{ChangeEntityType.FileReaction}' AND payload IS NULL AND owner_id = '{_file.Id:D}'"));
         }
 
         [Fact]
-        public async Task DeleteUser_UserWhoReacted_LogsTheRemovalOfTheirReaction()
+        public async Task DeleteUser_UserWhoReacted_LogsTheRemovalOfTheirReactionWithItsFile()
         {
             await _host.GrantMemberAsync("docs", ShelfAccessPermission.Read);
             using HttpClient member = await _host.CreateSignedInClientAsync(ServerTestHost.MemberEmail);
@@ -96,7 +97,7 @@ namespace ByteShelf.Server.Tests.Reactions
 
             Assert.Equal([CallerKind.User], (await GetReactionsAsync(_host.AdminClient)).Select(given => given.ReactorKind));
             await using IDbSession session = await _host.TestRoot.SessionFactory.CreateSessionAsync();
-            Assert.Equal(1, await TestQueries.CountAsync(session, $"change_log WHERE entity_type = '{ChangeEntityType.FileReaction}' AND payload IS NULL"));
+            Assert.Equal(1, await TestQueries.CountAsync(session, $"change_log WHERE entity_type = '{ChangeEntityType.FileReaction}' AND payload IS NULL AND owner_id = '{_file.Id:D}'"));
         }
 
         private static async Task<IReadOnlyList<GivenReaction>> GetReactionsAsync(HttpClient client)

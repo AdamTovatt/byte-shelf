@@ -70,6 +70,30 @@ namespace ByteShelf.Cli.Tests
             Assert.DoesNotContain("metadata", info, StringComparison.Ordinal);
         }
 
+        [Fact]
+        public void Info_ReactorsTheServerDoesNotName_ReadAsAKeyOrAUser()
+        {
+            GivenReaction[] reactions =
+            [
+                new GivenReaction { Reaction = FileReaction.Good, ReactorKind = CallerKind.Key, Mine = false, GivenAt = DateTimeOffset.UnixEpoch },
+                new GivenReaction { Reaction = FileReaction.Good, ReactorKind = CallerKind.User, Mine = true, GivenAt = DateTimeOffset.UnixEpoch },
+            ];
+
+            string info = TextFormat.Info(Entry.Of(Video), new FileMetadata { Readable = true, ReadAt = DateTimeOffset.UnixEpoch }, reactions);
+
+            Assert.Contains("reactions    👍 good  a key, a user (you)", info, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Reactions_TakingBackRefused_SaysItDidNotTakeItBackAndWhy()
+        {
+            ReactionResult refused = new ReactionResult { Path = "/a.txt", Error = new ErrorResponse { Message = "There is no file '/a.txt' on this shelf.", Code = "not_found" } };
+
+            string answer = TextFormat.Reactions([refused], FileReaction.Done, given: false);
+
+            Assert.Equal("Did not take back the reaction to /a.txt: There is no file '/a.txt' on this shelf. (not_found)", answer);
+        }
+
         private static ShelfFile File(bool encrypted)
         {
             return new ShelfFile

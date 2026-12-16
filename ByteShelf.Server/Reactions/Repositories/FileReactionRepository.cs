@@ -132,17 +132,19 @@ namespace ByteShelf.Server.Reactions.Repositories
         }
 
         /// <inheritdoc />
-        public async Task<int> DeleteOfReactorAsync(ShelfCallerReference reactor, DateTimeOffset at, IDbSession session)
+        public string Table => "file_reaction";
+
+        /// <inheritdoc />
+        public async Task DeleteOfCallerAsync(ShelfCallerReference caller, DateTimeOffset at, IDbSession session)
         {
-            CallerColumns columns = CallerColumns.Of(reactor);
+            CallerColumns columns = CallerColumns.Of(caller);
             Guid? userId = columns.UserId;
             Guid? keyId = columns.KeyId;
             string query = $@"
                 DELETE FROM file_reaction
-                WHERE {CallerColumns.MatchSql("user_id", "shelf_key_id", nameof(userId), nameof(keyId))}
-                RETURNING id";
+                WHERE {CallerColumns.MatchSql("user_id", "shelf_key_id", nameof(userId), nameof(keyId))}";
 
-            return await _changeLog.DeleteAndLogAsync(ChangeEntityType.FileReaction, query, new { userId, keyId }, at, session);
+            await _changeLog.DeleteAndLogAsync(ChangeEntityType.FileReaction, query, new { userId, keyId }, at, session);
         }
 
         /// <inheritdoc />
@@ -155,7 +157,7 @@ namespace ByteShelf.Server.Reactions.Repositories
         /// <inheritdoc />
         public async Task<bool> DeleteByIdAsync(Guid id, DateTimeOffset at, IDbSession session)
         {
-            string query = $"DELETE FROM file_reaction WHERE id = @{nameof(id)} RETURNING id";
+            string query = $"DELETE FROM file_reaction WHERE id = @{nameof(id)}";
             return await _changeLog.DeleteAndLogAsync(ChangeEntityType.FileReaction, query, new { id }, at, session) > 0;
         }
 

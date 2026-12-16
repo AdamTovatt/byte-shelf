@@ -506,6 +506,100 @@ namespace ByteShelf.Cli.Tests
         }
 
         [Fact]
+        public async Task React_SeveralFiles_GivesEachAndPrintsALinePerFile()
+        {
+            await UploadAsync("/a.txt", "a");
+            await UploadAsync("/b/c.txt", "c");
+
+            CliRun run = await RunAsync("react", "docs:/a.txt", "/b/c.txt", "/missing.txt", "TOLOOKAT");
+
+            Assert.Equal((CliApp.Failed, "1 of 3 refused."), (run.ExitCode, run.Error));
+            Assert.Equal(
+                new[] { "Gave 👀 toLookAt to /a.txt  👀 1 (yours)", "Gave 👀 toLookAt to /b/c.txt  👀 1 (yours)", "Did not react to /missing.txt: There is no file '/missing.txt' on this shelf. (not_found)" },
+                run.Output.Split(Environment.NewLine));
+            Assert.Equal(FileReaction.ToLookAt, Assert.Single((await Docs.GetFileAsync("/b/c.txt")).Reactions!).Reaction);
+        }
+
+        [Fact]
+        public async Task Unreact_TakesBackOnlyYours()
+        {
+            await UploadAsync("/a.txt", "a");
+            await (await _clients.OtherUserAsync("Bea", "docs")).SetReactionsAsync(SetReactionsRequest.ForPaths(new[] { "/a.txt" }, FileReaction.Done, given: true));
+            await RunAsync("react", "docs:/a.txt", "done");
+
+            CliRun run = await RunAsync("unreact", "docs:/a.txt", "done");
+
+            Assert.Equal((CliApp.Succeeded, "Took back ✅ done from /a.txt  ✅ 1"), (run.ExitCode, run.Output));
+            ReactionCount left = Assert.Single((await Docs.GetFileAsync("/a.txt")).Reactions!);
+            Assert.Equal((1, false), (left.Count, left.Mine));
+        }
+
+        [Fact]
+        public async Task React_Json_PrintsEachFilesResult()
+        {
+            await UploadAsync("/a.txt", "a");
+
+            CliRun run = await RunAsync("react", "docs:/a.txt", "love", "--json");
+
+            ReactionResult result = Assert.Single(JsonSerializer.Deserialize(run.Output, ByteShelfJsonContext.Default.IReadOnlyListReactionResult)!);
+            Assert.Equal(("/a.txt", FileReaction.Love), (result.Path, Assert.Single(result.File!.Reactions!).Reaction));
+        }
+
+        [Theory]
+        [InlineData("docs:/a.txt")]
+        [InlineData("love")]
+        public async Task React_NoFileOrNoReaction_FailsAsMisuse(string word)
+        {
+            await UploadAsync("/a.txt", "a");
+
+            CliRun run = await RunAsync("react", word);
+
+            Assert.Equal((CliApp.Misused, $"Give the files' <shelf>:<path> and the reaction, one of {TextFormat.ReactionKinds}."), (run.ExitCode, run.Error));
+            Assert.Null((await Docs.GetFileAsync("/a.txt")).Reactions);
+        }
+
+        [Fact]
+        public async Task React_AKindThereIsNot_FailsAsMisuseNamingTheKinds()
+        {
+            await UploadAsync("/a.txt", "a");
+
+            CliRun run = await RunAsync("react", "docs:/a.txt", "meh");
+
+            Assert.Equal((CliApp.Misused, $"'meh' is none of the reactions: {TextFormat.ReactionKinds}."), (run.ExitCode, run.Error));
+        }
+
+        [Fact]
+        public async Task Find_ReactionAndMyReaction_FindAnyonesOrOnlyYours()
+        {
+            await UploadAsync("/a.txt", "a");
+            await UploadAsync("/b.txt", "b");
+            await UploadAsync("/c.txt", "c");
+            await (await _clients.OtherUserAsync("Bea", "docs")).SetReactionsAsync(SetReactionsRequest.ForPaths(new[] { "/b.txt" }, FileReaction.Good, given: true));
+            await RunAsync("react", "docs:/a.txt", "good");
+
+            CliRun anyones = await RunAsync("find", "docs", "--reaction", "good");
+            CliRun yours = await RunAsync("find", "docs", "--my-reaction", "good");
+
+            Assert.Equal(new[] { "/a.txt", "/b.txt" }, anyones.Output.Split(Environment.NewLine).Select(line => line.Split("  ")[0]));
+            Assert.Equal(new[] { "/a.txt" }, yours.Output.Split(Environment.NewLine).Select(line => line.Split("  ")[0]));
+            Assert.EndsWith("👍 1 (yours)", yours.Output, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public async Task Stat_AFileWithReactions_PrintsWhoGaveEachKind()
+        {
+            await UploadAsync("/a.txt", "a");
+            await (await _clients.OtherUserAsync("Bea", "docs")).SetReactionsAsync(SetReactionsRequest.ForPaths(new[] { "/a.txt" }, FileReaction.Funny, given: true));
+            await RunAsync("react", "docs:/a.txt", "love");
+            await RunAsync("react", "docs:/a.txt", "funny");
+
+            CliRun run = await RunAsync("stat", "docs:/a.txt");
+
+            string[] expected = ["reactions    ❤️ love  Admin (you)", "             😂 funny  Bea, Admin (you)"];
+            Assert.Contains(string.Join(Environment.NewLine, expected), run.Output, StringComparison.Ordinal);
+        }
+
+        [Fact]
         public async Task Share_WithExpires_PrintsTheLinkThenWhenItRunsOut()
         {
             await UploadAsync("/a.txt", "a");

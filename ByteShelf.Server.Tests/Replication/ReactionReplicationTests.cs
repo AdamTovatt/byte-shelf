@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using ByteShelf.Server.ChangeLog.Models;
+using ByteShelf.Server.ChangeLog.Repositories;
 using ByteShelf.Server.Storage.Services;
 using ByteShelf.Server.Storage.Repositories;
 using ByteShelf.Server.Tests.TestUtilities;
@@ -46,6 +47,24 @@ namespace ByteShelf.Server.Tests.Replication
             await TestReactions.ReactAsync(pair.Primary.AdminClient, "docs", "/a.txt", FileReaction.Love, given: false);
             await pair.SyncAsync();
             Assert.Equal(["done 1 mine"], await CountsOnReplicaAsync(pair, "/a.txt"));
+        }
+
+        /// <summary>As the primary did, so that the replica's web UI knows which shelf went stale.</summary>
+        [Fact]
+        public async Task Sync_ReactionTakenBackOnThePrimary_IsLoggedOnTheReplicaWithItsFile()
+        {
+            ReplicationPair pair = await StartAsync();
+            ShelfFile file = await pair.PutOnPrimaryAsync("docs", "/a.txt", "a");
+            await TestReactions.ReactAsync(pair.Primary.AdminClient, "docs", "/a.txt", FileReaction.Love);
+            await pair.PairAsync();
+            await pair.SyncAsync();
+
+            await TestReactions.ReactAsync(pair.Primary.AdminClient, "docs", "/a.txt", FileReaction.Love, given: false);
+            await pair.SyncAsync();
+
+            ChangeLogEntry takenBack = (await pair.Replica.Services.InTransactionAsync((provider, session) => provider.GetRequiredService<IChangeLogRepository>().GetAfterAsync(0, 1000, session)))
+                .Last(entry => entry.EntityType == ChangeEntityType.FileReaction);
+            Assert.Equal((ChangeAction.Purged, file.Id), (takenBack.Action, takenBack.OwnerId));
         }
 
         [Fact]

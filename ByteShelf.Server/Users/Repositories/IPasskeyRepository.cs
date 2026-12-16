@@ -1,3 +1,4 @@
+using ByteShelf.Server.Access.Repositories;
 using ByteShelf.Server.Users.Models;
 using EasyReasy.Database;
 
@@ -7,7 +8,7 @@ namespace ByteShelf.Server.Users.Repositories
     /// The <c>passkey</c> table. Every write to a passkey logs it in the caller's transaction; recording a
     /// sign-in does not, since the sign count and last use are this server's own.
     /// </summary>
-    public interface IPasskeyRepository
+    public interface IPasskeyRepository : ICallerOwnedRows
     {
         /// <summary>The passkey with <paramref name="credentialId"/>, whoever's it is; null when there is none.</summary>
         Task<StoredPasskey?> GetByCredentialIdAsync(string credentialId);
@@ -25,9 +26,6 @@ namespace ByteShelf.Server.Users.Repositories
 
         /// <summary>Removes the user's passkey; false when they have no such passkey.</summary>
         Task<bool> DeleteAsync(Guid userId, Guid passkeyId, DateTimeOffset at, IDbSession session);
-
-        /// <summary>Removes every passkey of the user, for deleting them.</summary>
-        Task DeleteForUserAsync(Guid userId, DateTimeOffset at, IDbSession session);
 
         /// <summary>
         /// Writes back the sign count a sign-in verified, unless one verified at the same time wrote a higher

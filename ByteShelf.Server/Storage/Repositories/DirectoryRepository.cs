@@ -489,7 +489,7 @@ namespace ByteShelf.Server.Storage.Repositories
         /// <inheritdoc />
         public async Task PurgeForShelfAsync(Guid shelfId, DateTimeOffset purgedAt, IDbSession session)
         {
-            string query = $"DELETE FROM directory WHERE shelf_id = @{nameof(shelfId)} RETURNING id";
+            string query = $"DELETE FROM directory WHERE shelf_id = @{nameof(shelfId)}";
             await _changeLog.DeleteAndLogAsync(ChangeEntityType.Directory, query, new { shelfId }, purgedAt, session);
         }
 

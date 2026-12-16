@@ -110,7 +110,7 @@ namespace ByteShelf.Server.Metadata.Repositories
             await _changeLog.AppendAsync(ChangeEntityType.ObjectMetadata, metadata.Id, action, metadata, at, session);
         }
 
-        private const string DeleteByIdSql = "DELETE FROM object_metadata WHERE id = @id RETURNING id";
+        private const string DeleteByIdSql = "DELETE FROM object_metadata WHERE id = @id";
 
         /// <inheritdoc />
         public async Task<bool> DeleteByIdAsync(Guid id, DateTimeOffset at, IDbSession session)

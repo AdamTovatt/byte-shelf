@@ -4,7 +4,7 @@ using EasyReasy.Database;
 namespace ByteShelf.Server.Access.Repositories
 {
     /// <summary>The <c>shelf_grant</c> table. Every write logs the change in the caller's transaction.</summary>
-    public interface IShelfGrantRepository
+    public interface IShelfGrantRepository : ICallerOwnedRows
     {
         /// <summary>The user's grant on the shelf, or null when they have none.</summary>
         Task<ShelfGrant?> GetAsync(Guid shelfId, Guid userId, IDbSession? session = null);
@@ -25,9 +25,6 @@ namespace ByteShelf.Server.Access.Repositories
 
         /// <summary>Removes every grant on the shelf, for deleting it.</summary>
         Task DeleteForShelfAsync(Guid shelfId, DateTimeOffset deletedAt, IDbSession session);
-
-        /// <summary>Removes every grant the user holds, for deleting them.</summary>
-        Task DeleteForUserAsync(Guid userId, DateTimeOffset deletedAt, IDbSession session);
 
         /// <summary>
         /// Writes a grant as a primary's change log holds it, logged as <paramref name="action"/>. A

@@ -28,7 +28,7 @@ namespace ByteShelf.Tools.Mcp
             {ByteShelfMcpTools.InlineImageKinds} image of up to 1 MiB as an image you can see.
             """;
 
-        private const string FromSharing = """
+        private const string FromSharing = $"""
             share makes a link to a file or a folder that anyone can open without signing in, for 24
             hours or the time asked for (at most 7 days). A file's link answers the file itself, to
             fetch anything else, or with opens set to page a page that shows it with a Download
@@ -53,8 +53,13 @@ namespace ByteShelf.Tools.Mcp
             describing it; describe one you cannot read (encrypted, too large) from its name, its path
             and what get_info says about it, and say no more than those tell.
 
+            Reacting: react gives files a reaction as you, or takes yours back, to mark them for anyone
+            reading the shelf and find them again: {ReactionNames.WithMeanings}. Reading a shelf is
+            enough to react on it. Listings and get_info show how many gave each kind and whether you did, and
+            get_info who; search_files finds files by reaction (anyone's) or myReaction (yours).
+
             Changing: move renames or moves files and directories and never overwrites. move and
-            set_description take a list, so one call tidies many entries (a list of one for a single
+            set_description take a list, as react does, so one call tidies many entries (a list of one for a single
             entry): each item is applied on its own, in order, and the answer says for each whether it
             was done or why it was refused; a refused one undoes nothing. delete moves a file or
             directory to the trash; list_trash shows what can come back, restore brings a deletion back, and

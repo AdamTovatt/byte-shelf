@@ -1,5 +1,6 @@
 import { DropdownOptionRow, Icon, IconButton, Popover, iconMap } from '../ui';
 import { anySearchFilter, type SearchFilters } from '../lib/searchFilters';
+import { ReactionRow } from './ReactionChips';
 
 interface SearchOptionsProps {
   filters: SearchFilters;
@@ -28,8 +29,32 @@ export function SearchOptions({ filters, onChange }: SearchOptionsProps) {
       <div role="group" aria-label="Search options" className="min-w-52 p-1">
         <SearchToggle label="Duplicates only" on={filters.duplicates} onToggle={() => onChange({ ...filters, duplicates: !filters.duplicates })} />
         <SearchToggle label="No description" on={filters.undescribed} onToggle={() => onChange({ ...filters, undescribed: !filters.undescribed })} />
+        <ReactionFilter filters={filters} onChange={onChange} />
       </div>
     </Popover>
+  );
+}
+
+/**
+ * The reaction filter: a kind to pick, which picked again lets go, and once one is, whether only the reader's
+ * own count.
+ */
+function ReactionFilter({ filters, onChange }: SearchOptionsProps) {
+  const { reaction, reactionMine } = filters;
+  return (
+    <>
+      <ReactionRow
+        label="Reaction"
+        pressed={(kind) => kind === reaction}
+        onPick={(kind) => {
+          const off = kind === reaction;
+          onChange({ ...filters, reaction: off ? null : kind, reactionMine: off ? false : reactionMine });
+        }}
+        nameOf={(kind) => `Reaction ${kind.label}`}
+        className="border-t border-border px-1 pt-1"
+      />
+      {reaction && <SearchToggle label="Only mine" on={reactionMine} onToggle={() => onChange({ ...filters, reactionMine: !reactionMine })} />}
+    </>
   );
 }
 

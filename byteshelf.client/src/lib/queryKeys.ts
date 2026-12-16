@@ -29,6 +29,7 @@ export const queryKeys = {
     duplicates: (shelf: string, under: string, criteria: SearchCriteria) => ['shelfContents', shelf, 'duplicates', under, criteria] as const,
     metadata: (shelf: string, id: string) => ['shelfContents', shelf, 'metadata', id] as const,
     pluginDocuments: (shelf: string, id: string) => ['shelfContents', shelf, 'pluginDocuments', id] as const,
+    reactions: (shelf: string, id: string) => ['shelfContents', shelf, 'reactions', id] as const,
   },
   shelfAccess: {
     root: ['shelfAccess'] as const,

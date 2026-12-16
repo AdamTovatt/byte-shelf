@@ -103,7 +103,7 @@ namespace ByteShelf.Server.Access.Repositories
         /// <inheritdoc />
         public async Task<bool> DeleteAsync(Guid shelfId, Guid keyId, DateTimeOffset deletedAt, IDbSession session)
         {
-            string query = $"DELETE FROM shelf_key_grant WHERE key_id = @{nameof(keyId)} AND shelf_id = @{nameof(shelfId)} RETURNING id";
+            string query = $"DELETE FROM shelf_key_grant WHERE key_id = @{nameof(keyId)} AND shelf_id = @{nameof(shelfId)}";
             return await _changeLog.DeleteAndLogAsync(ChangeEntityType.ShelfKeyGrant, query, new { keyId, shelfId }, deletedAt, session) > 0;
         }
 
@@ -115,22 +115,24 @@ namespace ByteShelf.Server.Access.Repositories
             string keysQuery = $"SELECT key_id FROM shelf_key_grant WHERE shelf_id = @{nameof(shelfId)}";
             List<Guid> keyIds = (await session.Connection.QueryAsync<Guid>(keysQuery, new { shelfId }, transaction: session.Transaction)).ToList();
 
-            string query = $"DELETE FROM shelf_key_grant WHERE shelf_id = @{nameof(shelfId)} RETURNING id";
+            string query = $"DELETE FROM shelf_key_grant WHERE shelf_id = @{nameof(shelfId)}";
             await _changeLog.DeleteAndLogAsync(ChangeEntityType.ShelfKeyGrant, query, new { shelfId }, deletedAt, session);
             return keyIds;
         }
 
         /// <inheritdoc />
-        public async Task DeleteForKeyAsync(Guid keyId, DateTimeOffset deletedAt, IDbSession session)
+        public string Table => "shelf_key_grant";
+
+        /// <inheritdoc />
+        public Task DeleteOfCallerAsync(ShelfCallerReference caller, DateTimeOffset at, IDbSession session)
         {
-            string query = $"DELETE FROM shelf_key_grant WHERE key_id = @{nameof(keyId)} RETURNING id";
-            await _changeLog.DeleteAndLogAsync(ChangeEntityType.ShelfKeyGrant, query, new { keyId }, deletedAt, session);
+            return _changeLog.DeleteOfCallerAsync(ChangeEntityType.ShelfKeyGrant, Table, "key_id", ShelfCallerKind.Key, caller, at, session);
         }
 
         /// <inheritdoc />
         public async Task UpsertReplicatedAsync(ShelfKeyGrant grant, string action, DateTimeOffset at, IDbSession session)
         {
-            string asideQuery = "DELETE FROM shelf_key_grant WHERE key_id = @KeyId AND shelf_id = @ShelfId AND id <> @Id RETURNING id";
+            string asideQuery = "DELETE FROM shelf_key_grant WHERE key_id = @KeyId AND shelf_id = @ShelfId AND id <> @Id";
             await _changeLog.DeleteAndLogAsync(ChangeEntityType.ShelfKeyGrant, asideQuery, new { grant.KeyId, grant.ShelfId, grant.Id }, at, session);
 
             await session.Connection.ExecuteAsync(UpsertReplicatedSql, Parameters(grant), transaction: session.Transaction);
@@ -140,7 +142,7 @@ namespace ByteShelf.Server.Access.Repositories
         /// <inheritdoc />
         public async Task<bool> DeleteByIdAsync(Guid id, DateTimeOffset deletedAt, IDbSession session)
         {
-            string query = $"DELETE FROM shelf_key_grant WHERE id = @{nameof(id)} RETURNING id";
+            string query = $"DELETE FROM shelf_key_grant WHERE id = @{nameof(id)}";
             return await _changeLog.DeleteAndLogAsync(ChangeEntityType.ShelfKeyGrant, query, new { id }, deletedAt, session) > 0;
         }
 

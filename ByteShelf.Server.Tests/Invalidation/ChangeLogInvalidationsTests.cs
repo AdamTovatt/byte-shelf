@@ -9,6 +9,7 @@ using ByteShelf.Server.Reactions.Models;
 using ByteShelf.Server.Storage.Models;
 using ByteShelf.Server.Tests.TestUtilities;
 using ByteShelfCommon;
+using EasyReasy.Database.Mapping;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -110,7 +111,7 @@ namespace ByteShelf.Server.Tests.Invalidation
             FilePluginMetadata document = FilePluginMetadata.Of("p", Guid.NewGuid(), 1, PluginDocument.Parse("{}"));
             ChangeLogEntry entry = Entry(ChangeEntityType.FilePluginMetadata, ChangePayload.Serialize(document));
 
-            Assert.Equal(document.FileId, ChangeLogInvalidations.FileOf(entry.EntityType, entry.Payload));
+            Assert.Equal(document.FileId, ChangeLogInvalidations.FileOf(entry));
             Assert.Equal(
                 new[] { Event(InvalidationResources.ShelfContents, ShelfId) },
                 ChangeLogInvalidations.For(entry, ShelfId));
@@ -124,12 +125,24 @@ namespace ByteShelf.Server.Tests.Invalidation
             Assert.Empty(For(Entry(ChangeEntityType.FilePluginMetadata, ChangePayload.Serialize(document))));
         }
 
-        [Fact]
-        public void For_PurgedDocumentAboutAFile_MakesEveryShelfsContentsStale()
+        [Theory]
+        [InlineData(ChangeEntityType.FilePluginMetadata)]
+        [InlineData(ChangeEntityType.FileReaction)]
+        public void For_RemovalOfARowAFileOwns_MakesItsOwnersShelfsContentsStale(string entityType)
         {
-            Assert.Equal(
-                new[] { Event(InvalidationResources.ShelfContents) },
-                For(Entry(ChangeEntityType.FilePluginMetadata, payload: null, action: ChangeAction.Purged)));
+            Guid fileId = Guid.NewGuid();
+            ChangeLogEntry removed = Entry(entityType, payload: null, action: ChangeAction.Purged, ownerId: fileId);
+
+            Assert.Equal(fileId, ChangeLogInvalidations.FileOf(removed));
+            Assert.Equal(new[] { Event(InvalidationResources.ShelfContents, ShelfId) }, ChangeLogInvalidations.For(removed, ShelfId));
+        }
+
+        [Theory]
+        [InlineData(ChangeEntityType.FilePluginMetadata)]
+        [InlineData(ChangeEntityType.FileReaction)]
+        public void For_RemovalOfARowAFileThatIsGoneOwned_MakesNothingStale(string entityType)
+        {
+            Assert.Empty(For(Entry(entityType, payload: null, action: ChangeAction.Purged, ownerId: Guid.NewGuid())));
         }
 
         [Theory]
@@ -139,7 +152,7 @@ namespace ByteShelf.Server.Tests.Invalidation
         {
             ChangeLogEntry forgotten = Entry(ChangeEntityType.FilePluginMetadata, payload: null, action: action);
 
-            Assert.False(ChangeLogInvalidations.NeedsStateBefore(forgotten));
+            Assert.Null(ChangeLogInvalidations.FileOf(forgotten));
             Assert.Empty(For(forgotten));
         }
 
@@ -149,26 +162,8 @@ namespace ByteShelf.Server.Tests.Invalidation
             FileReactionRecord reaction = FileReactionRecord.Of(Guid.NewGuid(), new ShelfCallerReference(ShelfCallerKind.Key, Guid.NewGuid()), FileReaction.Good, TestInstants.Now);
             ChangeLogEntry entry = Entry(ChangeEntityType.FileReaction, ChangePayload.Serialize(reaction), action: ChangeAction.Added);
 
-            Assert.Equal(reaction.FileId, ChangeLogInvalidations.FileOf(entry.EntityType, entry.Payload));
-            Assert.False(ChangeLogInvalidations.NeedsStateBefore(entry));
+            Assert.Equal(reaction.FileId, ChangeLogInvalidations.FileOf(entry));
             Assert.Equal(new[] { Event(InvalidationResources.ShelfContents, ShelfId) }, ChangeLogInvalidations.For(entry, ShelfId));
-        }
-
-        [Fact]
-        public void For_ReactionTakenBack_MakesTheShelfOfItsStateBeforeStale()
-        {
-            ChangeLogEntry takenBack = Entry(ChangeEntityType.FileReaction, payload: null, action: ChangeAction.Purged);
-
-            Assert.True(ChangeLogInvalidations.NeedsStateBefore(takenBack));
-            Assert.Equal(new[] { Event(InvalidationResources.ShelfContents, ShelfId) }, ChangeLogInvalidations.For(takenBack, ShelfId));
-        }
-
-        [Fact]
-        public void For_ReactionTakenBackWithoutAStateBefore_MakesEveryShelfsContentsStale()
-        {
-            Assert.Equal(
-                new[] { Event(InvalidationResources.ShelfContents) },
-                For(Entry(ChangeEntityType.FileReaction, payload: null, action: ChangeAction.Purged)));
         }
 
         [Theory]
@@ -211,6 +206,10 @@ namespace ByteShelf.Server.Tests.Invalidation
             long before = await host.Services.InTransactionAsync((provider, session) => provider.GetRequiredService<IChangeLogRepository>().GetLatestSequenceAsync(session));
 
             await TestReactions.ReactAsync(host.AdminClient, "docs", "/a.txt", FileReaction.Good, given: false);
+
+            // The removal alone names the file, without the reaction's state before, which compaction may have dropped.
+            await host.Services.InTransactionAsync((_, session) => session.Connection.ExecuteAsync(
+                $"DELETE FROM change_log WHERE entity_type = '{ChangeEntityType.FileReaction}' AND payload IS NOT NULL", transaction: session.Transaction));
 
             Assert.Equal([Event(InvalidationResources.ShelfContents, docs.Id)], await PublishedAfterAsync(host, before));
         }
@@ -262,7 +261,7 @@ namespace ByteShelf.Server.Tests.Invalidation
             return ChangeLogInvalidations.For(entry, shelfOfFile: null);
         }
 
-        private static ChangeLogEntry Entry(string entityType, string? payload, Guid? entityId = null, string? action = null)
+        private static ChangeLogEntry Entry(string entityType, string? payload, Guid? entityId = null, string? action = null, Guid? ownerId = null)
         {
             return new ChangeLogEntry
             {
@@ -271,6 +270,7 @@ namespace ByteShelf.Server.Tests.Invalidation
                 EntityId = entityId ?? Guid.NewGuid(),
                 Action = action ?? (payload == null ? ChangeAction.Purged : ChangeAction.Updated),
                 Payload = payload,
+                OwnerId = ownerId,
                 CreatedAt = TestInstants.Now,
             };
         }

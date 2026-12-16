@@ -93,7 +93,7 @@ namespace ByteShelf.Server.Metadata.Repositories
         /// <inheritdoc />
         public async Task<int> DeleteOfPluginAsync(string pluginId, DateTimeOffset at, IDbSession session)
         {
-            string query = $"DELETE FROM content_plugin_metadata WHERE plugin_id = @{nameof(pluginId)} RETURNING id";
+            string query = $"DELETE FROM content_plugin_metadata WHERE plugin_id = @{nameof(pluginId)}";
             return await _changeLog.DeleteAndLogAsync(ChangeEntityType.ContentPluginMetadata, query, new { pluginId }, at, session);
         }
 
@@ -130,7 +130,7 @@ namespace ByteShelf.Server.Metadata.Repositories
             await WrittenAsync(metadata, action, at, session);
         }
 
-        private const string DeleteByIdSql = "DELETE FROM content_plugin_metadata WHERE id = @id RETURNING id";
+        private const string DeleteByIdSql = "DELETE FROM content_plugin_metadata WHERE id = @id";
 
         /// <inheritdoc />
         public async Task<bool> DeleteByIdAsync(Guid id, DateTimeOffset at, IDbSession session)

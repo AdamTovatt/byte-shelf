@@ -1,13 +1,16 @@
 import { useId, type ReactNode } from 'react';
 import { FormDialog } from './FormDialog';
-import { useFileMetadata } from '../hooks/useShelfQueries';
+import { ReactionChips, ReactionPicker } from './ReactionChips';
+import { useFileMetadata, useReactions } from '../hooks/useShelfQueries';
+import { useToggleReaction } from '../hooks/useToggleReaction';
+import { countsOf, mineOf, reactionKind, reactorName, type GivenReaction } from '../lib/reactions';
 import { formatBytes, formatDuration, formatTime } from '../lib/format';
 import type { FileMetadata, PluginFieldValue, PluginFileDetails, ShelfFile } from '../services/shelfService';
 import { getErrorMessage } from '../ui';
 
 /**
  * A file's record, what the server read from its contents (when and where it was taken, the camera, its length,
- * a PDF's title and pages), and the fields plugins declare, under each plugin's name.
+ * a PDF's title and pages), who reacted to it how, and the fields plugins declare, under each plugin's name.
  */
 export function FileDetailsDialog({ shelf, file, onClose }: { shelf: string; file: ShelfFile; onClose: () => void }) {
   const metadata = useFileMetadata(shelf, file.id);
@@ -23,6 +26,7 @@ export function FileDetailsDialog({ shelf, file, onClose }: { shelf: string; fil
         <Detail label="SHA-256"><span className="break-all font-mono">{file.sha256}</span></Detail>
       </dl>
       <p className="text-body-sm text-muted">{note(file, metadata.data, metadata.error)}</p>
+      <Reactions shelf={shelf} file={file} />
       {Object.entries(metadata.data?.plugins ?? {}).map(([id, plugin]) => plugin.fields.length > 0 && <PluginDetails key={id} plugin={plugin} />)}
     </FormDialog>
   );
@@ -40,6 +44,42 @@ function metadataDetails(metadata: FileMetadata): ReactNode {
       {durationSeconds != null && <Detail label="Length">{formatDuration(durationSeconds)}</Detail>}
     </>
   );
+}
+
+/**
+ * Who gave the file each kind of reaction, a line per kind with its chip, which gives or takes back the reader's
+ * own; and every kind to pick from.
+ */
+function Reactions({ shelf, file }: { shelf: string; file: ShelfFile }) {
+  const heading = useId();
+  const reactions = useReactions(shelf, file.id);
+  const toggle = useToggleReaction(shelf)(file);
+  const given = reactions.data ?? [];
+  const counts = countsOf(given);
+
+  return (
+    <section aria-labelledby={heading}>
+      <h3 id={heading} className="mb-1.5 text-body-md text-fg">Reactions</h3>
+      {reactions.error && <p className="text-body-sm text-muted">Could not load who reacted: {getErrorMessage(reactions.error, 'the server did not answer.')}</p>}
+      {counts.length > 0 && (
+        <ul className="mb-2 space-y-1.5 text-body-sm">
+          {counts.map((count) => (
+            <li key={count.reaction} className="flex items-center gap-2">
+              <ReactionChips counts={[count]} onToggle={toggle} />
+              <span className="min-w-0 text-fg">{namesOf(given, count.reaction)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ReactionPicker mine={mineOf(counts)} onToggle={toggle} className="w-fit px-0" />
+    </section>
+  );
+}
+
+/** Who gave the kind `reaction`, oldest first, as the reader sees them. */
+function namesOf(given: readonly GivenReaction[], reaction: GivenReaction['reaction']): string {
+  const { label } = reactionKind(reaction);
+  return `${label}: ${given.filter((each) => each.reaction === reaction).map(reactorName).join(', ')}`;
 }
 
 /** The declared fields of one plugin that have a value for the file, in the order it declares them. */

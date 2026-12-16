@@ -210,12 +210,12 @@ namespace ByteShelf.Server.Tests.Invalidation
                 throw new NotSupportedException();
             }
 
-            public Task<int> DeleteAndLogAsync(string entityType, string deleteReturningIds, object parameters, DateTimeOffset at, IDbSession session)
+            public Task<int> DeleteAndLogAsync(string entityType, string delete, object parameters, DateTimeOffset at, IDbSession session)
             {
                 throw new NotSupportedException();
             }
 
-            public Task<int> ReleaseAndLogAsync(string entityType, string deleteReturningIds, object parameters, DateTimeOffset at, IDbSession session)
+            public Task<int> ReleaseAndLogAsync(string entityType, string delete, object parameters, DateTimeOffset at, IDbSession session)
             {
                 throw new NotSupportedException();
             }
@@ -241,11 +241,6 @@ namespace ByteShelf.Server.Tests.Invalidation
             }
 
             public Task<ChangeLogEntry?> GetBySequenceAsync(long sequence, IDbSession? session = null)
-            {
-                throw new NotSupportedException();
-            }
-
-            public Task<IReadOnlyDictionary<Guid, string>> GetLastStatesAsync(string entityType, IReadOnlyCollection<Guid> entityIds, IDbSession? session = null)
             {
                 throw new NotSupportedException();
             }

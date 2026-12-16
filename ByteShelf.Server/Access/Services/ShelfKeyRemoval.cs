@@ -1,6 +1,5 @@
 using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Access.Repositories;
-using ByteShelf.Server.Reactions.Repositories;
 using EasyReasy.Database;
 
 namespace ByteShelf.Server.Access.Services
@@ -15,13 +14,13 @@ namespace ByteShelf.Server.Access.Services
     {
         private readonly IShelfKeyRepository _keyRepository;
         private readonly IShelfKeyGrantRepository _grantRepository;
-        private readonly IFileReactionRepository _reactionRepository;
+        private readonly CallerOwnedTables _callerOwnedTables;
 
-        public ShelfKeyRemoval(IShelfKeyRepository keyRepository, IShelfKeyGrantRepository grantRepository, IFileReactionRepository reactionRepository)
+        public ShelfKeyRemoval(IShelfKeyRepository keyRepository, IShelfKeyGrantRepository grantRepository, CallerOwnedTables callerOwnedTables)
         {
             _keyRepository = keyRepository;
             _grantRepository = grantRepository;
-            _reactionRepository = reactionRepository;
+            _callerOwnedTables = callerOwnedTables;
         }
 
         /// <summary>Takes the shelf from the key, deleting the key when that was its last grant. False when it had no grant there.</summary>
@@ -45,11 +44,10 @@ namespace ByteShelf.Server.Access.Services
             }
         }
 
-        /// <summary>Deletes the key and its grants. False when there is no such key.</summary>
+        /// <summary>Deletes the key and what it owns, its grants and reactions among it. False when there is no such key.</summary>
         public async Task<bool> DeleteKeyAsync(Guid keyId, DateTimeOffset at, IDbSession session)
         {
-            await _grantRepository.DeleteForKeyAsync(keyId, at, session);
-            await _reactionRepository.DeleteOfReactorAsync(new ShelfCallerReference(ShelfCallerKind.Key, keyId), at, session);
+            await _callerOwnedTables.DeleteOfCallerAsync(new ShelfCallerReference(ShelfCallerKind.Key, keyId), at, session);
             return await _keyRepository.DeleteByIdAsync(keyId, at, session);
         }
 

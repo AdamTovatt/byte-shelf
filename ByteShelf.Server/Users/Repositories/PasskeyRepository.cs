@@ -1,5 +1,7 @@
 using System.Data.Common;
 using System.Text.Json;
+using ByteShelf.Server.Access.Models;
+using ByteShelf.Server.Access.Repositories;
 using ByteShelf.Server.ChangeLog.Models;
 using ByteShelf.Server.ChangeLog.Repositories;
 using ByteShelf.Server.Shared.Database;
@@ -109,15 +111,17 @@ namespace ByteShelf.Server.Users.Repositories
         /// <inheritdoc />
         public async Task<bool> DeleteAsync(Guid userId, Guid passkeyId, DateTimeOffset at, IDbSession session)
         {
-            string query = $"DELETE FROM passkey WHERE id = @{nameof(passkeyId)} AND user_id = @{nameof(userId)} RETURNING id";
+            string query = $"DELETE FROM passkey WHERE id = @{nameof(passkeyId)} AND user_id = @{nameof(userId)}";
             return await _changeLog.DeleteAndLogAsync(ChangeEntityType.Passkey, query, new { userId, passkeyId }, at, session) > 0;
         }
 
         /// <inheritdoc />
-        public async Task DeleteForUserAsync(Guid userId, DateTimeOffset at, IDbSession session)
+        public string Table => "passkey";
+
+        /// <inheritdoc />
+        public Task DeleteOfCallerAsync(ShelfCallerReference caller, DateTimeOffset at, IDbSession session)
         {
-            string query = $"DELETE FROM passkey WHERE user_id = @{nameof(userId)} RETURNING id";
-            await _changeLog.DeleteAndLogAsync(ChangeEntityType.Passkey, query, new { userId }, at, session);
+            return _changeLog.DeleteOfCallerAsync(ChangeEntityType.Passkey, Table, "user_id", ShelfCallerKind.User, caller, at, session);
         }
 
         /// <inheritdoc />
@@ -138,7 +142,7 @@ namespace ByteShelf.Server.Users.Repositories
         /// <inheritdoc />
         public async Task UpsertReplicatedAsync(Passkey passkey, string action, DateTimeOffset at, IDbSession session)
         {
-            string asideQuery = "DELETE FROM passkey WHERE credential_id = @CredentialId AND id <> @Id RETURNING id";
+            string asideQuery = "DELETE FROM passkey WHERE credential_id = @CredentialId AND id <> @Id";
             await _changeLog.DeleteAndLogAsync(ChangeEntityType.Passkey, asideQuery, new { passkey.CredentialId, passkey.Id }, at, session);
 
             await session.Connection.ExecuteAsync(UpsertReplicatedSql, Parameters(passkey), transaction: session.Transaction);
@@ -148,7 +152,7 @@ namespace ByteShelf.Server.Users.Repositories
         /// <inheritdoc />
         public async Task<bool> DeleteByIdAsync(Guid id, DateTimeOffset at, IDbSession session)
         {
-            string query = $"DELETE FROM passkey WHERE id = @{nameof(id)} RETURNING id";
+            string query = $"DELETE FROM passkey WHERE id = @{nameof(id)}";
             return await _changeLog.DeleteAndLogAsync(ChangeEntityType.Passkey, query, new { id }, at, session) > 0;
         }
 

@@ -30,8 +30,9 @@ one (such as `restore`). `--` ends the options, for a path that starts with `--`
 
 `find` searches under a directory by text in a file's name or description, and by `--type`,
 `--min-size` and `--max-size`, `--created-from` and `--created-before`, `--updated-from` and
-`--updated-before`, `--sha256`, and `--has-description` or `--no-description` (the files still to
-describe); a file must meet every one given. The text also matches the title or camera the server
+`--updated-before`, `--sha256`, `--has-description` or `--no-description` (the files still to
+describe), and `--reaction` or `--my-reaction` (the files anyone, or you, gave that reaction); a file must
+meet every one given. The text also matches the title or camera the server
 read from a file's contents and the fields plugins declare to be searched, and `--taken-from` and
 `--taken-before`, `--has-gps`, `--min-duration` and `--max-duration` (seconds), and `--min-pages` and
 `--max-pages` ask what else it read: when a photo or video was taken, whether it carries a GPS position,
@@ -45,10 +46,14 @@ page at a time (`--limit`, 100 by default) and ends a page that has more after i
 local time. `find-duplicates` takes the same options and lists the files `find` would find that
 have exactly the same contents, in groups, most repeated bytes first; only files under the
 directory count, encrypted and empty files are left out, and `--limit` counts groups.
-`stat` shows what was read, and the fields plugins declare, with a file's record (`stat --json` prints the
-record alone, as the server answers it). `describe` sets one description on the files named before it (`describe
+`stat` shows what was read, the fields plugins declare and who gave each reaction, with a file's record
+(`stat --json` prints the record alone, as the server answers it). `describe` sets one description on the files named before it (`describe
 docs:/a.pdf /b.pdf "Signed"`) and `describe --clear` removes theirs; `put --description` stores one
-with the file. `share` prints a link that shares a file or a folder without
+with the file. `react` gives the files named before it a reaction as you (`react docs:/a.jpg /b.jpg love`), one
+of `love` ❤️ (a favourite), `good` 👍 (a keeper), `bad` 👎 (not worth keeping), `funny` 😂, `toLookAt` 👀 (to look
+at later) and `done` ✅ (dealt with), in any case; `unreact` takes yours back. Any access to a shelf, read-only
+included, may react (a replica takes no reactions, as it takes no changes), and `ls`, `find` and `stat` show each kind's count, marked `(yours)` where you gave it.
+`share` prints a link that shares a file or a folder without
 signing in, for 24 hours or the `--expires` given (`30m`, `12h`, up to `7d`), and the link's id. A
 file's link opens as the file, or with `--opens page` as a page that shows it with a Download button; a
 folder's opens as a page where its holder browses, views and downloads what is under it.
@@ -99,7 +104,7 @@ took at that path. It works on a replica, which keeps a file purged on its prima
 restore window. `mv` moves or renames within the shelf: its new path is written as a path, or as
 `shelf:path` naming the same shelf, and another shelf is refused. Given several paths, as in
 `mv docs:/a.pdf /b.pdf /archive`, or a new path ending in `/`, it moves each into that directory,
-keeping its name. `mv` and `describe` act on each path on its own, in order, print a line per path,
+keeping its name. `mv`, `describe`, `react` and `unreact` act on each path on its own, in order, print a line per path,
 and fail when any was refused, after doing the rest. A colon before any `/` is read as
 following a shelf name, so a name holding a colon is written starting with `/`: `/a:b`, as `a:b`
 names the shelf `a`. `shelves` lists the shelves you can reach and `whoami` says who commands act as.

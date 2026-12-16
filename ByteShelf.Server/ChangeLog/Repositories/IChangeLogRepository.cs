@@ -14,16 +14,17 @@ namespace ByteShelf.Server.ChangeLog.Repositories
             where TState : class;
 
         /// <summary>
-        /// Runs <paramref name="deleteReturningIds"/>, a <c>DELETE</c> ending in <c>RETURNING id</c>, and
-        /// logs every row it removed as purged, in the same transaction. Answers how many it removed.
+        /// Runs <paramref name="delete"/>, a <c>DELETE</c> with no <c>RETURNING</c> clause, which this adds, and logs
+        /// every row it removed as purged, in the same transaction. Answers how many it removed. A row of a type another
+        /// owns (<see cref="ChangeEntityType.Owned"/>) is logged with its owner (<see cref="ChangeLogEntry.OwnerId"/>).
         /// </summary>
-        Task<int> DeleteAndLogAsync(string entityType, string deleteReturningIds, object parameters, DateTimeOffset at, IDbSession session);
+        Task<int> DeleteAndLogAsync(string entityType, string delete, object parameters, DateTimeOffset at, IDbSession session);
 
         /// <summary>
         /// As <see cref="DeleteAndLogAsync"/>, logging each row removed as <see cref="ChangeAction.Released"/>: what
         /// was read from contents (<see cref="ChangeEntityType.ReadFromContents"/>) a file was swapped away from.
         /// </summary>
-        Task<int> ReleaseAndLogAsync(string entityType, string deleteReturningIds, object parameters, DateTimeOffset at, IDbSession session);
+        Task<int> ReleaseAndLogAsync(string entityType, string delete, object parameters, DateTimeOffset at, IDbSession session);
 
         /// <summary>The entries after <paramref name="afterSequence"/>, oldest first, at most <paramref name="limit"/>.</summary>
         Task<IReadOnlyList<ChangeLogEntry>> GetAfterAsync(long afterSequence, int limit, IDbSession? session = null);
@@ -58,13 +59,6 @@ namespace ByteShelf.Server.ChangeLog.Repositories
         /// a removal, or meet a row before the only entry left for the parent it names.
         /// </summary>
         Task<long> GetPrunedThroughAsync(IDbSession? session = null);
-
-        /// <summary>
-        /// The newest state logged of each of the entities <paramref name="entityIds"/> of <paramref name="entityType"/>,
-        /// by id, its entry's payload: for one that is gone, its last state before it went, until compaction drops that.
-        /// One with no state left in the log is not among them.
-        /// </summary>
-        Task<IReadOnlyDictionary<Guid, string>> GetLastStatesAsync(string entityType, IReadOnlyCollection<Guid> entityIds, IDbSession? session = null);
 
         /// <summary>The entry numbered <paramref name="sequence"/>, or null when there is none (never made, or dropped).</summary>
         Task<ChangeLogEntry?> GetBySequenceAsync(long sequence, IDbSession? session = null);

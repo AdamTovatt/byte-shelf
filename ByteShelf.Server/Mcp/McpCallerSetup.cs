@@ -73,7 +73,8 @@ namespace ByteShelf.Server.Mcp
         /// <summary>
         /// Whether to offer a tool for one shelf: the program's access there allows what it needs (asked of
         /// <see cref="ShelfAccess"/>, where the rule lives), it reaches the files it works on, and on a
-        /// replica it only reads, since <c>ReplicaReadOnlyFilter</c> refuses anything else there.
+        /// replica it only reads and changes nothing, since <c>ReplicaReadOnlyFilter</c> refuses anything
+        /// else there.
         /// </summary>
         internal static bool Offers(ToolNeedsAttribute needs, ShelfAccess access, bool isReplica, ToolHost host)
         {
@@ -83,7 +84,7 @@ namespace ByteShelf.Server.Mcp
             }
 
             ShelfOperation operation = OperationOf(needs.Need);
-            return access.Allows(operation) && (!isReplica || operation == ShelfOperation.Read);
+            return access.Allows(operation) && (!isReplica || (operation == ShelfOperation.Read && !needs.ChangesShelf));
         }
 
         private static ShelfOperation OperationOf(ToolNeed need)

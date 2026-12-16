@@ -72,6 +72,9 @@ namespace ByteShelf.Tools.Mcp
         private const string MinPageCountDescription = "The fewest pages a PDF has.";
         private const string MaxPageCountDescription = "The most pages a PDF has.";
         private const string PluginFieldsDescription = "What fields the server's plugins declare must meet, every one of them, each written as plugin.field (it has a value), !plugin.field (it has none), plugin.field~text (its text contains that, ignoring case), plugin.field=1..5 (a number between the two, both included; leave either out, or give one number), plugin.field=2026-01-01..2026-02-01 (an instant from one and before the other, each a UTC date or an ISO 8601 time with an offset) or plugin.field=true or =false (a flag). get_info shows the fields a file has.";
+        private const string ReactionDescription = $"The reaction, by name: {ReactionNames.WithMeanings}.";
+        private const string ReactionCriterionDescription = $"Only files anyone gave this reaction: {ReactionNames.All}.";
+        private const string MyReactionCriterionDescription = $"Only files you gave this reaction: {ReactionNames.All}.";
         private const string AfterDescription = "The cursor a previous page ended with, for the next page.";
 
         /// <summary>Why a tool never reads an encrypted file's contents, after the file's path.</summary>
@@ -146,8 +149,8 @@ namespace ByteShelf.Tools.Mcp
         {
             return RunOnShelfAsync(shelf, cancellationToken, async (shelfClient, _) =>
             {
-                (Entry entry, FileMetadata? metadata) = await Entries.GetWithMetadataAsync(shelfClient, path, cancellationToken);
-                return TextFormat.Info(entry, metadata, MaxFieldTextLength);
+                (Entry entry, FileMetadata? metadata, IReadOnlyList<GivenReaction>? reactions) = await Entries.GetInfoAsync(shelfClient, path, cancellationToken);
+                return TextFormat.Info(entry, metadata, reactions, MaxFieldTextLength);
             });
         }
 
@@ -258,6 +261,24 @@ namespace ByteShelf.Tools.Mcp
             return RunOnShelfAsync(shelf, cancellationToken, async (shelfClient, _) => TextFormat.Descriptions(await shelfClient.SetDescriptionsAsync(request, cancellationToken)));
         }
 
+        [McpServerTool(Name = "react", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
+        [ToolNeeds(ToolNeed.Read, ChangesShelf = true)]
+        [Description("Gives files a reaction as you, or takes yours back, to find them again with search_files (reaction, myReaction); up to 1000 files in one call. Reading a shelf is enough to react on it. Each file is applied on its own, in the order given; the answer has a line per file, done with the reactions it now has, or refused with its reason.")]
+        public Task<string> ReactAsync(
+            [Description("The files, by path.")] IReadOnlyList<string> paths,
+            [Description(ReactionDescription)] string reaction,
+            [Description("true to take your reaction back instead of giving it.")] bool takeBack = false,
+            [Description(ShelfDescription)] string? shelf = null,
+            CancellationToken cancellationToken = default)
+        {
+            return RunOnShelfAsync(shelf, cancellationToken, async (shelfClient, _) =>
+            {
+                FileReaction kind = ReactionNames.Parse(reaction);
+                IReadOnlyList<ReactionResult> results = await shelfClient.SetReactionsAsync(SetReactionsRequest.ForPaths(paths, kind, given: !takeBack), cancellationToken);
+                return TextFormat.Reactions(results, kind, given: !takeBack);
+            });
+        }
+
         [McpServerTool(Name = "search_files", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
         [ToolNeeds(ToolNeed.Read)]
         [Description("Finds files on a shelf, under a directory at any depth, that meet every criterion given; none given lists every file. The taken, GPS, duration and page criteria ask what the server read from files' contents, which encrypted files never carry. Answers a page of paths by path order, with a cursor when more follow.")]
@@ -281,6 +302,8 @@ namespace ByteShelf.Tools.Mcp
             [Description(MinPageCountDescription)] int? minPageCount = null,
             [Description(MaxPageCountDescription)] int? maxPageCount = null,
             [Description(PluginFieldsDescription)] string[]? pluginFields = null,
+            [Description(ReactionCriterionDescription)] string? reaction = null,
+            [Description(MyReactionCriterionDescription)] string? myReaction = null,
             [Description("Files per page, 1 to 1000; 100 by default.")] int? limit = null,
             [Description(AfterDescription)] string? after = null,
             [Description(ShelfDescription)] string? shelf = null,
@@ -307,7 +330,9 @@ namespace ByteShelf.Tools.Mcp
                     maxDurationSeconds: maxDurationSeconds,
                     minPageCount: minPageCount,
                     maxPageCount: maxPageCount,
-                    pluginFields: pluginFields);
+                    pluginFields: pluginFields,
+                    reaction: reaction,
+                    myReaction: myReaction);
 
                 return TextFormat.SearchResults(
                     await shelfClient.SearchAsync(new FileSearch(criteria) { Limit = limit, After = after }, cancellationToken),
@@ -338,6 +363,8 @@ namespace ByteShelf.Tools.Mcp
             [Description(MinPageCountDescription)] int? minPageCount = null,
             [Description(MaxPageCountDescription)] int? maxPageCount = null,
             [Description(PluginFieldsDescription)] string[]? pluginFields = null,
+            [Description(ReactionCriterionDescription)] string? reaction = null,
+            [Description(MyReactionCriterionDescription)] string? myReaction = null,
             [Description("Groups per page, 1 to 1000; 100 by default.")] int? limit = null,
             [Description(AfterDescription)] string? after = null,
             [Description(ShelfDescription)] string? shelf = null,
@@ -364,7 +391,9 @@ namespace ByteShelf.Tools.Mcp
                     maxDurationSeconds: maxDurationSeconds,
                     minPageCount: minPageCount,
                     maxPageCount: maxPageCount,
-                    pluginFields: pluginFields);
+                    pluginFields: pluginFields,
+                    reaction: reaction,
+                    myReaction: myReaction);
 
                 return TextFormat.Duplicates(
                     await shelfClient.FindDuplicatesAsync(new DuplicateSearch(criteria) { Limit = limit, After = after == null ? null : DuplicateCursor.Parse(after) }, cancellationToken),
@@ -393,7 +422,9 @@ namespace ByteShelf.Tools.Mcp
             double? maxDurationSeconds,
             int? minPageCount,
             int? maxPageCount,
-            string[]? pluginFields)
+            string[]? pluginFields,
+            string? reaction,
+            string? myReaction)
         {
             return new FileCriteria
             {
@@ -416,6 +447,8 @@ namespace ByteShelf.Tools.Mcp
                 MinPageCount = minPageCount,
                 MaxPageCount = maxPageCount,
                 PluginFields = (pluginFields ?? []).Select(PluginFieldFilter.Parse).ToList(),
+                Reaction = reaction is string anyones ? ReactionNames.Parse(anyones) : null,
+                MyReaction = myReaction is string yours ? ReactionNames.Parse(yours) : null,
             };
         }
 

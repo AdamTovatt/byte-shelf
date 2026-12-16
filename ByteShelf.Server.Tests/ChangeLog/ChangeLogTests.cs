@@ -1,4 +1,10 @@
+using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.ChangeLog.Models;
+using ByteShelf.Server.ChangeLog.Repositories;
+using ByteShelf.Server.Metadata.Models;
+using ByteShelf.Server.Metadata.Repositories;
+using ByteShelf.Server.Reactions.Models;
+using ByteShelf.Server.Reactions.Repositories;
 using ByteShelf.Server.Shared.Auth;
 using ByteShelf.Server.Shared.Errors;
 using ByteShelf.Server.Storage.Models;
@@ -266,19 +272,35 @@ namespace ByteShelf.Server.Tests.ChangeLog
         }
 
         [Fact]
-        public async Task DeleteUserAsync_LogsTheirAccessAndLoginGoneBeforeThem()
+        public async Task DeleteUserAsync_LogsTheirAccessLoginAndPasskeyGoneBeforeThem()
         {
             Shelf shelf = await CreateShelfAsync();
             User user = await CreateUserAsync("user@example.com");
             await GrantService.SetAsync(shelf, user.Id, ShelfAccessPermission.Read);
+            Passkey passkey = new Passkey
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                CredentialId = "credential",
+                PublicKey = "public-key",
+                Transports = ["internal"],
+                Name = "Laptop",
+                CreatedAt = TestInstants.Now,
+            };
+            await Services.InTransactionAsync(async (provider, session) =>
+            {
+                await provider.GetRequiredService<IPasskeyRepository>().InsertAsync(passkey, session);
+                return true;
+            });
             long before = await ChangeLog.GetLatestSequenceAsync();
 
             await Services.GetRequiredService<IUserService>().DeleteUserAsync(user.Id);
 
             IReadOnlyList<ChangeLogEntry> entries = await ChangeLog.GetAfterAsync(before, 100);
             Assert.Equal(
-                new[] { ChangeEntityType.ShelfGrant, ChangeEntityType.UserLogin, ChangeEntityType.User },
-                entries.Select(entry => entry.EntityType));
+                new[] { ChangeEntityType.Passkey, ChangeEntityType.ShelfGrant, ChangeEntityType.UserLogin },
+                entries.SkipLast(1).Select(entry => entry.EntityType).Order(StringComparer.Ordinal));
+            Assert.Equal(ChangeEntityType.User, entries[^1].EntityType);
             Assert.All(entries, entry => Assert.Equal(ChangeAction.Purged, entry.Action));
         }
 
@@ -312,6 +334,56 @@ namespace ByteShelf.Server.Tests.ChangeLog
                 new[] { (ChangeEntityType.Shelf, shelf.Id), (ChangeEntityType.Directory, entries[1].EntityId) },
                 entries.Select(entry => (entry.EntityType, entry.EntityId)));
             Assert.Equal(TestInstants.Now, entries[0].CreatedAt);
+        }
+
+        [Fact]
+        public async Task DeleteByIdAsync_Reaction_LogsItGoneWithItsFileAsOwner()
+        {
+            ShelfFile file = await StoreTextAsync(await CreateShelfAsync(), "/a.txt", "a");
+            User user = await CreateUserAsync("user@example.com");
+            FileReactionRecord reaction = FileReactionRecord.Of(file.Id, new ShelfCallerReference(ShelfCallerKind.User, user.Id), FileReaction.Good, TestInstants.Now);
+            await Services.InTransactionAsync((provider, session) => provider.GetRequiredService<IFileReactionRepository>().AddAsync(reaction, session));
+            long before = await ChangeLog.GetLatestSequenceAsync();
+
+            await Services.InTransactionAsync((provider, session) => provider.GetRequiredService<IFileReactionRepository>().DeleteByIdAsync(reaction.Id, TestInstants.Now, session));
+
+            ChangeLogEntry entry = Assert.Single(await ChangeLog.GetAfterAsync(before, 100));
+            Assert.Equal((ChangeEntityType.FileReaction, reaction.Id, ChangeAction.Purged, null, file.Id), (entry.EntityType, entry.EntityId, entry.Action, entry.Payload, entry.OwnerId));
+        }
+
+        [Fact]
+        public async Task DeleteOfPluginAsync_LogsEachDocumentGoneWithItsFileAsOwner()
+        {
+            Shelf shelf = await CreateShelfAsync();
+            List<Guid> files = new List<Guid>();
+            foreach (string path in new[] { "/a.txt", "/b.txt" })
+            {
+                ShelfFile file = await StoreTextAsync(shelf, path, "a");
+                await Services.SetFileDocumentAsync(file.Id, "{}");
+                files.Add(file.Id);
+            }
+
+            long before = await ChangeLog.GetLatestSequenceAsync();
+
+            await Services.InTransactionAsync((provider, session) => provider.GetRequiredService<IFilePluginMetadataRepository>().DeleteOfPluginAsync(TestPluginMetadata.Plugin, TestInstants.Now, session));
+
+            IReadOnlyList<ChangeLogEntry> entries = await ChangeLog.GetAfterAsync(before, 100);
+            Assert.Equal(files.Order(), entries.Select(entry => entry.OwnerId!.Value).Order());
+            Assert.All(entries, entry => Assert.Equal((ChangeEntityType.FilePluginMetadata, ChangeAction.Purged), (entry.EntityType, entry.Action)));
+        }
+
+        [Fact]
+        public async Task PurgeExpiredAsync_LogsThePurgeWithoutAnOwner()
+        {
+            Shelf shelf = await CreateShelfAsync();
+            ShelfFile file = await StoreTextAsync(shelf, "/a.txt", "a");
+            await FileService.DeleteFileAsync(shelf, EntryReference.ForId(file.Id));
+            Clock.Advance(Options.RestoreWindow + TimeSpan.FromSeconds(1));
+            long before = await ChangeLog.GetLatestSequenceAsync();
+
+            await TrashService.PurgeExpiredAsync(CancellationToken.None);
+
+            Assert.Null(Assert.Single(await ChangeLog.GetAfterAsync(before, 100)).OwnerId);
         }
 
         private async Task<string?> StoredPasswordHashAsync(string email)

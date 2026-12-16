@@ -23,12 +23,27 @@ the database removes one with what it names ([Links](../Links/Links.md#rows-shel
 The repositories' own write methods append the row, inside the transaction that made the change
 (`IChangeLogRepository.AppendAsync` takes the session and never opens its own). A write and its row
 therefore commit or roll back together, and no service can write a change without logging it. A
-removal of many rows goes through `DeleteAndLogAsync`, which runs the `DELETE … RETURNING id` and
-logs each row it removed as purged, or `ReleaseAndLogAsync`, as released (*Compaction*).
+removal of many rows goes through `DeleteAndLogAsync`, which runs the `DELETE`, adding the `RETURNING`
+clause it needs from the entity type (owners, below), and logs each row it removed as purged, or
+`ReleaseAndLogAsync`, as released (*Compaction*).
 
 One kind of removal is the database's own and not logged: a row that goes with its owner's by a foreign
 key (`ChangeEntityType.Owned`). What a plugin keeps about a file, and the reactions given to it, go with the
 file that way, since a replica keeps a purged file in its own trash, and what the file owns with it.
+
+Such a row removed on its own, while its file stays (a reaction taken back, a plugin's document deleted), is
+logged. A removal's entry has no state, so it is logged with its file's id in `owner_id`, for whatever needs
+to know which file it was about, such as [Invalidation](../Invalidation/Invalidation.md): `DeleteAndLogAsync`
+returns the owner's column beside the id for every owned type, so no such removal can be logged without it.
+Every other entry's `owner_id` is null. The replication feed carries the column as any other, and a replica
+logs the removals it applies with their owners in turn, by the same repositories.
+
+What a user or a key owns goes the other way, logged: deleting one (`UserService.RemoveUserAsync`,
+`ShelfKeyRemoval.DeleteKeyAsync`) first removes its rows from every table in `CallerOwnedTables`, its grants,
+passkeys, logins and reactions, each table an `ICallerOwnedRows` registered beside its repository. A new logged
+table that refers to a user or a key registers one, and a test fails until it does; a table of the server's
+own that is never logged, such as `shelf_link`, is named in that test instead, and its rows go by the foreign
+key.
 
 One write of a service's own is left out on purpose: emptying a shelf's trash first moves the deletion
 time of everything in it past the restore window (`ExpireTrashAsync`), so nothing of it can be restored

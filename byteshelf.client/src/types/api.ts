@@ -1726,6 +1726,8 @@ export interface paths {
                     maxDurationSeconds?: number;
                     minPageCount?: number;
                     maxPageCount?: number;
+                    reaction?: components["schemas"]["FileReaction"];
+                    myReaction?: components["schemas"]["FileReaction"];
                     pluginFields?: string[];
                 };
                 header?: never;
@@ -1809,6 +1811,8 @@ export interface paths {
                     maxDurationSeconds?: number;
                     minPageCount?: number;
                     maxPageCount?: number;
+                    reaction?: components["schemas"]["FileReaction"];
+                    myReaction?: components["schemas"]["FileReaction"];
                     pluginFields?: string[];
                 };
                 header?: never;
@@ -3193,6 +3197,99 @@ export interface paths {
             };
         };
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shelves/{shelf}/files/reactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    path?: string;
+                    id?: string;
+                };
+                header?: never;
+                path: {
+                    shelf: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["GivenReaction"][];
+                        "application/json": components["schemas"]["GivenReaction"][];
+                        "text/json": components["schemas"]["GivenReaction"][];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorResponse"];
+                        "application/json": components["schemas"]["ErrorResponse"];
+                        "text/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    shelf: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SetReactionsRequest"];
+                    "text/json": components["schemas"]["SetReactionsRequest"];
+                    "application/*+json": components["schemas"]["SetReactionsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ReactionResult"][];
+                        "application/json": components["schemas"]["ReactionResult"][];
+                        "text/json": components["schemas"]["ReactionResult"][];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorResponse"];
+                        "application/json": components["schemas"]["ErrorResponse"];
+                        "text/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;
@@ -6101,6 +6198,8 @@ export interface components {
         BeginAddingPasskeyRequest: {
             currentPassword: string;
         };
+        /** @enum {string} */
+        CallerKind: "user" | "key";
         CompletePasswordResetRequest: {
             token: string;
             newPassword: string;
@@ -6228,9 +6327,19 @@ export interface components {
                 [key: string]: components["schemas"]["PluginFileDetails"];
             };
         };
+        /** @enum {string} */
+        FileReaction: "love" | "good" | "bad" | "funny" | "toLookAt" | "done";
         FileSearchResults: {
             files: components["schemas"]["ShelfFile"][];
             nextCursor?: string | null;
+        };
+        GivenReaction: {
+            reaction: components["schemas"]["FileReaction"];
+            reactorKind: components["schemas"]["CallerKind"];
+            reactorName?: string | null;
+            mine: boolean;
+            /** Format: date-time */
+            givenAt: string;
         };
         HttpValidationProblemDetails: {
             type?: string | null;
@@ -6367,6 +6476,22 @@ export interface components {
         PromoteResponse: {
             primaryTold: boolean;
         };
+        ReactionChange: {
+            path: string;
+            reaction: components["schemas"]["FileReaction"];
+            given: boolean;
+        };
+        ReactionCount: {
+            reaction: components["schemas"]["FileReaction"];
+            /** Format: int32 */
+            count: number;
+            mine: boolean;
+        };
+        ReactionResult: {
+            path: string;
+            file?: components["schemas"]["ShelfFile"];
+            error?: components["schemas"]["ErrorResponse"];
+        };
         RefreshRequest: {
             refreshToken?: string;
         };
@@ -6429,6 +6554,12 @@ export interface components {
             } | null;
             /** Format: int32 */
             expectedVersion?: number | null;
+        };
+        SetReactionsRequest: {
+            reactions?: components["schemas"]["ReactionChange"][] | null;
+            paths?: string[] | null;
+            reaction?: components["schemas"]["FileReaction"];
+            given?: boolean | null;
         };
         SetShelfAccessRequest: {
             permission: components["schemas"]["ShelfAccessPermission"];
@@ -6566,6 +6697,7 @@ export interface components {
                 agent?: string;
                 stream?: string;
             } | null;
+            reactions?: components["schemas"]["ReactionCount"][] | null;
         };
         ShelfInfo: {
             /** Format: uuid */

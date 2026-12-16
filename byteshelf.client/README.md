@@ -4,10 +4,13 @@ The ByteShelf web UI: React, TypeScript, Vite, Tailwind and TanStack Query, buil
 template. Everyone browses the shelves they reach, searches a folder and everything below it by
 name, description, the title or camera read from its contents, or what plugins keep in fields they
 have searched (the options at the search field's end narrow it: "Duplicates only" to the files with the
-same contents, "No description" to the files still to describe), uploads (dropping files on a directory works too), opens and
+same contents, "No description" to the files still to describe, a reaction to the files given it, by anyone or
+only by the reader), uploads (dropping files on a directory works too), opens and
 downloads files, previews them over the page (images, video, audio, PDFs and text), shows a file's
 details with what the server read from its contents (`FileDetailsDialog`: when and where a photo was
-taken, the camera, a video's length, a PDF's title and pages) and the fields plugins declare, describes,
+taken, the camera, a video's length, a PDF's title and pages), who reacted to it how, and the fields plugins
+declare, reacts to files (`ReactionChips`: a row's chips give or take back the reader's own of a kind, and its
+menu and the details pick any kind), describes,
 shares by a link, moves, renames and deletes them, encrypts files and folders with a password, and restores them from the
 trash or previews or downloads a deleted file from it without restoring it (a replica's trash too).
 Everyone also approves apps (MCP clients) that ask to reach their shelves, and sees and disconnects them in

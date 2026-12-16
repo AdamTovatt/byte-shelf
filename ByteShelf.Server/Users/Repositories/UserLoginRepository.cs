@@ -1,4 +1,6 @@
 using System.Data.Common;
+using ByteShelf.Server.Access.Models;
+using ByteShelf.Server.Access.Repositories;
 using ByteShelf.Server.ChangeLog.Models;
 using ByteShelf.Server.ChangeLog.Repositories;
 using ByteShelf.Server.Shared.Database;
@@ -124,10 +126,12 @@ namespace ByteShelf.Server.Users.Repositories
         }
 
         /// <inheritdoc />
-        public async Task DeleteForUserAsync(Guid userId, DateTimeOffset deletedAt, IDbSession session)
+        public string Table => "user_login";
+
+        /// <inheritdoc />
+        public Task DeleteOfCallerAsync(ShelfCallerReference caller, DateTimeOffset at, IDbSession session)
         {
-            string query = $"DELETE FROM user_login WHERE user_id = @{nameof(userId)} RETURNING id";
-            await _changeLog.DeleteAndLogAsync(ChangeEntityType.UserLogin, query, new { userId }, deletedAt, session);
+            return _changeLog.DeleteOfCallerAsync(ChangeEntityType.UserLogin, Table, "user_id", ShelfCallerKind.User, caller, at, session);
         }
 
         /// <inheritdoc />
@@ -135,8 +139,7 @@ namespace ByteShelf.Server.Users.Repositories
         {
             string asideQuery = @"
                 DELETE FROM user_login
-                WHERE id <> @Id AND ((provider = @Provider AND provider_user_id = @ProviderUserId) OR (user_id = @UserId AND provider = @Provider))
-                RETURNING id";
+                WHERE id <> @Id AND ((provider = @Provider AND provider_user_id = @ProviderUserId) OR (user_id = @UserId AND provider = @Provider))";
             await _changeLog.DeleteAndLogAsync(ChangeEntityType.UserLogin, asideQuery, new { login.Id, login.UserId, login.Provider, login.ProviderUserId }, at, session);
 
             await session.Connection.ExecuteAsync(UpsertReplicatedSql, Parameters(login), transaction: session.Transaction);
@@ -146,7 +149,7 @@ namespace ByteShelf.Server.Users.Repositories
         /// <inheritdoc />
         public async Task<bool> DeleteByIdAsync(Guid id, DateTimeOffset deletedAt, IDbSession session)
         {
-            string query = $"DELETE FROM user_login WHERE id = @{nameof(id)} RETURNING id";
+            string query = $"DELETE FROM user_login WHERE id = @{nameof(id)}";
             return await _changeLog.DeleteAndLogAsync(ChangeEntityType.UserLogin, query, new { id }, deletedAt, session) > 0;
         }
 

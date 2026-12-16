@@ -509,7 +509,7 @@ namespace ByteShelf.Server.Storage.Repositories
                 session.Release(sha256);
             }
 
-            string query = $"DELETE FROM file WHERE shelf_id = @{nameof(shelfId)} RETURNING id";
+            string query = $"DELETE FROM file WHERE shelf_id = @{nameof(shelfId)}";
             await _changeLog.DeleteAndLogAsync(ChangeEntityType.File, query, new { shelfId }, purgedAt, session);
         }
 
@@ -567,7 +567,7 @@ namespace ByteShelf.Server.Storage.Repositories
         /// <inheritdoc />
         public async Task<int> PurgeAllWithObjectAsync(string sha256, DateTimeOffset purgedAt, IDbSession session)
         {
-            string query = $"DELETE FROM file WHERE sha256 = @{nameof(sha256)} RETURNING id";
+            string query = $"DELETE FROM file WHERE sha256 = @{nameof(sha256)}";
             return await _changeLog.DeleteAndLogAsync(ChangeEntityType.File, query, new { sha256 }, purgedAt, session);
         }
 

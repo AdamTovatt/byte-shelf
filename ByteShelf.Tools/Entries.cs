@@ -43,16 +43,21 @@ namespace ByteShelf.Tools
     internal static class Entries
     {
         /// <summary>
-        /// The file or the directory at <paramref name="path"/>, and for a file what its contents say,
-        /// which the server reads after storing it: what get_info and stat show.
+        /// The file or the directory at <paramref name="path"/>, and for a file what its contents say, which the
+        /// server reads after storing it, and who gave each of its reactions: what get_info and stat show.
         /// </summary>
         /// <exception cref="ByteShelfException">Neither is there (<see cref="ErrorCodes.NotFound"/>).</exception>
-        public static async Task<(Entry Entry, FileMetadata? Metadata)> GetWithMetadataAsync(IShelfClient shelf, string path, CancellationToken cancellationToken)
+        public static async Task<(Entry Entry, FileMetadata? Metadata, IReadOnlyList<GivenReaction>? Reactions)> GetInfoAsync(IShelfClient shelf, string path, CancellationToken cancellationToken)
         {
             Entry entry = await GetAsync(shelf, path, cancellationToken);
-            return entry.File is ShelfFile file
-                ? (entry, await shelf.GetFileMetadataAsync(file.Id, cancellationToken))
-                : (entry, null);
+            if (entry.File is not ShelfFile file)
+            {
+                return (entry, null, null);
+            }
+
+            // The record's counts say whether there is anyone to ask about.
+            IReadOnlyList<GivenReaction> reactions = file.Reactions is { Count: > 0 } ? await shelf.GetReactionsAsync(file.Id, cancellationToken) : [];
+            return (entry, await shelf.GetFileMetadataAsync(file.Id, cancellationToken), reactions);
         }
 
         /// <summary>The file or the directory at <paramref name="path"/>.</summary>

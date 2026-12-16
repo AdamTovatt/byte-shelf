@@ -1,3 +1,4 @@
+using ByteShelf.Server.Access.Repositories;
 using ByteShelf.Server.Replication;
 using ByteShelf.Server.Shared;
 using ByteShelf.Server.Shared.Auth;
@@ -57,6 +58,8 @@ namespace ByteShelf.Server.Users
             services.AddScoped<IUserRepository, UserRepository>();
             services.AddScoped<IUserLoginRepository, UserLoginRepository>();
             services.AddScoped<IPasskeyRepository, PasskeyRepository>();
+            services.AddScoped<ICallerOwnedRows>(provider => provider.GetRequiredService<IUserLoginRepository>());
+            services.AddScoped<ICallerOwnedRows>(provider => provider.GetRequiredService<IPasskeyRepository>());
             services.AddScoped<IPasswordResetTokenRepository, PasswordResetTokenRepository>();
 
             services.AddScoped<IUserService, UserService>();

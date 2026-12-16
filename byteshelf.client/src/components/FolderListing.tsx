@@ -64,7 +64,10 @@ import { useIsOverlayOpen } from '../ui/hooks/useOverlay';
 import { useSubmit } from '../hooks/useSubmit';
 import { entrySizeBytes, nameOrCount, type DuplicateGroup, type DuplicateSearchResults, type Entry, type FileSearchResults, type ShelfFile } from '../services/shelfService';
 import { SearchOptions } from './SearchOptions';
-import { NO_SEARCH_FILTERS, isSearch, searchCriteria } from '../lib/searchFilters';
+import { ReactionChips, ReactionPicker } from './ReactionChips';
+import { useToggleReaction } from '../hooks/useToggleReaction';
+import { mineOf, reactionKind } from '../lib/reactions';
+import { NO_SEARCH_FILTERS, isSearch, searchCriteria, type SearchFilters } from '../lib/searchFilters';
 
 interface FolderListingProps {
   shelf: string;
@@ -87,6 +90,7 @@ export function FolderListing({ shelf, path, work: { encryption, reading, fileAc
   const deleteEntry = useDeleteEntry(shelf);
   const restore = useRestoreDeletion(shelf);
   const createShareLink = useCreateShareLink(shelf);
+  const toggleReaction = useToggleReaction(shelf);
   const uploadFiles = useUploadFiles();
   const [creatingDirectory, setCreatingDirectory] = useState(false);
   const [renaming, setRenaming] = useState<Entry | null>(null);
@@ -260,6 +264,7 @@ export function FolderListing({ shelf, path, work: { encryption, reading, fileAc
             {formatBytes(entry.value.sizeBytes)} · {formatTime(entry.value.updatedAt)}
           </span>
         )}
+        reactions={entry.kind === 'file' && <ReactionChips counts={entry.value.reactions ?? []} onToggle={toggleReaction(entry.value)} />}
         actions={(
           <EntryMenu
             name={entry.value.name}
@@ -271,6 +276,7 @@ export function FolderListing({ shelf, path, work: { encryption, reading, fileAc
             onShare={!encrypted && !listing?.encryptedBy ? () => setSharing(entry) : undefined}
             onEncrypt={encrypting.encrypt ? () => void encryption.encrypt(entry) : undefined}
             onRemoveEncryption={encrypting.removeEncryption ? () => void encryption.removeEncryption(entry) : undefined}
+            reactionPicker={entry.kind === 'file' && <ReactionPicker mine={mineOf(entry.value.reactions)} onToggle={toggleReaction(entry.value)} />}
             pluginItems={entry.kind === 'file' && <FileActionItems actions={fileActions} target={openableHere(entry.value)} />}
             onRename={() => setRenaming(entry)}
             onMove={() => setMoving([entry])}
@@ -396,7 +402,7 @@ export function FolderListing({ shelf, path, work: { encryption, reading, fileAc
                 query={duplicates}
                 itemsOf={(page) => page.groups}
                 failure="Could not look for duplicates"
-                empty={noDuplicatesFound(searchText.trim(), filters.undescribed)}
+                empty={noDuplicatesFound(searchText.trim(), filters)}
                 className="space-y-4"
               >
                 {(groups) => groups.map((group) => <DuplicateGroupList key={group.sha256} group={group} row={foundRow} />)}
@@ -407,7 +413,7 @@ export function FolderListing({ shelf, path, work: { encryption, reading, fileAc
                 query={found}
                 itemsOf={(page) => page.files}
                 failure="Could not search"
-                empty={noFileFound(searchText.trim(), filters.undescribed)}
+                empty={noFileFound(searchText.trim(), filters)}
                 className="space-y-2"
               >
                 {(files) => <CardList className="overflow-hidden">{files.map(foundRow)}</CardList>}
@@ -465,18 +471,24 @@ function matchedFields(undescribed: boolean): string {
   return undescribed ? 'name, title or camera' : 'name, description, title or camera';
 }
 
+/** The files the filters on leave, as words after "file": " you marked 👀 To look at without a description". */
+function narrowedTo({ undescribed, reaction, reactionMine }: SearchFilters): string {
+  const kind = reaction && reactionKind(reaction);
+  const marked = kind ? ` ${reactionMine ? 'you marked' : 'marked'} ${kind.emoji} ${kind.label}` : '';
+  return `${marked}${undescribed ? ' without a description' : ''}`;
+}
+
 /** What an empty search says it looked for. */
-function noFileFound(text: string, undescribed: boolean): string {
-  if (!text) return 'Every file here and below has a description.';
-  const without = undescribed ? ' without a description' : '';
-  return `No file here or below${without} has “${text}” in its ${matchedFields(undescribed)}.`;
+function noFileFound(text: string, filters: SearchFilters): string {
+  if (!text && !filters.reaction) return 'Every file here and below has a description.';
+  if (!text) return `No file here or below${narrowedTo(filters)}.`;
+  return `No file here or below${narrowedTo(filters)} has “${text}” in its ${matchedFields(filters.undescribed)}.`;
 }
 
 /** What an empty search for duplicates says it looked among. */
-function noDuplicatesFound(text: string, undescribed: boolean): string {
-  const without = undescribed ? ' without a description' : '';
-  if (!text) return `No two files here or below${without} have the same contents.`;
-  return `No files here or below${without} with “${text}” in their ${matchedFields(undescribed)} have the same contents.`;
+function noDuplicatesFound(text: string, filters: SearchFilters): string {
+  if (!text) return `No two files here or below${narrowedTo(filters)} have the same contents.`;
+  return `No files here or below${narrowedTo(filters)} with “${text}” in their ${matchedFields(filters.undescribed)} have the same contents.`;
 }
 
 /** One group of files with the same contents: how many copies and bytes, then a row per file. */
@@ -547,6 +559,8 @@ interface EntryMenuProps {
   onShare?: () => void;
   onEncrypt?: () => void;
   onRemoveEncryption?: () => void;
+  /** For a file: its reactions to pick from, at the menu's top. */
+  reactionPicker?: ReactNode;
   /** For a file: what plugins add to its menu. */
   pluginItems?: ReactNode;
   onRename: () => void;
@@ -555,9 +569,10 @@ interface EntryMenuProps {
 }
 
 /** A live entry's menu in its row, of what is done with it on the shelf. */
-function EntryMenu({ name, onShowContents, onOpenInTab, onDownload, onDescribe, onShowDetails, onShare, onEncrypt, onRemoveEncryption, pluginItems, onRename, onMove, onDelete }: EntryMenuProps) {
+function EntryMenu({ name, onShowContents, onOpenInTab, onDownload, onDescribe, onShowDetails, onShare, onEncrypt, onRemoveEncryption, reactionPicker, pluginItems, onRename, onMove, onDelete }: EntryMenuProps) {
   return (
     <Dropdown align="right" trigger={<IconButton variant="ghost" size="sm" icon={iconMap.more} aria-label={`Actions for ${name}`} />}>
+      {reactionPicker}
       {onShowContents && <DropdownItem icon={<Icon icon={iconMap.folder} size={16} />} onClick={onShowContents}>Show contents</DropdownItem>}
       {onOpenInTab && <DropdownItem icon={<Icon icon={iconMap.openInTab} size={16} />} onClick={onOpenInTab}>Open in new tab</DropdownItem>}
       {onDownload && <DropdownItem icon={<Icon icon={iconMap.download} size={16} />} onClick={onDownload}>Download</DropdownItem>}
