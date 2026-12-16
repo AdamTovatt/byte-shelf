@@ -53,7 +53,9 @@ namespace ByteShelf.Server.Connections
         }
 
         // The library's own check of its options, on a registration thrown away: it is the rule for what an issuer
-        // may be, so it is asked rather than copied.
+        // may be, so it is asked rather than copied. This is replaced by the library's public validation of the
+        // options, answering their problems, a library change that ships on its own and is not made from this
+        // repository.
         private static string? RefusalOf(OAuthServerOptions options)
         {
             try

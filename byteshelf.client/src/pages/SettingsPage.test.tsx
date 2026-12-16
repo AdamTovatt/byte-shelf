@@ -31,6 +31,7 @@ describe('the settings page', () => {
       const path = new URL(request.url).pathname;
       if (path === '/api/plugins') return json(plugins);
       if (path === '/api/users/me') return json({ id: 'u', email: 'ada@example.com', displayName: 'Ada', roles });
+      if (path === '/api/users/me/connections') return json([]);
       return json({ available: true, canAdd: false, passkeys: [] });
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -62,6 +63,7 @@ describe('the settings page', () => {
 
     await shows('Signed in as Ada');
     expect(document.body.textContent).toContain('Passkeys');
+    expect(document.body.textContent).toContain('Connected apps');
     expect(document.body.textContent).not.toContain('Plugins');
     expect(sent).not.toContain('GET /api/plugins Bearer t');
   });

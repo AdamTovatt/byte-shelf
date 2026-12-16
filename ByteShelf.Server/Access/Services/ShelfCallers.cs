@@ -57,14 +57,9 @@ namespace ByteShelf.Server.Access.Services
             return subject == connection.UserId.ToString() && clientId == connection.ClientId ? await ForConnectionAsync(connection) : null;
         }
 
-        /// <summary>The connection as a caller, with its user as they are now; null once it ended or its user is deleted.</summary>
+        /// <summary>The connection as a caller, with its user as they are now; null once its user is deleted.</summary>
         private async Task<ConnectionCaller?> ForConnectionAsync(Connection connection)
         {
-            if (connection.EndedAt != null)
-            {
-                return null;
-            }
-
             User? user = await _userRepository.GetByIdAsync(connection.UserId);
             return user == null ? null : ShelfCaller.ForConnection(connection, user);
         }

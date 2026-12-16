@@ -81,6 +81,9 @@ namespace ByteShelf.Server.Access.Auth
 
         // CanReadToken only checks the shape: a token of three dotted parts that are not base64url JSON still
         // throws on reading, and such a token is nobody's connection, left to the session scheme to refuse.
+        // This rereads the library's rule for a connection's token (its client_id claim) and is replaced by the
+        // library's own public check of a raw token, a library change that ships on its own and is not made from
+        // this repository; until then the routing only picks the scheme, and each scheme validates in full.
         private static bool CarriesClientId(string token)
         {
             if (!UnvalidatedReader.CanReadToken(token))

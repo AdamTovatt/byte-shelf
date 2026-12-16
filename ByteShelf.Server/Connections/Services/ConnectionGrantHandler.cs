@@ -22,16 +22,18 @@ namespace ByteShelf.Server.Connections.Services
     /// <remarks>
     /// <para>
     /// <b>Approval</b> takes at least one shelf, each one the user reaches at that moment, with a ceiling: the
-    /// most the app may do there. The connection is recorded under the authorization request, so approving
-    /// the same request again (a double submit, or a retry after a failure) names the connection the first
-    /// approval made, and only to the user who made it. A new request is a new connection, even from an app
+    /// most the app may do there. The connection is recorded under the authorization request, so two
+    /// approvals of the same request at once (a double submit) name one connection, and only to the user
+    /// who made it; once the library completes the request, it refuses any later approval itself. A new request is a new connection, even from an app
     /// the user connected before: one user may connect the same app from two machines.
     /// </para>
     /// <para>
     /// <b>The tokens carry the connection</b> (<see cref="ProgramCallerAuthentication.ConnectionIdClaim"/>) and
     /// no role: what the connection may do is read from its row on every request
     /// (<see cref="ProgramCallerAuthenticationHandler"/>), never from the token. <b>Every refresh reads the
-    /// connection again</b> and is denied once it has ended or its user is gone.
+    /// connection again</b> and is denied once its user is gone, or the token's user or app is not the
+    /// connection's. Ending a connection deletes its refresh tokens, so the library refuses those as unknown
+    /// before asking.
     /// </para>
     /// </remarks>
     public sealed class ConnectionGrantHandler : IOAuthGrantHandler
@@ -114,11 +116,6 @@ namespace ByteShelf.Server.Connections.Services
                 return OAuthApprovalDecision.Refuse("Someone else approved this request.");
             }
 
-            if (connection.EndedAt != null)
-            {
-                return OAuthApprovalDecision.Refuse("This connection has been ended. Connect the app again.");
-            }
-
             return OAuthApprovalDecision.Approve(new OAuthGrant
             {
                 GrantId = connection.Id.ToString(),
@@ -136,14 +133,18 @@ namespace ByteShelf.Server.Connections.Services
             return caller == null ? RefreshClaimsDecision.Deny() : RefreshClaimsDecision.Allow(ClaimsOf(caller.Connection), []);
         }
 
-        /// <summary>Stores the connection under the request, or answers the one an earlier approval of it stored.</summary>
+        /// <summary>
+        /// Stores the connection under the request, or answers the one an approval of the same request at once
+        /// stored first. The library completes a request on its first approval and refuses any later one, so
+        /// the one found here was stored moments ago and has not been ended since.
+        /// </summary>
         private async Task<Connection> RecordAsync(Connection connection, string requestHash)
         {
             await using IDbTransactionSession session = await _sessionFactory.CreateSessionWithTransactionAsync();
             Connection recorded = await _connectionRepository.InsertAsync(connection, requestHash, session)
                 ? connection
                 : await _connectionRepository.GetByRequestAsync(requestHash, session)
-                    ?? throw new InvalidOperationException("A connection was approved on the request, and is gone.");
+                    ?? throw new InvalidOperationException("A connection was recorded under this request, and is gone.");
             await session.CommitAsync();
             return recorded;
         }

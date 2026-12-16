@@ -9,7 +9,7 @@ import { ThemeProvider } from './ui';
 import { decryptBlob } from './lib/encryption/age';
 import { leaveStartupToast } from './lib/startupToast';
 import { clearTokens } from './services/authService';
-import { button, dialogTitles, dropFiles, press, shows, submitPassword, untilFound } from './test/dom';
+import { button, dialogTitles, dropFiles, fill, press, shows, submitPassword, untilFound } from './test/dom';
 import { json, stubServer } from './test/fakeServer';
 import { signIn } from './test/shelfPage';
 import { uploadShelf } from './test/uploadShelf';
@@ -94,5 +94,51 @@ describe('a file replaced after its page is left', () => {
     expect(dialogTitles()).toEqual([]);
     expect(button('Unlock')).toBeNull();
     expect(shelf.sent).toHaveLength(1);
+  });
+});
+
+describe('a page asked for signed out', () => {
+  it('signs the person in first, then brings them back to the page asked for', async () => {
+    localStorage.clear();
+    clearTokens();
+    stubServer(async (request) => {
+      const path = new URL(request.url).pathname;
+      if (path === '/api/auth/login') return json({ token: 't', expiresAt: new Date(Date.now() + 3_600_000).toISOString(), refreshToken: 'r' });
+      if (path === '/api/shelves') return json([]);
+      if (path === '/api/users/me') return json({ id: 'u', email: 'ada@example.com', displayName: 'Ada', roles: [] });
+      return json({});
+    });
+
+    // Home with a query of its own, which the way home without the return would drop.
+    await renderApp('/?from=bookmark');
+    await vi.waitFor(() => expect(location.pathname).toBe('/login'));
+    fill('Email', 'ada@example.com');
+    fill('Password', 'secret');
+    await press('Sign in');
+
+    await vi.waitFor(() => expect(`${location.pathname}${location.search}`).toBe('/?from=bookmark'));
+  });
+
+  it('signs someone not signed in in first on the consent page, then brings them back to it, the request still in its address', async () => {
+    localStorage.clear();
+    clearTokens();
+    stubServer(async (request) => {
+      const path = new URL(request.url).pathname;
+      if (path === '/api/auth/login') return json({ token: 't', expiresAt: new Date(Date.now() + 3_600_000).toISOString(), refreshToken: 'r' });
+      if (path === '/oauth/authorize/requests/req-1') {
+        return json({ client: { clientId: 'client-7', clientName: 'Test agent' }, redirectUri: 'https://claude.ai/cb', expiresAt: new Date().toISOString() });
+      }
+      if (path === '/api/shelves') return json([]);
+      return json({});
+    });
+
+    await renderApp('/connect?request=req-1');
+    await vi.waitFor(() => expect(location.pathname).toBe('/login'));
+    fill('Email', 'ada@example.com');
+    fill('Password', 'secret');
+    await press('Sign in');
+
+    await shows('An app that calls itself Test agent asks to reach your shelves');
+    expect(`${location.pathname}${location.search}`).toBe('/connect?request=req-1');
   });
 });

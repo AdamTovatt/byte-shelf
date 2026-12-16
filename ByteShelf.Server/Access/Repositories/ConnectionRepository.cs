@@ -14,8 +14,7 @@ namespace ByteShelf.Server.Access.Repositories
             c.client_id AS {nameof(ConnectionEntity.ClientId)},
             c.client_name AS {nameof(ConnectionEntity.ClientName)},
             c.approved_at AS {nameof(ConnectionEntity.ApprovedAt)},
-            c.last_used_at AS {nameof(ConnectionEntity.LastUsedAt)},
-            c.ended_at AS {nameof(ConnectionEntity.EndedAt)}";
+            c.last_used_at AS {nameof(ConnectionEntity.LastUsedAt)}";
 
         public ConnectionRepository(DbDataSource dataSource, IDbSessionFactory sessionFactory)
             : base(dataSource, sessionFactory)
@@ -35,9 +34,9 @@ namespace ByteShelf.Server.Access.Repositories
         }
 
         /// <inheritdoc />
-        public async Task<IReadOnlyList<Connection>> GetLiveForUserAsync(Guid userId, IDbSession? session = null)
+        public async Task<IReadOnlyList<Connection>> GetUsedForUserAsync(Guid userId, IDbSession? session = null)
         {
-            return await GetWhereAsync($"c.user_id = @{nameof(userId)} AND c.ended_at IS NULL AND c.last_used_at IS NOT NULL", new { userId }, session);
+            return await GetWhereAsync($"c.user_id = @{nameof(userId)} AND c.last_used_at IS NOT NULL", new { userId }, session);
         }
 
         /// <summary>The connections <paramref name="where"/> picks, newest first, each with its shelves by name, in two statements.</summary>
@@ -76,8 +75,8 @@ namespace ByteShelf.Server.Access.Repositories
         public async Task<bool> InsertAsync(Connection connection, string requestHash, IDbSession session)
         {
             string insertConnection = @"
-                INSERT INTO connection (id, user_id, request_hash, client_id, client_name, approved_at, last_used_at, ended_at)
-                VALUES (@Id, @UserId, @RequestHash, @ClientId, @ClientName, @ApprovedAt, @LastUsedAt, @EndedAt)
+                INSERT INTO connection (id, user_id, request_hash, client_id, client_name, approved_at, last_used_at)
+                VALUES (@Id, @UserId, @RequestHash, @ClientId, @ClientName, @ApprovedAt, @LastUsedAt)
                 ON CONFLICT (request_hash) DO NOTHING";
 
             int inserted = await session.Connection.ExecuteAsync(
@@ -91,7 +90,6 @@ namespace ByteShelf.Server.Access.Repositories
                     connection.ClientName,
                     connection.ApprovedAt,
                     connection.LastUsedAt,
-                    connection.EndedAt,
                 },
                 transaction: session.Transaction);
             if (inserted == 0)
@@ -112,16 +110,13 @@ namespace ByteShelf.Server.Access.Repositories
         }
 
         /// <inheritdoc />
-        public async Task<bool> EndAsync(Guid id, Guid userId, DateTimeOffset endedAt, IDbSession? session = null)
+        public async Task<bool> DeleteAsync(Guid id, Guid userId, IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>
             {
-                string query = $@"
-                    UPDATE connection
-                    SET ended_at = @{nameof(endedAt)}
-                    WHERE id = @{nameof(id)} AND user_id = @{nameof(userId)} AND ended_at IS NULL";
+                string query = $"DELETE FROM connection WHERE id = @{nameof(id)} AND user_id = @{nameof(userId)}";
 
-                return await dbSession.Connection.ExecuteAsync(query, new { id, userId, endedAt }, transaction: dbSession.Transaction) == 1;
+                return await dbSession.Connection.ExecuteAsync(query, new { id, userId }, transaction: dbSession.Transaction) == 1;
             }, session);
         }
 
@@ -133,7 +128,6 @@ namespace ByteShelf.Server.Access.Repositories
             public string ClientName { get; set; } = string.Empty;
             public DateTimeOffset ApprovedAt { get; set; }
             public DateTimeOffset? LastUsedAt { get; set; }
-            public DateTimeOffset? EndedAt { get; set; }
 
             public Connection ToDomain(IReadOnlyList<ConnectionShelf> shelves)
             {
@@ -145,7 +139,6 @@ namespace ByteShelf.Server.Access.Repositories
                     ClientName = ClientName,
                     ApprovedAt = ApprovedAt,
                     LastUsedAt = LastUsedAt,
-                    EndedAt = EndedAt,
                     Shelves = shelves,
                 };
             }

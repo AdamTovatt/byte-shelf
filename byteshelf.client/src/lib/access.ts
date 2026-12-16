@@ -17,6 +17,14 @@ export function keyPermissionLabel(permission: ShelfPermission): string {
   return KEY_OPTIONS.find((option) => option.value === permission)?.label ?? permission;
 }
 
+/** Each permission allows everything the ones before it do: add only is read and storing new files. */
+const PERMISSION_ORDER: readonly ShelfPermission[] = ['read', 'addOnly', 'readWrite'];
+
+/** Whether `permission` asks no more than `held` allows. */
+export function permissionWithin(permission: ShelfPermission, held: ShelfPermission): boolean {
+  return PERMISSION_ORDER.indexOf(permission) <= PERMISSION_ORDER.indexOf(held);
+}
+
 /** The choice that takes a shelf away, beside a permission in a list of every shelf. */
 export const NO_ACCESS = 'none';
 

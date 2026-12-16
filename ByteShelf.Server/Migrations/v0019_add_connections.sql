@@ -1,12 +1,14 @@
 -- Connections: an MCP client a user signed in through OAuth, acting as that user on the shelves they
 -- picked, each no further than the permission they picked there. Like links, connections are this
 -- server's own: nothing here is in the change log, so replication never carries them, and every
--- reference cascades, since nothing logs a removal.
+-- reference cascades, since nothing logs a removal. Ending a connection deletes its row, which takes its
+-- shelves, codes, refresh tokens and links with it.
 CREATE TABLE connection (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES user_account(id) ON DELETE CASCADE,
-    -- The SHA-256 of the authorization request it was approved on, so approving that request again
-    -- names this connection rather than making a second.
+    -- The SHA-256 of the authorization request it was approved on, so two approvals of that request at
+    -- once name one connection rather than making two. Once the library completes the request it refuses
+    -- any later approval itself (oauth_authorization_request.completed_at).
     request_hash TEXT NOT NULL,
     -- The client as shown at approval: its id, and the name it gave (or else its id's host or its id).
     client_id TEXT NOT NULL,
@@ -14,8 +16,7 @@ CREATE TABLE connection (
     approved_at TEXT NOT NULL,
     -- When it last got tokens: when its code was redeemed, then at each refresh. Null until it first got
     -- any; one never given tokens is not listed, and the sweep deletes it.
-    last_used_at TEXT,
-    ended_at TEXT
+    last_used_at TEXT
 );
 
 CREATE UNIQUE INDEX idx_connection_request_hash ON connection (request_hash);

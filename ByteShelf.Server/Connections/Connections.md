@@ -19,8 +19,11 @@ and dynamic registration. ByteShelf supplies three things:
   days, renewed at each use. A public address that cannot be an OAuth issuer (plain http to another
   machine) turns connecting off: nothing of the authorization server is registered or mapped, a warning
   is logged at start, and keys work as before (`ConnectionsAvailability`), as passkeys turn off there.
-- **The consent page**, `/connect?request=<id>` in the web UI, where the signed-in user sees which app
-  asks, picks shelves and approves or denies through the library's request endpoints.
+- **The consent page**, `/connect?request=<id>` in the web UI (`ConnectPage`), where the signed-in user
+  sees which app asks, picks shelves and approves or denies through the library's request endpoints;
+  someone not signed in signs in first and comes back. Those endpoints are outside the API description,
+  so the web client writes their answers' types out itself, and `ConnectionFlowTests` holds them to the
+  names it reads.
 - **The decisions** (`ConnectionGrantHandler`) and **the rows** (`OAuthServerStore`).
 
 Registering a client and starting an authorization, which anyone may call, are held to the strict rate
@@ -30,8 +33,9 @@ limit tier; the token endpoint is on the global one, since one client's many use
 
 The consent page posts the shelves picked, each with a ceiling: `read`, `addOnly` or `readWrite`. At
 least one, each once, each one the user reaches at that moment; anything else is refused with what to
-fix. The connection is recorded under the authorization request's hash, so approving the same request
-again names the connection the first approval made, and only to the user who made it. A new request is a
+fix. The connection is recorded under the authorization request's hash, so two approvals of the same
+request at once (a double submit) name one connection, and only to the user who made it. Once the
+library completes the request, it refuses any later approval itself. A new request is a
 new connection, even from an app the user connected before: one user may connect the same app from two
 machines.
 
@@ -48,12 +52,14 @@ it was not given it has no access at all, whatever its user has.
 Its access token is accepted only where a key is: the shelf endpoints, `/mcp`, `GET /api/version/release`
 and `GET /api/plugins`, through the program scheme (`ProgramCallerAuthenticationHandler`), which asks the
 library's connection bearer scheme to validate the token and then reads the connection on every request
-(`ShelfCallers.ForConnectionTokenAsync`): it must not have ended, its user must still exist, and the token
+(`ShelfCallers.ForConnectionTokenAsync`): it must still exist, its user must still exist, and the token
 must have been issued to that user and that client. The user-session scheme passes a connection's token
 over, so the user and admin endpoints answer it 401. A token refused answers 401 with `invalid_token`,
 which tells an MCP client to refresh.
 
-Every refresh reads the connection the same way, and is refused once it has ended or its user is gone.
+Ending a connection deletes its refresh tokens, so the library refuses them as unknown. Every refresh
+that gets past that reads the connection the same way, and is refused once its user is gone or the token
+was not issued to that user and that client.
 
 The links a connection makes, share links and upload links alike, are recorded as made by it
 ([Links](../Links/Links.md)): they act as it, so they stop working while it may not do what they do.
@@ -71,7 +77,7 @@ The signed-in user's own connections, for their account settings. A connection's
 | Method and route | What it does |
 |---|---|
 | `GET /api/users/me/connections` | The user's connections that work, newest first: the app's name and client id, when it was approved and last got tokens, and its shelves with their ceilings. |
-| `DELETE /api/users/me/connections/{id}` | Ends one at once: its access token is refused from the next request, its refresh tokens are invalidated (`IOAuthGrantService.RevokeGrantAsync`) and the links it made are deleted. 404 when the user has no such connection that works. |
+| `DELETE /api/users/me/connections/{id}` | Ends one at once by deleting it: its codes, refresh tokens and the links it made go with its row, and its access token is refused from the next request, which finds no connection. 404 when the user has no such connection. |
 
 A connection is listed once it got tokens: an approval whose code was never redeemed (the app never came
 back, or a denial in another tab won) is not, and the store's sweep deletes it.
@@ -79,14 +85,15 @@ back, or a denial in another tab won) is not, and the store's sweep deletes it.
 ## Rows
 
 `connection` holds one row per approval: its user, the request's hash, the client's id and name, when it
-was approved, when it last got tokens (null until its code is redeemed; then at each refresh) and when it
-ended. An ended connection keeps its row; its links are deleted with the ending. `connection_shelf` holds
-its shelves with their ceilings. Deleting the user deletes their connections, and deleting a shelf takes
-it from every connection.
+was approved, and when it last got tokens (null until its code is redeemed; then at each refresh). A
+connection that has a row works: ending one deletes its row, as deleting a key does, and every reference to
+it cascades. `connection_shelf` holds its shelves with their ceilings. Deleting the user deletes their
+connections, and deleting a shelf takes it from every connection.
 
 `OAuthServerStore` keeps the library's rows in `oauth_client`, `oauth_authorization_request`,
 `oauth_authorization_code` and `oauth_refresh_token`, only hashes of request ids, codes, tokens and client
-secrets. A code and a refresh token name their connection, and go with it. Each call commits when it
+secrets. A code and a refresh token name their connection, and go with it; one issued as its connection is
+ended is not stored at all, so it is refused as unknown. Each call commits when it
 returns, as the library requires; using up a code or a refresh token records the connection's last use in
 the same transaction. The library sweeps expired rows through the store, which deletes a client only once
 none of its rows is left.

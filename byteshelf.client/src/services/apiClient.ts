@@ -51,8 +51,10 @@ interface ApiFetchResult<T> {
   response: Response;
 }
 
+/** The server's own error body, or a problem details body (as EasyReasy.Auth's OAuth endpoints answer), whose `detail` says why. */
 interface ErrorBody {
   message?: string;
+  detail?: string;
   code?: string;
 }
 
@@ -190,7 +192,7 @@ export async function throwIfFailed(response: Response): Promise<void> {
 
 function toApiError(error: unknown, response: Response): ApiError {
   const body = typeof error === 'object' && error !== null ? (error as ErrorBody) : null;
-  return new ApiError(body?.message ?? `The server answered ${response.status} ${response.statusText}.`, response.status, body?.code ?? null, askAgainSecondsOf(response));
+  return new ApiError(body?.message ?? body?.detail ?? `The server answered ${response.status} ${response.statusText}.`, response.status, body?.code ?? null, askAgainSecondsOf(response));
 }
 
 function askAgainSecondsOf(response: Response): number | null {

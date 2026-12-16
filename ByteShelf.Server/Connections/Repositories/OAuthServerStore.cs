@@ -25,6 +25,13 @@ namespace ByteShelf.Server.Connections.Repositories
     /// </remarks>
     public sealed class OAuthServerStore : RepositoryBase, IOAuthServerStore
     {
+        /// <summary>
+        /// Ends an insert of a code or refresh token, which stores it only while its connection exists. One ended
+        /// (deleted) while the library was issuing it stores nothing, rather than failing on the reference, and the
+        /// code or token is refused as unknown when it is used.
+        /// </summary>
+        private const string WhileTheConnectionLasts = "WHERE EXISTS (SELECT 1 FROM connection WHERE id = @ConnectionId)";
+
         private readonly IDbSessionFactory _sessionFactory;
 
         public OAuthServerStore(DbDataSource dataSource, IDbSessionFactory sessionFactory)
@@ -116,9 +123,10 @@ namespace ByteShelf.Server.Connections.Repositories
                 @"INSERT INTO oauth_authorization_code (
                       code_hash, client_id, redirect_uri, code_challenge, resource, connection_id, subject, auth_type,
                       serialized_claims, serialized_roles, family_id, expires_at, redeemed_at, is_invalidated)
-                  VALUES (
+                  SELECT
                       @CodeHash, @ClientId, @RedirectUri, @CodeChallenge, @Resource, @ConnectionId, @Subject, @AuthType,
-                      @SerializedClaims, @SerializedRoles, @FamilyId, @ExpiresAt, @RedeemedAt, @IsInvalidated)",
+                      @SerializedClaims, @SerializedRoles, @FamilyId, @ExpiresAt, @RedeemedAt, @IsInvalidated
+                  " + WhileTheConnectionLasts,
                 new
                 {
                     code.CodeHash,
@@ -178,9 +186,10 @@ namespace ByteShelf.Server.Connections.Repositories
                 @"INSERT INTO oauth_refresh_token (
                       token_hash, family_id, connection_id, client_id, subject, auth_type, serialized_claims, serialized_roles,
                       created_at, expires_at, consumed_at, is_invalidated)
-                  VALUES (
+                  SELECT
                       @TokenHash, @FamilyId, @ConnectionId, @ClientId, @Subject, @AuthType, @SerializedClaims, @SerializedRoles,
-                      @CreatedAt, @ExpiresAt, @ConsumedAt, @IsInvalidated)",
+                      @CreatedAt, @ExpiresAt, @ConsumedAt, @IsInvalidated
+                  " + WhileTheConnectionLasts,
                 new
                 {
                     refreshToken.TokenHash,
@@ -298,7 +307,7 @@ namespace ByteShelf.Server.Connections.Repositories
             }
 
             await session.Connection.ExecuteAsync(
-                $"UPDATE connection SET last_used_at = @{nameof(at)} WHERE id = @{nameof(connectionId)} AND ended_at IS NULL",
+                $"UPDATE connection SET last_used_at = @{nameof(at)} WHERE id = @{nameof(connectionId)}",
                 new { at, connectionId },
                 transaction: session.Transaction);
             await session.CommitAsync();

@@ -22,6 +22,9 @@ export default defineConfig({
       '/mcp': toServer,
       '/llms.txt': toServer,
       '/swagger': toServer,
+      // The OAuth server MCP clients sign in through, and where they find it.
+      '/oauth/': toServer,
+      '^/\\.well-known/oauth-': toServer,
       // The plugins' web UI files.
       '/plugins': toServer,
       // Share links: the app's share page for a browser, unless the server answers with the file.

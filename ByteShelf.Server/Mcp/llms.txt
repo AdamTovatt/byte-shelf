@@ -7,21 +7,25 @@
 Paths on a shelf start with `/`, the shelf's root. A program reaches shelves with a shelf key (a
 secret starting `bsk_`) that an admin makes in the web UI's shelf settings and may give more shelves,
 each with one of three permissions: read, add-only (read, and store new files, never replace or
-remove) or read-write.
+remove) or read-write. An MCP client may instead sign in as a user, who picks the shelves it reaches
+and one of those permissions on each; it never does more there than that user may.
 
 ## MCP
 
-- `/mcp` on this server: MCP over Streamable HTTP. Send the key as `Authorization: Bearer <key>` (or
-  in `X-Api-Key`). It reaches the key's shelves, and offers a tool when the key's permission on any
-  of them allows it (only reading ones on a replica). The server names each shelf with its access
-  when the agent connects; a tool may leave shelf out only when the key has one. It cannot read or write the
+- `/mcp` on this server: MCP over Streamable HTTP. A client given only the address is answered 401
+  naming where to sign in through OAuth, and its user approves it in the browser; or send a key as
+  `Authorization: Bearer <key>` (or in `X-Api-Key`). It reaches its shelves, and offers a tool when
+  the permission on any of them allows it (only reading ones on a replica). The server names each
+  shelf with its access when the agent connects; a tool may leave shelf out only when it reaches a single shelf. It cannot read or write the
   agent's own files: upload text or base64 (up to 256 KiB), read text of up to 256 KiB or a PNG,
   JPEG, GIF or WebP image of up to 1 MiB (any other file as a preview of it, where the server has a
   plugin that makes one, as the MCP instructions say), and use share for a link to anything else, or
   create_upload_link for a link that stores one file sent to it with curl. Both answer the link's
   id: list_links shows the links that have not run out and revoke_link ends one sooner, so a file
   read once goes through a link made for a few minutes and revoked after. Add it to
-  Claude Code with this server's address and the key:
+  Claude Code with this server's address, to sign in:
+  `claude mcp add --transport http byteshelf https://<this-server>/mcp`
+  or with a key as well:
   `claude mcp add --transport http byteshelf https://<this-server>/mcp --header "Authorization: Bearer bsk_..."`
 - Describe files with set_description so search finds them; search_files with hasDescription false
   lists the files that have none yet, and the server's MCP instructions say what a description holds.

@@ -159,6 +159,82 @@ namespace ByteShelf.Server.Tests.Connections
         }
 
         [Fact]
+        public async Task Connect_Ended_DeletesItsRowAndItsRefreshTokens()
+        {
+            Connected connected = await ConnectMemberAsync(ShelfPermission.ReadWrite);
+            Guid connectionId = await OnlyConnectionIdAsync(_host.MemberClient);
+
+            await EndAsync(_host.MemberClient, connectionId);
+
+            using IServiceScope scope = _host.Services.CreateScope();
+            Connection? connection = await scope.ServiceProvider.GetRequiredService<IConnectionRepository>().GetAsync(connectionId);
+            OAuthRefreshToken? refreshToken = await scope.ServiceProvider.GetRequiredService<IOAuthServerStore>().GetRefreshTokenAsync(SecureToken.Hash(connected.Tokens.RefreshToken!));
+            Assert.Null(connection);
+            Assert.Null(refreshToken);
+        }
+
+        // The library may be issuing a token as the user ends its connection: storing it must not fail on the
+        // connection's reference, and must store nothing that a refresh could use.
+        [Fact]
+        public async Task Store_RefreshTokenOfAConnectionEnded_StoresNothing()
+        {
+            Connected connected = await ConnectMemberAsync(ShelfPermission.ReadWrite);
+            using IServiceScope scope = _host.Services.CreateScope();
+            IOAuthServerStore store = scope.ServiceProvider.GetRequiredService<IOAuthServerStore>();
+            OAuthRefreshToken issued = (await store.GetRefreshTokenAsync(SecureToken.Hash(connected.Tokens.RefreshToken!)))!;
+            await EndAsync(_host.MemberClient, await OnlyConnectionIdAsync(_host.MemberClient));
+
+            await store.StoreRefreshTokenAsync(new OAuthRefreshToken
+            {
+                TokenHash = SecureToken.Hash("issued-as-it-ended"),
+                FamilyId = issued.FamilyId,
+                GrantId = issued.GrantId,
+                ClientId = issued.ClientId,
+                Subject = issued.Subject,
+                AuthType = issued.AuthType,
+                SerializedClaims = issued.SerializedClaims,
+                SerializedRoles = issued.SerializedRoles,
+                CreatedAt = issued.CreatedAt,
+                ExpiresAt = issued.ExpiresAt,
+            });
+
+            Assert.Null(await store.GetRefreshTokenAsync(SecureToken.Hash("issued-as-it-ended")));
+        }
+
+        // As a refresh token: ending takes the codes approved for the connection, and one the library issues as
+        // the connection ends is not stored.
+        [Fact]
+        public async Task Store_CodeOfAConnectionEnded_StoresNothing()
+        {
+            OAuthTestRegisteredClient client = await _oauth.RegisterAsync(RedirectUri, clientName: ClientName);
+            OAuthTestAuthorization authorization = await _oauth.AuthorizeAsync(client, Resource);
+            string code = await _oauth.ApproveAsync(authorization, TokenOf(_host.MemberClient), Approval((_docs.Id, ShelfPermission.Read)));
+            using IServiceScope scope = _host.Services.CreateScope();
+            IOAuthServerStore store = scope.ServiceProvider.GetRequiredService<IOAuthServerStore>();
+            OAuthAuthorizationCode approved = (await store.GetAuthorizationCodeAsync(SecureToken.Hash(code)))!;
+            await EndAsync(_host.MemberClient, (await ConnectionOfAsync(authorization))!.Id);
+
+            await store.StoreAuthorizationCodeAsync(new OAuthAuthorizationCode
+            {
+                CodeHash = SecureToken.Hash("issued-as-it-ended"),
+                FamilyId = approved.FamilyId,
+                GrantId = approved.GrantId,
+                ClientId = approved.ClientId,
+                Subject = approved.Subject,
+                AuthType = approved.AuthType,
+                SerializedClaims = approved.SerializedClaims,
+                SerializedRoles = approved.SerializedRoles,
+                RedirectUri = approved.RedirectUri,
+                Resource = approved.Resource,
+                CodeChallenge = approved.CodeChallenge,
+                ExpiresAt = approved.ExpiresAt,
+            });
+
+            Assert.Null(await store.GetAuthorizationCodeAsync(SecureToken.Hash(code)));
+            Assert.Null(await store.GetAuthorizationCodeAsync(SecureToken.Hash("issued-as-it-ended")));
+        }
+
+        [Fact]
         public async Task Connect_Ended_EndsTheLinksItMade()
         {
             Connected connected = await ConnectMemberAsync(ShelfPermission.ReadWrite);
@@ -423,6 +499,45 @@ namespace ByteShelf.Server.Tests.Connections
             Assert.Equal((HttpStatusCode.Forbidden, "Pick at least one shelf for the app to reach."), (refused.StatusCode, refused.ErrorDescription));
         }
 
+        // The web client's consent page reads these answers with types of its own (services/connectionService.ts),
+        // since the library's endpoints are outside the API description; this holds them to the names it reads.
+        [Fact]
+        public async Task ConsentPage_RequestAndRefusal_AreAnsweredAsTheWebClientReadsThem()
+        {
+            OAuthTestRegisteredClient client = await _oauth.RegisterAsync(RedirectUri, clientName: ClientName);
+            OAuthTestAuthorization authorization = await _oauth.AuthorizeAsync(client, Resource);
+            string request = $"/oauth/authorize/requests/{Uri.EscapeDataString(authorization.RequestId)}";
+
+            using JsonDocument details = JsonDocument.Parse(await _host.MemberClient.GetStringAsync(request));
+            using HttpResponseMessage refused = await _host.MemberClient.PostAsJsonAsync($"{request}/approve", new { shelves = Array.Empty<object>() });
+            using JsonDocument refusal = JsonDocument.Parse(await refused.Content.ReadAsStringAsync());
+            using HttpResponseMessage denied = await _host.MemberClient.PostAsync($"{request}/deny", null);
+            using JsonDocument denial = JsonDocument.Parse(await denied.Content.ReadAsStringAsync());
+            using HttpResponseMessage askedAgain = await _host.MemberClient.GetAsync(request);
+            using HttpResponseMessage approvedAfter = await _host.MemberClient.PostAsJsonAsync($"{request}/approve", Approval((_docs.Id, ShelfPermission.Read)));
+            using HttpResponseMessage unknown = await _host.MemberClient.GetAsync("/oauth/authorize/requests/no-such-request");
+
+            JsonElement asked = details.RootElement;
+            JsonElement asking = asked.GetProperty("client");
+            Assert.Equal(client.ClientId, asking.GetProperty("clientId").GetString());
+            Assert.Equal(ClientName, asking.GetProperty("clientName").GetString());
+            // A registered client has no metadata document host, and the library leaves an absent value out.
+            Assert.False(asking.TryGetProperty("metadataDocumentHost", out _));
+            Assert.Equal(RedirectUri, asked.GetProperty("redirectUri").GetString());
+            Assert.Equal(JsonValueKind.String, asked.GetProperty("expiresAt").ValueKind);
+
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            Assert.Equal("Pick at least one shelf for the app to reach.", refusal.RootElement.GetProperty("detail").GetString());
+
+            Assert.Equal(HttpStatusCode.OK, denied.StatusCode);
+            Assert.StartsWith($"{RedirectUri}?", denial.RootElement.GetProperty("redirectUri").GetString());
+
+            // A request answered, or one never made, is not found: the page tells the user to start again from the app.
+            Assert.Equal(HttpStatusCode.NotFound, askedAgain.StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, approvedAfter.StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        }
+
         [Fact]
         public async Task Approve_SameRequestAgain_IsRefusedAndKeepsOneConnection()
         {
@@ -561,7 +676,7 @@ namespace ByteShelf.Server.Tests.Connections
             return await Assert.ThrowsAsync<OAuthTestFlowException>(() => _oauth.ApproveAsync(authorization, userToken, approval));
         }
 
-        /// <summary>The connection approved on the authorization's request, ended or not; null when none is stored.</summary>
+        /// <summary>The connection approved on the authorization's request; null when none is stored, or it was ended.</summary>
         private async Task<Connection?> ConnectionOfAsync(OAuthTestAuthorization authorization)
         {
             using IServiceScope scope = _host.Services.CreateScope();

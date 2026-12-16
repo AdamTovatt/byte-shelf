@@ -29,9 +29,6 @@ namespace ByteShelf.Server.Access.Models
         /// </summary>
         public DateTimeOffset? LastUsedAt { get; init; }
 
-        /// <summary>When its user ended it; null while it works.</summary>
-        public DateTimeOffset? EndedAt { get; init; }
-
         /// <summary>The shelves it may reach, by shelf name, each with its ceiling.</summary>
         public required IReadOnlyList<ConnectionShelf> Shelves { get; init; }
 

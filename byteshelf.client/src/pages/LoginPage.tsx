@@ -1,13 +1,13 @@
 import { useCallback, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { Button, Icon, Input, iconMap } from '../ui';
 import { Notice } from '../components/Notice';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import type { AuthResponse } from '../services/authTypes';
 import { AUTH_PATHS } from '../services/authPaths';
-import { ROUTES } from '../lib/routes';
+import { ROUTES, afterSignIn } from '../lib/routes';
 import { usePasskeySignIn } from '../hooks/usePasskeySignIn';
 
 /**
@@ -16,7 +16,7 @@ import { usePasskeySignIn } from '../hooks/usePasskeySignIn';
  */
 const PASSKEY_FAILED = 'Could not sign in with that passkey';
 
-/** Signing in; App's route sends a signed-in user home instead. */
+/** Signing in, then back to the page that sent the browser here, or home; App's route sends a signed-in user home instead. */
 export function LoginPage() {
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
@@ -24,11 +24,12 @@ export function LoginPage() {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const returnTo = afterSignIn(useLocation().state);
 
   const signedIn = useCallback((data: AuthResponse) => {
     login(data);
-    navigate(ROUTES.HOME);
-  }, [login, navigate]);
+    navigate(returnTo, { replace: true });
+  }, [login, navigate, returnTo]);
 
   // A passkey that fails leaves the password form as it is.
   const passkey = usePasskeySignIn({ onSignedIn: signedIn, onFailed: () => setError(PASSKEY_FAILED) });

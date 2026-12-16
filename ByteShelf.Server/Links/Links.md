@@ -25,8 +25,7 @@ kind by the `kind` its rows hold.
 
 A link works with its maker's access, as it is now, checked on every use: the key, user or connection is
 looked up
-(`ShelfCallers`) and asked `IShelfAccessResolver` as for any request; an ended connection is no maker at
-all. While the maker has no access to the shelf the link answers 404, telling its holder no more than that it is not valid, and it works again if that
+(`ShelfCallers`) and asked `IShelfAccessResolver` as for any request. While the maker has no access to the shelf the link answers 404, telling its holder no more than that it is not valid, and it works again if that
 access comes back before it runs out. Then the kind checks what else its maker must still be allowed: to read
 the shelf, for a share link; for an upload link, to store at its place, which must still take a plain file.
 
@@ -38,7 +37,7 @@ when it was made and runs out.
 Revoking a link deletes its row, so no request made with it from then on is served; one already being served,
 such as an upload whose body is still arriving, finishes. A link's row also goes with its shelf, its file or
 folder (once purged) and the key, user or connection that made it: those references cascade, as nothing logs
-a link's removal. An ended connection keeps its row, so ending one deletes its links with it
+a link's removal. Ending a connection deletes its row, and its links with it
 ([Connections](../Connections/Connections.md)). Storage maintenance deletes the rows that have run out ([Storage](../Storage/Storage.md)); until
 then a row past its expiry is never answered. Making a link needs what its kind's endpoint asks: `Read` for a
 share link ([Shares](../Shares/Shares.md)), `Add` for an upload link, or `Write` for one that overwrites

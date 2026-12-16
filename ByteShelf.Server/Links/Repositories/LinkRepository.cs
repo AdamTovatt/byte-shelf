@@ -131,19 +131,6 @@ namespace ByteShelf.Server.Links.Repositories
         }
 
         /// <inheritdoc />
-        public async Task DeleteMadeByAsync(ShelfCallerReference madeBy, IDbSession? session = null)
-        {
-            await UseSessionAsync(async (dbSession) =>
-            {
-                MakerFilter filter = MakerFilter.For(madeBy);
-                await dbSession.Connection.ExecuteAsync(
-                    $"DELETE FROM shelf_link WHERE {MadeByFilter}",
-                    new { filter.MakerUserId, filter.MakerKeyId, filter.MakerConnectionId },
-                    transaction: dbSession.Transaction);
-            }, session);
-        }
-
-        /// <inheritdoc />
         public async Task<int> DeleteExpiredAsync(DateTimeOffset now, IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>
