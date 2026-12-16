@@ -55,15 +55,7 @@ namespace ByteShelf.Server.Tests.Access
             AuthenticationSchemeProvider schemes = new AuthenticationSchemeProvider(Microsoft.Extensions.Options.Options.Create(new AuthenticationOptions()));
 
             await Assert.ThrowsAsync<InvalidOperationException>(
-                () => ProgramCallerAuthenticationHandler.EnsureConnectionSchemeAsync(schemes, new ProgramCallerAuthenticationOptions { AcceptsConnections = true }));
-        }
-
-        [Fact]
-        public async Task EnsureConnectionScheme_ConnectionsOff_NeedsNoScheme()
-        {
-            AuthenticationSchemeProvider schemes = new AuthenticationSchemeProvider(Microsoft.Extensions.Options.Options.Create(new AuthenticationOptions()));
-
-            await ProgramCallerAuthenticationHandler.EnsureConnectionSchemeAsync(schemes, new ProgramCallerAuthenticationOptions());
+                () => ProgramCallerAuthenticationHandler.EnsureConnectionSchemeAsync(schemes));
         }
 
         private async Task<AuthenticateResult> AuthenticateAsync(StringValues header, DefaultHttpContext? context = null)

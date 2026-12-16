@@ -2,6 +2,7 @@ using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Access.Repositories;
 using ByteShelf.Server.Users.Models;
 using ByteShelf.Server.Users.Repositories;
+using ByteShelf.Server.Users.Services;
 
 namespace ByteShelf.Server.Access.Services
 {
@@ -11,17 +12,19 @@ namespace ByteShelf.Server.Access.Services
         private readonly IShelfKeyRepository _keyRepository;
         private readonly IUserRepository _userRepository;
         private readonly IConnectionRepository _connectionRepository;
+        private readonly IUserLoginRepository _loginRepository;
 
-        public ShelfCallers(IShelfKeyRepository keyRepository, IUserRepository userRepository, IConnectionRepository connectionRepository)
+        public ShelfCallers(IShelfKeyRepository keyRepository, IUserRepository userRepository, IConnectionRepository connectionRepository, IUserLoginRepository loginRepository)
         {
             _keyRepository = keyRepository;
             _userRepository = userRepository;
             _connectionRepository = connectionRepository;
+            _loginRepository = loginRepository;
         }
 
         /// <summary>
         /// The caller as it is now, with a user's current roles; null once the key or user is deleted, or
-        /// the connection ended or its user deleted.
+        /// the connection ended, its user deleted or their password changed since it was approved.
         /// </summary>
         public async Task<ShelfCaller?> FindAsync(ShelfCallerReference reference)
         {
@@ -57,11 +60,16 @@ namespace ByteShelf.Server.Access.Services
             return subject == connection.UserId.ToString() && clientId == connection.ClientId ? await ForConnectionAsync(connection) : null;
         }
 
-        /// <summary>The connection as a caller, with its user as they are now; null once its user is deleted.</summary>
+        /// <summary>
+        /// The connection as a caller, with its user as they are now; null once its user is deleted or their
+        /// password is no longer the one it was approved with, which ends it as it ends the sessions that predate it.
+        /// </summary>
         private async Task<ConnectionCaller?> ForConnectionAsync(Connection connection)
         {
-            User? user = await _userRepository.GetByIdAsync(connection.UserId);
-            return user == null ? null : ShelfCaller.ForConnection(connection, user);
+            UserCredentials? credentials = await _loginRepository.GetCredentialsByUserIdAsync(connection.UserId);
+            return credentials == null || !CredentialStamp.Matches(connection.CredentialStamp, credentials.PasswordHash)
+                ? null
+                : ShelfCaller.ForConnection(connection, credentials.User);
         }
     }
 }

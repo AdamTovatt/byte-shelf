@@ -12,8 +12,9 @@ and one of those permissions on each; it never does more there than that user ma
 
 ## MCP
 
-- `/mcp` on this server: MCP over Streamable HTTP. A client given only the address is answered 401
-  naming where to sign in through OAuth, and its user approves it in the browser; or send a key as
+- `/mcp` on this server: MCP over Streamable HTTP. Where the server has connecting on (its public
+  address is HTTPS), a client given only the address is answered 401 naming where to sign in through
+  OAuth, and its user approves it in the browser. Otherwise, or instead, send a key as
   `Authorization: Bearer <key>` (or in `X-Api-Key`). It reaches its shelves, and offers a tool when
   the permission on any of them allows it (only reading ones on a replica). The server names each
   shelf with its access when the agent connects; a tool may leave shelf out only when it reaches a single shelf. It cannot read or write the
@@ -23,9 +24,9 @@ and one of those permissions on each; it never does more there than that user ma
   create_upload_link for a link that stores one file sent to it with curl. Both answer the link's
   id: list_links shows the links that have not run out and revoke_link ends one sooner, so a file
   read once goes through a link made for a few minutes and revoked after. Add it to
-  Claude Code with this server's address, to sign in:
+  Claude Code with this server's address, to sign in where connecting is on:
   `claude mcp add --transport http byteshelf https://<this-server>/mcp`
-  or with a key as well:
+  or with a key, which works on every server:
   `claude mcp add --transport http byteshelf https://<this-server>/mcp --header "Authorization: Bearer bsk_..."`
 - Describe files with set_description so search finds them; search_files with hasDescription false
   lists the files that have none yet, and the server's MCP instructions say what a description holds.

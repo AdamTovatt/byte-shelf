@@ -42,13 +42,11 @@ namespace ByteShelf.Server.Connections.Repositories
         /// </summary>
         private const string WhileTheConnectionLasts = "WHERE EXISTS (SELECT 1 FROM connection WHERE id = @ConnectionId)";
 
-        private readonly IDbSessionFactory _sessionFactory;
         private readonly IConnectionRepository _connectionRepository;
 
         public OAuthServerStore(DbDataSource dataSource, IDbSessionFactory sessionFactory, IConnectionRepository connectionRepository)
             : base(dataSource, sessionFactory)
         {
-            _sessionFactory = sessionFactory;
             _connectionRepository = connectionRepository;
         }
 
@@ -193,7 +191,7 @@ namespace ByteShelf.Server.Connections.Repositories
         public async Task StoreRefreshTokenAsync(OAuthRefreshToken refreshToken, CancellationToken cancellationToken = default)
         {
             Guid connectionId = ConnectionIdOf(refreshToken.GrantId);
-            await using IDbTransactionSession session = await _sessionFactory.CreateSessionWithTransactionAsync();
+            await using IDbTransactionSession session = await CreateSessionWithTransactionAsync();
             int stored = await session.Connection.ExecuteAsync(
                 @"INSERT INTO oauth_refresh_token (
                       token_hash, family_id, connection_id, client_id, subject, auth_type, serialized_claims, serialized_roles,
@@ -288,7 +286,7 @@ namespace ByteShelf.Server.Connections.Repositories
             // One transaction, so the clients' test reads the rows as the deletions before it leave them, the lapsed
             // connections' cascades included: a client is kept while any row of it is left, a pending authorization
             // or an unredeemed code as well as a refresh token.
-            await using IDbTransactionSession session = await _sessionFactory.CreateSessionWithTransactionAsync();
+            await using IDbTransactionSession session = await CreateSessionWithTransactionAsync();
             await session.Connection.ExecuteAsync(
                 $@"DELETE FROM oauth_authorization_request WHERE expires_at <= @{nameof(now)};
                    DELETE FROM oauth_authorization_code WHERE expires_at <= @{nameof(now)};
@@ -314,7 +312,7 @@ namespace ByteShelf.Server.Connections.Repositories
         /// <summary>Deletes the connection <paramref name="findConnectionId"/> finds in this store's rows; nothing when it finds none.</summary>
         private async Task DeleteConnectionOfAsync(string findConnectionId, object parameters)
         {
-            await using IDbTransactionSession session = await _sessionFactory.CreateSessionWithTransactionAsync();
+            await using IDbTransactionSession session = await CreateSessionWithTransactionAsync();
             Guid? connectionId = await session.Connection.QuerySingleOrDefaultAsync<Guid?>(findConnectionId, parameters, transaction: session.Transaction);
             if (connectionId != null)
             {

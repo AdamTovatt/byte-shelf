@@ -2,6 +2,9 @@ using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Access.Repositories;
 using ByteShelf.Server.Connections.Models;
 using ByteShelf.Server.Shared.Errors;
+using ByteShelf.Server.Users.Models;
+using ByteShelf.Server.Users.Repositories;
+using ByteShelf.Server.Users.Services;
 
 namespace ByteShelf.Server.Connections.Services
 {
@@ -9,30 +12,38 @@ namespace ByteShelf.Server.Connections.Services
     public sealed class ConnectionService
     {
         private readonly IConnectionRepository _connectionRepository;
+        private readonly IUserLoginRepository _loginRepository;
         private readonly TimeProvider _timeProvider;
 
-        public ConnectionService(IConnectionRepository connectionRepository, TimeProvider timeProvider)
+        public ConnectionService(IConnectionRepository connectionRepository, IUserLoginRepository loginRepository, TimeProvider timeProvider)
         {
             _connectionRepository = connectionRepository;
+            _loginRepository = loginRepository;
             _timeProvider = timeProvider;
         }
 
-        /// <summary>The user's connections that can still renew their tokens, newest first.</summary>
+        /// <summary>The user's connections that still work and can renew their tokens, newest first.</summary>
         public async Task<IReadOnlyList<ConnectedApp>> ListAsync(Guid userId)
         {
-            IReadOnlyList<Connection> connections = await _connectionRepository.GetUsedForUserAsync(
+            UserCredentials? credentials = await _loginRepository.GetCredentialsByUserIdAsync(userId);
+            if (credentials == null)
+            {
+                return [];
+            }
+
+            IReadOnlyList<UsedConnection> connections = await _connectionRepository.GetUsedForUserAsync(
                 userId,
+                CredentialStamp.Of(credentials.PasswordHash),
                 // A connection last given tokens longer ago than this has no refresh token left that works.
                 usedSince: _timeProvider.GetUtcNow() - ConnectionAuthorizationServer.RefreshTokenLifetime);
-            return connections.Select(connection => new ConnectedApp
+            return connections.Select(used => new ConnectedApp
             {
-                Id = connection.Id,
-                Name = connection.ClientName,
-                ClientId = connection.ClientId,
-                ApprovedAt = connection.ApprovedAt,
-                // Listed only once it got tokens, so it has been used.
-                LastUsedAt = connection.LastUsedAt ?? throw new InvalidOperationException($"The connection {connection.Id:D} is listed but was never used."),
-                Shelves = connection.Shelves
+                Id = used.Connection.Id,
+                Name = used.Connection.ClientName,
+                ClientId = used.Connection.ClientId,
+                ApprovedAt = used.Connection.ApprovedAt,
+                LastUsedAt = used.LastUsedAt,
+                Shelves = used.Connection.Shelves
                     .Select(shelf => new ConnectedAppShelf { Shelf = shelf.ShelfName, Permission = shelf.Permission })
                     .ToList(),
             }).ToList();

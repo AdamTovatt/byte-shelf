@@ -1,21 +1,16 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
 import { Button, Spinner, getErrorMessage } from '../ui';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { Notice } from '../components/Notice';
 import { ShelfAccessRows, type ShelfAccessRow } from '../components/ShelfAccessRows';
+import { useConnectionRequest } from '../hooks/useConnectionQueries';
 import { useShelves } from '../hooks/useShelfQueries';
+import { useSubmit } from '../hooks/useSubmit';
 import { useCurrentUser } from '../hooks/useUserQueries';
 import { KEY_CHOICES, NO_ACCESS, permissionWithin } from '../lib/access';
-import { queryKeys } from '../lib/queryKeys';
 import type { ShelfPermission } from '../services/accessService';
-import {
-  approveConnectionRequest,
-  denyConnectionRequest,
-  fetchConnectionRequest,
-  type ConnectionRequest,
-} from '../services/connectionService';
+import { approveConnectionRequest, denyConnectionRequest, type ConnectionRequest } from '../services/connectionService';
 import type { ShelfInfo } from '../services/shelfService';
 
 /**
@@ -38,8 +33,7 @@ export function ConnectPage() {
 }
 
 function ConnectionRequestForm({ requestId }: { requestId: string }) {
-  // Not retried: a request that has run out or was answered stays so.
-  const request = useQuery({ queryKey: queryKeys.connections.request(requestId), queryFn: () => fetchConnectionRequest(requestId), retry: false, staleTime: Infinity });
+  const request = useConnectionRequest(requestId);
   const shelves = useShelves();
 
   if (request.error) return <Notice variant="danger">{getErrorMessage(request.error, 'Could not load the request to connect')}</Notice>;
@@ -52,8 +46,10 @@ function Decision({ requestId, request, shelves }: { requestId: string; request:
   const user = useCurrentUser();
   // By shelf name, as the rows tell which shelf was set.
   const [picked, setPicked] = useState<Record<string, ShelfPermission>>({});
+  // The button last clicked. It stays set once the request is answered, while the browser leaves for the app.
   const [deciding, setDeciding] = useState<'approve' | 'deny' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { error, setError, submit } = useSubmit('Could not answer the request');
+  const busy = deciding !== null && !error;
 
   const rows: ShelfAccessRow<ShelfPermission>[] = shelves.map((shelf) => ({
     shelf: shelf.name,
@@ -62,17 +58,14 @@ function Decision({ requestId, request, shelves }: { requestId: string; request:
   }));
   const choices = shelves.filter((shelf) => picked[shelf.name]).map((shelf) => ({ shelfId: shelf.id, permission: picked[shelf.name] }));
 
+  // One decision per click: a second would find the request answered.
   async function decide(which: 'approve' | 'deny'): Promise<void> {
     setDeciding(which);
-    setError(null);
-    try {
-      // One decision per click: a second would find the request answered.
-      const redirect = which === 'approve' ? await approveConnectionRequest(requestId, choices) : await denyConnectionRequest(requestId);
-      window.location.assign(redirect);
-    } catch (caught) {
-      setError(getErrorMessage(caught, which === 'approve' ? 'Could not approve the app' : 'Could not deny the app'));
-      setDeciding(null);
-    }
+    setError(undefined);
+    await submit(
+      () => (which === 'approve' ? approveConnectionRequest(requestId, choices) : denyConnectionRequest(requestId)),
+      (redirect) => window.location.assign(redirect),
+    );
   }
 
   const name = request.client.clientName;
@@ -116,10 +109,10 @@ function Decision({ requestId, request, shelves }: { requestId: string; request:
       {error && <Notice variant="danger">{error}</Notice>}
 
       <div className="flex flex-wrap justify-end gap-3">
-        <Button variant="secondary" onClick={() => void decide('deny')} loading={deciding === 'deny'} disabled={deciding !== null}>
+        <Button variant="secondary" onClick={() => void decide('deny')} loading={busy && deciding === 'deny'} disabled={busy}>
           Deny
         </Button>
-        <Button variant="main" onClick={() => void decide('approve')} loading={deciding === 'approve'} disabled={deciding !== null || choices.length === 0}>
+        <Button variant="main" onClick={() => void decide('approve')} loading={busy && deciding === 'approve'} disabled={busy || choices.length === 0}>
           Approve
         </Button>
       </div>

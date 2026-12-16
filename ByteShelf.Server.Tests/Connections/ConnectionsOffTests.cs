@@ -1,11 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
-using ByteShelf.Server.Access.Auth;
+using ByteShelf.Server.Access.Models;
+using ByteShelf.Server.Access.Repositories;
 using ByteShelf.Server.Connections.Models;
 using ByteShelf.Server.Tests.TestUtilities;
+using ByteShelf.Server.Users.Models;
+using ByteShelf.Server.Users.Repositories;
+using ByteShelf.Server.Users.Services;
 using ByteShelfCommon;
+using EasyReasy.Database;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 
 namespace ByteShelf.Server.Tests.Connections
 {
@@ -38,23 +42,54 @@ namespace ByteShelf.Server.Tests.Connections
         }
 
         [Fact]
-        public void Start_PlainHttpElsewhere_AcceptsNoConnection()
-        {
-            ProgramCallerAuthenticationOptions options = _host.Services.GetRequiredService<IOptionsMonitor<ProgramCallerAuthenticationOptions>>().Get(ProgramCallerAuthentication.Scheme);
-
-            Assert.False(options.AcceptsConnections);
-        }
-
-        [Fact]
-        public async Task Start_PlainHttpElsewhere_KeysAndConnectedAppsStillWork()
+        public async Task Start_PlainHttpElsewhere_KeysStillWork()
         {
             using HttpClient key = await _host.CreateKeyClientAsync("docs", ShelfPermission.Read);
 
             HttpStatusCode withKey = (await key.GetAsync("/api/shelves/docs")).StatusCode;
-            List<ConnectedApp>? apps = await _host.MemberClient.GetFromJsonAsync<List<ConnectedApp>>("/api/users/me/connections");
 
             Assert.Equal(HttpStatusCode.OK, withKey);
-            Assert.Empty(apps!);
+        }
+
+        // Why the connected apps API stays when connecting is off: an app connected while the address could be
+        // an issuer can still be seen and ended.
+        [Fact]
+        public async Task Start_PlainHttpElsewhere_AConnectionMadeBeforeIsListedAndEnded()
+        {
+            Guid connectionId = await ConnectedBeforeAsync();
+
+            List<ConnectedApp> listed = (await _host.MemberClient.GetFromJsonAsync<List<ConnectedApp>>("/api/users/me/connections"))!;
+            HttpStatusCode ended = (await _host.MemberClient.DeleteAsync($"/api/users/me/connections/{connectionId}")).StatusCode;
+            List<ConnectedApp> afterwards = (await _host.MemberClient.GetFromJsonAsync<List<ConnectedApp>>("/api/users/me/connections"))!;
+
+            Assert.Equal(connectionId, Assert.Single(listed).Id);
+            Assert.Equal(HttpStatusCode.NoContent, ended);
+            Assert.Empty(afterwards);
+        }
+
+        /// <summary>A connection of the member's to read docs, used just now, as if made before connecting was turned off.</summary>
+        private async Task<Guid> ConnectedBeforeAsync()
+        {
+            using IServiceScope scope = _host.Services.CreateScope();
+            UserCredentials credentials = (await scope.ServiceProvider.GetRequiredService<IUserLoginRepository>().GetCredentialsByUserIdAsync(_host.MemberId))!;
+            Guid docs = (await _host.AdminClient.GetFromJsonAsync<List<ShelfInfo>>("/api/shelves"))!.Single(shelf => shelf.Name == "docs").Id;
+            IConnectionRepository connections = scope.ServiceProvider.GetRequiredService<IConnectionRepository>();
+            Connection connection = new Connection
+            {
+                Id = Guid.NewGuid(),
+                UserId = _host.MemberId,
+                ClientId = "https://agent.example/client.json",
+                ClientName = "Agent",
+                ApprovedAt = DateTimeOffset.UtcNow,
+                CredentialStamp = CredentialStamp.Of(credentials.PasswordHash),
+                Shelves = [new ConnectionShelf(docs, "docs", ShelfPermission.Read)],
+            };
+
+            await using IDbTransactionSession session = await scope.ServiceProvider.GetRequiredService<IDbSessionFactory>().CreateSessionWithTransactionAsync();
+            Assert.True(await connections.InsertAsync(connection, requestHash: new string('a', 64), session));
+            await connections.MarkUsedAsync(connection.Id, DateTimeOffset.UtcNow, session);
+            await session.CommitAsync();
+            return connection.Id;
         }
     }
 }

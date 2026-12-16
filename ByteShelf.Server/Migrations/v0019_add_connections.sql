@@ -14,6 +14,9 @@ CREATE TABLE connection (
     client_id TEXT NOT NULL,
     client_name TEXT NOT NULL,
     approved_at TEXT NOT NULL,
+    -- The stamp of its user's password as the session that approved it was signed in with
+    -- (CredentialStamp): a password change or reset ends it, as it ends the sessions that predate it.
+    credential_stamp TEXT NOT NULL,
     -- When it last got tokens: when its newest refresh token was stored. Null until its first.
     last_used_at TEXT
 );

@@ -122,7 +122,7 @@ contents again ([Metadata](ByteShelf.Server/Metadata/Metadata.md)).
 | Variable | Required | Meaning |
 |---|---|---|
 | `BYTESHELF_ROOT` | yes | The root folder. Created on first start, or by `--create-user` or `--follow` run before it, with `objects/`, `staging/` and `keys/` inside (and `derived/`, which may be emptied while the server is stopped), owned by whoever created it. The server makes it reachable by its owner only on every start, so it must be owned by the user the server runs as. |
-| `APP_BASE_URL` | outside Development | The public URL, e.g. `https://shelf.example.com`. Password-reset links, the share links the API answers (the web UI's Share dialog, the CLI's and MCP's `share`) and upload links point at it. Passkeys are made for its host, and are off without it or when it is plain http to anything but this machine. |
+| `APP_BASE_URL` | outside Development | The public URL, e.g. `https://shelf.example.com`. Password-reset links, the share links the API answers (the web UI's Share dialog, the CLI's and MCP's `share`) and upload links point at it. Passkeys are made for its host, and are off without it or when it is plain http to anything but this machine; so is connecting MCP clients through OAuth, whose issuer it is ([MCP](#mcp)). |
 | `POSTMARK_API_KEY` | to send email | A Postmark server token. Without it no email is sent (see [Email](#email)). |
 | `EMAIL_FROM_ADDRESS` | with `POSTMARK_API_KEY` | The address mail is from, a sender confirmed in Postmark. The server refuses to start with a token and no address. |
 | `EMAIL_FROM_NAME` | no | The name mail is from. `ByteShelf` by default. |

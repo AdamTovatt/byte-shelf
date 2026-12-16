@@ -24,9 +24,12 @@ namespace ByteShelf.Server.Access.Models
         public required DateTimeOffset ApprovedAt { get; init; }
 
         /// <summary>
-        /// When it last got tokens: when its authorization code was redeemed, then at each refresh. Null until
-        /// it first got any, such as when the app never came back for them after the user approved it.
+        /// The stamp of its user's password as the session that approved it was signed in with: it works only
+        /// while the password is still that one.
         /// </summary>
+        public required string CredentialStamp { get; init; }
+
+        /// <summary>When it last got tokens; null until it first got any.</summary>
         public DateTimeOffset? LastUsedAt { get; init; }
 
         /// <summary>The shelves it may reach, by shelf name, each with its ceiling.</summary>
@@ -38,6 +41,9 @@ namespace ByteShelf.Server.Access.Models
             return Shelves.FirstOrDefault(shelf => shelf.ShelfId == shelfId)?.Permission;
         }
     }
+
+    /// <summary>A connection that has been given tokens, and when it last was.</summary>
+    public sealed record UsedConnection(Connection Connection, DateTimeOffset LastUsedAt);
 
     /// <summary>One shelf a connection was given, by its id and its name when read, with the most it may do there.</summary>
     public sealed record ConnectionShelf(Guid ShelfId, string ShelfName, ShelfPermission Permission);

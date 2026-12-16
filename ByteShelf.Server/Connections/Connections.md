@@ -35,6 +35,10 @@ the caller's credential (`CallerClientSource`), so a connection must work where 
 the one protected resource it issues tokens for, so the wider acceptance lets no other resource's token
 in.
 
+Each of those calls carries the access token the client sent `/mcp`, which lasts 10 minutes and is not
+renewed mid-call. A tool that makes many calls, such as one walking a large tree, can run past its expiry
+and fail partway; the client then refreshes, and calling the tool again succeeds.
+
 Registering a client and starting an authorization, which anyone may call, are held to the strict rate
 limit tier; the token endpoint is on the global one, since one client's many users may share an address.
 
@@ -47,6 +51,10 @@ request at once (a double submit) name one connection, and only to the user who 
 library completes the request, it refuses any later approval itself. A new request is a
 new connection, even from an app the user connected before: one user may connect the same app from two
 machines.
+
+The connection records the stamp of its user's password (`CredentialStamp`) that the approving session
+was signed in with. An approval from a session signed in before the password last changed is refused:
+the session is over, as it is everywhere else ([Users](../Users/Users.md)).
 
 The tokens carry the connection's id and no role. What a connection may do is never read from its token.
 
@@ -61,14 +69,15 @@ it was not given it has no access at all, whatever its user has.
 Its access token is accepted only where a key is: the shelf endpoints, `/mcp`, `GET /api/version/release`
 and `GET /api/plugins`, through the program scheme (`ProgramCallerAuthenticationHandler`), which asks the
 library's connection bearer scheme to validate the token and then reads the connection on every request
-(`ShelfCallers.ForConnectionTokenAsync`): it must still exist, its user must still exist, and the token
-must have been issued to that user and that client. The user-session scheme passes a connection's token
+(`ShelfCallers.ForConnectionTokenAsync`): it must still exist, its user must still exist with the
+password it was approved under, and the token must have been issued to that user and that client. So a
+password change or reset ends every connection the user made before it, as it ends their sessions. The user-session scheme passes a connection's token
 over, so the user and admin endpoints answer it 401. A token refused answers 401 with `invalid_token`,
 which tells an MCP client to refresh.
 
 Ending a connection deletes its refresh tokens, so the library refuses them as unknown. Every refresh
-that gets past that reads the connection the same way, and is refused once its user is gone or the token
-was not issued to that user and that client.
+that gets past that reads the connection the same way, and is refused once its user is gone, their
+password has changed, or the token was not issued to that user and that client.
 
 The links a connection makes, share links and upload links alike, are recorded as made by it
 ([Links](../Links/Links.md)): they act as it, so they stop working while it may not do what they do.
@@ -89,14 +98,15 @@ The signed-in user's own connections, for their account settings. A connection's
 | `DELETE /api/users/me/connections/{id}` | Ends one at once by deleting it: its codes, refresh tokens and the links it made go with its row, and its access token is refused from the next request, which finds no connection. 404 when the user has no such connection. |
 
 A connection is listed from its first refresh token until its newest one expires, read from when it last
-got tokens, so one lapsed is gone from the list before the sweep deletes it. An approval whose code never
+got tokens, so one lapsed is gone from the list before the sweep deletes it. One approved under an earlier
+password is not listed either, as it no longer works. An approval whose code never
 became tokens (the app never came back, its code was refused, or a denial in another tab won) is not
 listed, and the store's sweep deletes it once its code could no longer be redeemed.
 
 ## Rows
 
 `connection` holds one row per approval: its user, the request's hash, the client's id and name, when it
-was approved, and when it last got tokens (null until its first refresh token is stored; then at each
+was approved, the stamp of the password its user was signed in with, and when it last got tokens (null until its first refresh token is stored; then at each
 refresh). A connection that has a row works: ending one deletes its row, as deleting a key does, and
 every reference to it cascades. `connection_shelf` holds its shelves with their ceilings. Deleting the
 user deletes their connections, and deleting a shelf takes it from every connection.

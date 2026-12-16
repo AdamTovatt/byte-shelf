@@ -9,6 +9,7 @@ using ByteShelf.Server.Shared.Auth;
 using ByteShelf.Server.Shared.Json;
 using ByteShelf.Server.Users.Models;
 using ByteShelf.Server.Users.Repositories;
+using ByteShelf.Server.Users.Services;
 using ByteShelfCommon;
 using EasyReasy.Auth;
 using EasyReasy.Database;
@@ -41,11 +42,9 @@ namespace ByteShelf.Server.Connections.Services
         /// <summary>The auth type a connection's tokens carry.</summary>
         public const string AuthType = "connection";
 
-        private static readonly JsonSerializerOptions BodyOptions = CreateBodyOptions();
-
         private readonly IDbSessionFactory _sessionFactory;
         private readonly IConnectionRepository _connectionRepository;
-        private readonly IUserRepository _userRepository;
+        private readonly IUserLoginRepository _loginRepository;
         private readonly IShelfAccessResolver _accessResolver;
         private readonly ShelfCallers _callers;
         private readonly TimeProvider _timeProvider;
@@ -53,14 +52,14 @@ namespace ByteShelf.Server.Connections.Services
         public ConnectionGrantHandler(
             IDbSessionFactory sessionFactory,
             IConnectionRepository connectionRepository,
-            IUserRepository userRepository,
+            IUserLoginRepository loginRepository,
             IShelfAccessResolver accessResolver,
             ShelfCallers callers,
             TimeProvider timeProvider)
         {
             _sessionFactory = sessionFactory;
             _connectionRepository = connectionRepository;
-            _userRepository = userRepository;
+            _loginRepository = loginRepository;
             _accessResolver = accessResolver;
             _callers = callers;
             _timeProvider = timeProvider;
@@ -86,11 +85,21 @@ namespace ByteShelf.Server.Connections.Services
             }
 
             Guid userId = context.HttpContext.GetUserGuid();
-            User? user = await _userRepository.GetByIdAsync(userId);
-            if (user == null)
+            UserCredentials? credentials = await _loginRepository.GetCredentialsByUserIdAsync(userId);
+            if (credentials == null)
             {
                 return OAuthApprovalDecision.Refuse("Your account no longer exists.");
             }
+
+            // The connection is stamped with the password the approving session was signed in with, so a session
+            // that predates a password change cannot approve one that outlives it.
+            string? credentialStamp = CredentialStamp.StampOf(context.HttpContext.User.Claims);
+            if (!CredentialStamp.Matches(credentialStamp, credentials.PasswordHash))
+            {
+                return OAuthApprovalDecision.Refuse("Your password has changed since you signed in. Sign in again.");
+            }
+
+            User user = credentials.User;
 
             Dictionary<Guid, string> reached = (await _accessResolver.GetAccessesAsync(ShelfCaller.ForUser(user))).ToDictionary(access => access.Shelf.Id, access => access.Shelf.Name);
             if (choices.Any(choice => !reached.ContainsKey(choice.ShelfId)))
@@ -105,8 +114,8 @@ namespace ByteShelf.Server.Connections.Services
                 UserId = user.Id,
                 ClientId = context.Client.ClientId,
                 ClientName = NameOf(context.Client),
-                // Unused until it gets tokens.
                 ApprovedAt = now,
+                CredentialStamp = credentialStamp!,
                 Shelves = choices.Select(choice => new ConnectionShelf(choice.ShelfId, reached[choice.ShelfId], choice.Permission)).ToList(),
             };
 
@@ -165,7 +174,7 @@ namespace ByteShelf.Server.Connections.Services
 
             try
             {
-                return element.Deserialize<ConnectionApproval>(BodyOptions)?.Shelves;
+                return element.Deserialize<ConnectionApproval>(JsonDefaults.RequestBody)?.Shelves;
             }
             catch (JsonException)
             {
@@ -183,13 +192,6 @@ namespace ByteShelf.Server.Connections.Services
             }
 
             return !string.IsNullOrWhiteSpace(client.MetadataDocumentHost) ? client.MetadataDocumentHost : client.ClientId;
-        }
-
-        private static JsonSerializerOptions CreateBodyOptions()
-        {
-            JsonSerializerOptions options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-            JsonDefaults.Configure(options);
-            return options;
         }
     }
 }

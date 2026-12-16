@@ -1,21 +1,27 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ByteShelf.Server.Access.Auth;
 using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Access.Repositories;
+using ByteShelf.Server.Access.Services;
 using ByteShelf.Server.Connections;
 using ByteShelf.Server.Connections.Models;
 using ByteShelf.Server.Shared;
+using ByteShelf.Server.Users.Models;
+using ByteShelf.Server.Users.Repositories;
+using ByteShelf.Server.Users.Services;
 using ByteShelf.Server.Tests.TestUtilities;
 using ByteShelfCommon;
 using EasyReasy.Auth;
 using EasyReasy.Auth.Testing;
 using EasyReasy.Database;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -34,10 +40,12 @@ namespace ByteShelf.Server.Tests.Connections
         private const string ClientName = "Test agent";
         private const string RedirectUri = "https://claude.ai/api/mcp/auth_callback";
 
-        /// <summary>The resource MCP clients name: /mcp on the address the test server runs at, none being configured.</summary>
+        private const string NewPassword = "a-new-password-for-tests";
+
         /// <summary>A PKCE verifier of the right shape that is not the authorization's.</summary>
         private const string WrongVerifier = "not-the-verifier-not-the-verifier-not-the-verifier";
 
+        /// <summary>The resource MCP clients name: /mcp on the address the test server runs at, none being configured.</summary>
         private static readonly string Resource = new Uri(new Uri(PublicAddress.DevelopmentUrl), "mcp").AbsoluteUri;
 
         private ServerTestHost _host = null!;
@@ -422,26 +430,20 @@ namespace ByteShelf.Server.Tests.Connections
         [Fact]
         public async Task Approve_ShelfTheUserDoesNotReach_IsRefused()
         {
-            OAuthTestRegisteredClient client = await _oauth.RegisterAsync(RedirectUri, clientName: ClientName);
-            OAuthTestAuthorization authorization = await _oauth.AuthorizeAsync(client, Resource);
+            OAuthTestFlowException refused = await ApproveRefusedAsync(TokenOf(_host.MemberClient), Approval((_other.Id, ShelfPermission.Read)));
 
-            OAuthTestFlowException refused = await Assert.ThrowsAsync<OAuthTestFlowException>(
-                () => _oauth.ApproveAsync(authorization, TokenOf(_host.MemberClient), Approval((_other.Id, ShelfPermission.Read))));
-
-            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            Assert.Equal(
+                (HttpStatusCode.Forbidden, "You can no longer reach one of the shelves you picked. Load the page again and pick again."),
+                (refused.StatusCode, refused.ErrorDescription));
             Assert.Empty(await ConnectedAppsAsync(_host.MemberClient));
         }
 
         [Fact]
         public async Task Approve_NoShelf_IsRefused()
         {
-            OAuthTestRegisteredClient client = await _oauth.RegisterAsync(RedirectUri, clientName: ClientName);
-            OAuthTestAuthorization authorization = await _oauth.AuthorizeAsync(client, Resource);
+            OAuthTestFlowException refused = await ApproveRefusedAsync(TokenOf(_host.MemberClient), new { shelves = Array.Empty<object>() });
 
-            OAuthTestFlowException refused = await Assert.ThrowsAsync<OAuthTestFlowException>(
-                () => _oauth.ApproveAsync(authorization, TokenOf(_host.MemberClient), new { shelves = Array.Empty<object>() }));
-
-            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            Assert.Equal((HttpStatusCode.Forbidden, "Pick at least one shelf for the app to reach."), (refused.StatusCode, refused.ErrorDescription));
         }
 
         [Fact]
@@ -612,9 +614,6 @@ namespace ByteShelf.Server.Tests.Connections
             using JsonDocument refusal = JsonDocument.Parse(await refused.Content.ReadAsStringAsync());
             using HttpResponseMessage denied = await _host.MemberClient.PostAsync($"{request}/deny", null);
             using JsonDocument denial = JsonDocument.Parse(await denied.Content.ReadAsStringAsync());
-            using HttpResponseMessage askedAgain = await _host.MemberClient.GetAsync(request);
-            using HttpResponseMessage approvedAfter = await _host.MemberClient.PostAsJsonAsync($"{request}/approve", Approval((_docs.Id, ShelfPermission.Read)));
-            using HttpResponseMessage unknown = await _host.MemberClient.GetAsync("/oauth/authorize/requests/no-such-request");
 
             JsonElement asked = details.RootElement;
             JsonElement asking = asked.GetProperty("client");
@@ -630,11 +629,26 @@ namespace ByteShelf.Server.Tests.Connections
 
             Assert.Equal(HttpStatusCode.OK, denied.StatusCode);
             Assert.StartsWith($"{RedirectUri}?", denial.RootElement.GetProperty("redirectUri").GetString());
+        }
 
-            // A request answered, or one never made, is not found: the page tells the user to start again from the app.
-            Assert.Equal(HttpStatusCode.NotFound, askedAgain.StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, approvedAfter.StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        // A request answered, or one never made, is not found: the consent page tells the user to start again from the app.
+        [Fact]
+        public async Task ConsentPage_RequestAnsweredOrNeverMade_IsNotFound()
+        {
+            OAuthTestRegisteredClient client = await _oauth.RegisterAsync(RedirectUri, clientName: ClientName);
+            OAuthTestAuthorization authorization = await _oauth.AuthorizeAsync(client, Resource);
+            string request = $"/oauth/authorize/requests/{Uri.EscapeDataString(authorization.RequestId)}";
+            using HttpResponseMessage denied = await _host.MemberClient.PostAsync($"{request}/deny", null);
+
+            using HttpResponseMessage askedAgain = await _host.MemberClient.GetAsync(request);
+            using HttpResponseMessage approvedAfter = await _host.MemberClient.PostAsJsonAsync($"{request}/approve", Approval((_docs.Id, ShelfPermission.Read)));
+            using HttpResponseMessage unknown = await _host.MemberClient.GetAsync("/oauth/authorize/requests/no-such-request");
+
+            Assert.Equal(HttpStatusCode.OK, denied.StatusCode);
+            Assert.Equal(
+                (HttpStatusCode.NotFound, HttpStatusCode.NotFound, HttpStatusCode.NotFound),
+                (askedAgain.StatusCode, approvedAfter.StatusCode, unknown.StatusCode));
+            Assert.Empty(await ConnectedAppsAsync(_host.MemberClient));
         }
 
         [Fact]
@@ -650,14 +664,50 @@ namespace ByteShelf.Server.Tests.Connections
             Assert.Equal(ShelfPermission.Read, shelf.Permission);
         }
 
+        // The library refuses a request it has completed (above), but two approvals of one request at once both
+        // reach the grant handler; these ask it as the second would be asked.
         [Fact]
-        public async Task Start_AcceptsConnectionsThroughTheLibrarysScheme()
+        public async Task Approve_SameRequestByTheSameUserAtOnce_NamesTheFirstConnection()
         {
-            ProgramCallerAuthenticationOptions options = _host.Services.GetRequiredService<IOptionsMonitor<ProgramCallerAuthenticationOptions>>().Get(ProgramCallerAuthentication.Scheme);
+            (OAuthTestAuthorization authorization, _) = await ApproveMemberAsync();
+            Connection first = (await ConnectionOfAsync(authorization))!;
 
-            await ProgramCallerAuthenticationHandler.EnsureConnectionSchemeAsync(_host.Services.GetRequiredService<IAuthenticationSchemeProvider>(), options);
+            OAuthApprovalDecision second = await ApproveDirectlyAsync(authorization, _host.MemberId);
 
-            Assert.True(options.AcceptsConnections);
+            Assert.False(second.IsRefused);
+            Assert.Equal(first.Id.ToString(), second.Grant!.GrantId);
+            Assert.Equal(ShelfPermission.Read, Assert.Single((await ConnectionOfAsync(authorization))!.Shelves).Permission);
+        }
+
+        [Fact]
+        public async Task Approve_SameRequestByAnotherUserAtOnce_IsRefusedAndKeepsTheFirst()
+        {
+            (OAuthTestAuthorization authorization, _) = await ApproveMemberAsync();
+            Guid adminId = (await _host.AdminClient.GetFromJsonAsync<JsonElement>("/api/users/me")).GetProperty("id").GetGuid();
+
+            OAuthApprovalDecision second = await ApproveDirectlyAsync(authorization, adminId);
+
+            Assert.True(second.IsRefused);
+            Assert.Equal("Someone else approved this request.", second.RefusalDetail);
+            Assert.Equal(_host.MemberId, (await ConnectionOfAsync(authorization))?.UserId);
+        }
+
+        [Fact]
+        public async Task ConnectionToken_ClaimsNotTheConnections_FindNoCaller()
+        {
+            Connected connected = await ConnectMemberAsync(ShelfPermission.Read);
+            Guid connectionId = await OnlyConnectionIdAsync(_host.MemberClient);
+            using IServiceScope scope = _host.Services.CreateScope();
+            ShelfCallers callers = scope.ServiceProvider.GetRequiredService<ShelfCallers>();
+            string member = _host.MemberId.ToString();
+
+            ConnectionCaller? its = await callers.ForConnectionTokenAsync(connectionId.ToString(), member, connected.Client.ClientId);
+            ConnectionCaller? anotherSubject = await callers.ForConnectionTokenAsync(connectionId.ToString(), Guid.NewGuid().ToString(), connected.Client.ClientId);
+            ConnectionCaller? anotherClient = await callers.ForConnectionTokenAsync(connectionId.ToString(), member, "https://another.example/client.json");
+
+            Assert.Equal(connectionId, its?.Connection.Id);
+            Assert.Null(anotherSubject);
+            Assert.Null(anotherClient);
         }
 
         [Fact]
@@ -672,6 +722,54 @@ namespace ByteShelf.Server.Tests.Connections
             // refusal of another user's approval covers the two approving at once.
             Assert.Equal(HttpStatusCode.NotFound, refused.StatusCode);
             Assert.Equal(_host.MemberId, (await ConnectionOfAsync(authorization))?.UserId);
+        }
+
+        [Fact]
+        public async Task Connect_PasswordChanged_RefusesItsTokenAndItsRefreshAndIsNotListed()
+        {
+            Connected connected = await ConnectMemberAsync(ShelfPermission.ReadWrite);
+            using HttpClient client = _host.CreateClient(connected.Tokens.AccessToken);
+
+            (await _host.MemberClient.PutAsJsonAsync("/api/users/me/password", new { currentPassword = ServerTestHost.Password, newPassword = NewPassword }))
+                .EnsureSuccessStatusCode();
+            HttpResponseMessage response = await client.GetAsync("/api/shelves");
+            OAuthTestFlowException refresh = await Assert.ThrowsAsync<OAuthTestFlowException>(
+                () => _oauth.RefreshAsync(connected.Client, connected.Tokens.RefreshToken!));
+
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.Equal("invalid_grant", refresh.Error);
+            Assert.Empty(await ConnectedAppsAsync(_host.MemberClient));
+        }
+
+        // A password set without the current one, as a reset link does, ends every session, and so every
+        // connection.
+        [Fact]
+        public async Task Connect_PasswordSetForTheUser_RefusesItsToken()
+        {
+            Connected connected = await ConnectMemberAsync(ShelfPermission.ReadWrite);
+            using HttpClient client = _host.CreateClient(connected.Tokens.AccessToken);
+
+            using (IServiceScope scope = _host.Services.CreateScope())
+            {
+                Assert.True(await scope.ServiceProvider.GetRequiredService<IPasswordResetService>().SetPasswordAsync(_host.MemberId, NewPassword));
+            }
+
+            HttpResponseMessage response = await client.GetAsync("/api/shelves");
+
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+
+        // An access token outlives the password change made from its session until it expires; it cannot
+        // approve an app that would outlive the change.
+        [Fact]
+        public async Task Approve_FromAnAccessTokenOlderThanThePassword_IsRefused()
+        {
+            (await _host.MemberClient.PutAsJsonAsync("/api/users/me/password", new { currentPassword = ServerTestHost.Password, newPassword = NewPassword }))
+                .EnsureSuccessStatusCode();
+
+            OAuthTestFlowException refused = await ApproveRefusedAsync(TokenOf(_host.MemberClient), Approval((_docs.Id, ShelfPermission.Read)));
+
+            Assert.Equal((HttpStatusCode.Forbidden, "Your password has changed since you signed in. Sign in again."), (refused.StatusCode, refused.ErrorDescription));
         }
 
         [Fact]
@@ -737,13 +835,36 @@ namespace ByteShelf.Server.Tests.Connections
 
             string instructions = mcp.ServerInstructions!;
 
-            Assert.Contains("connection", instructions, StringComparison.Ordinal);
+            Assert.Contains("through a connection its user", instructions, StringComparison.Ordinal);
             Assert.DoesNotContain("BYTESHELF_KEY", instructions, StringComparison.Ordinal);
             Assert.DoesNotContain("Authorization", instructions, StringComparison.Ordinal);
             Assert.Contains("create_upload_link", instructions, StringComparison.Ordinal);
         }
 
-        /// <summary>A client registered, approved by the member on docs with <paramref name="ceiling"/>, and its tokens.</summary>
+        /// <summary>
+        /// Asks the grant handler, as the library would, to approve <paramref name="authorization"/>'s request as
+        /// <paramref name="userId"/>, signed in with their current password, for reading and writing docs.
+        /// </summary>
+        private async Task<OAuthApprovalDecision> ApproveDirectlyAsync(OAuthTestAuthorization authorization, Guid userId)
+        {
+            using IServiceScope scope = _host.Services.CreateScope();
+            UserCredentials credentials = (await scope.ServiceProvider.GetRequiredService<IUserLoginRepository>().GetCredentialsByUserIdAsync(userId))!;
+            ClaimsIdentity identity = new ClaimsIdentity(
+                [new Claim(ClaimTypes.NameIdentifier, userId.ToString()), new Claim(CredentialStamp.ClaimType, CredentialStamp.Of(credentials.PasswordHash))],
+                authenticationType: "test");
+            return await scope.ServiceProvider.GetRequiredService<IOAuthGrantHandler>().ApproveAsync(
+                new OAuthApprovalContext
+                {
+                    HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(identity) },
+                    RequestId = authorization.RequestId,
+                    Client = new OAuthClientInfo { ClientId = authorization.Client.ClientId, RegistrationKind = OAuthClientRegistrationKind.Registered, ClientName = ClientName },
+                    RedirectUri = RedirectUri,
+                    RequestedScopes = [],
+                    ApprovalBody = JsonSerializer.SerializeToElement(Approval((_docs.Id, ShelfPermission.ReadWrite))),
+                },
+                CancellationToken.None);
+        }
+
         /// <summary>A new app's authorization, approved by the member to read docs, and its code, not yet redeemed.</summary>
         private async Task<(OAuthTestAuthorization Authorization, string Code)> ApproveMemberAsync()
         {
@@ -752,6 +873,7 @@ namespace ByteShelf.Server.Tests.Connections
             return (authorization, await _oauth.ApproveAsync(authorization, TokenOf(_host.MemberClient), Approval((_docs.Id, ShelfPermission.Read))));
         }
 
+        /// <summary>A client registered, approved by the member on docs with <paramref name="ceiling"/>, and its tokens.</summary>
         private Task<Connected> ConnectMemberAsync(ShelfPermission ceiling)
         {
             return ConnectAsync(TokenOf(_host.MemberClient), Approval((_docs.Id, ceiling)));

@@ -117,10 +117,10 @@ namespace ByteShelf.Server.Access.Auth
         /// Checks that EasyReasy.Auth's connection bearer scheme resolves by the name this handler asks it by,
         /// so a library release renaming it fails the start rather than every connection.
         /// </summary>
-        /// <exception cref="InvalidOperationException">Connections are accepted here, and it does not.</exception>
-        public static async Task EnsureConnectionSchemeAsync(IAuthenticationSchemeProvider schemes, ProgramCallerAuthenticationOptions options)
+        /// <exception cref="InvalidOperationException">It does not.</exception>
+        public static async Task EnsureConnectionSchemeAsync(IAuthenticationSchemeProvider schemes)
         {
-            if (options.AcceptsConnections && await schemes.GetSchemeAsync(ConnectionScheme) == null)
+            if (await schemes.GetSchemeAsync(ConnectionScheme) == null)
             {
                 throw new InvalidOperationException(
                     $"EasyReasy.Auth registers no authentication scheme named '{ConnectionScheme}', so no connection's token could be checked.");

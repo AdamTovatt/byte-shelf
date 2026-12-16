@@ -14,6 +14,7 @@ namespace ByteShelf.Server.Access.Repositories
             c.client_id AS {nameof(ConnectionEntity.ClientId)},
             c.client_name AS {nameof(ConnectionEntity.ClientName)},
             c.approved_at AS {nameof(ConnectionEntity.ApprovedAt)},
+            c.credential_stamp AS {nameof(ConnectionEntity.CredentialStamp)},
             c.last_used_at AS {nameof(ConnectionEntity.LastUsedAt)}";
 
         public ConnectionRepository(DbDataSource dataSource, IDbSessionFactory sessionFactory)
@@ -34,9 +35,15 @@ namespace ByteShelf.Server.Access.Repositories
         }
 
         /// <inheritdoc />
-        public async Task<IReadOnlyList<Connection>> GetUsedForUserAsync(Guid userId, DateTimeOffset usedSince, IDbSession? session = null)
+        public async Task<IReadOnlyList<UsedConnection>> GetUsedForUserAsync(Guid userId, string credentialStamp, DateTimeOffset usedSince, IDbSession? session = null)
         {
-            return await GetWhereAsync($"c.user_id = @{nameof(userId)} AND c.last_used_at >= @{nameof(usedSince)}", new { userId, usedSince }, session);
+            IReadOnlyList<Connection> connections = await GetWhereAsync(
+                $"c.user_id = @{nameof(userId)} AND c.credential_stamp = @{nameof(credentialStamp)} AND c.last_used_at >= @{nameof(usedSince)}",
+                new { userId, credentialStamp, usedSince },
+                session);
+
+            // The query picks only rows with a last use.
+            return connections.Select(connection => new UsedConnection(connection, connection.LastUsedAt!.Value)).ToList();
         }
 
         /// <summary>The connections <paramref name="where"/> picks, newest first, each with its shelves by name, in two statements.</summary>
@@ -75,8 +82,8 @@ namespace ByteShelf.Server.Access.Repositories
         public async Task<bool> InsertAsync(Connection connection, string requestHash, IDbSession session)
         {
             string insertConnection = @"
-                INSERT INTO connection (id, user_id, request_hash, client_id, client_name, approved_at, last_used_at)
-                VALUES (@Id, @UserId, @RequestHash, @ClientId, @ClientName, @ApprovedAt, @LastUsedAt)
+                INSERT INTO connection (id, user_id, request_hash, client_id, client_name, approved_at, credential_stamp, last_used_at)
+                VALUES (@Id, @UserId, @RequestHash, @ClientId, @ClientName, @ApprovedAt, @CredentialStamp, @LastUsedAt)
                 ON CONFLICT (request_hash) DO NOTHING";
 
             int inserted = await session.Connection.ExecuteAsync(
@@ -89,6 +96,7 @@ namespace ByteShelf.Server.Access.Repositories
                     connection.ClientId,
                     connection.ClientName,
                     connection.ApprovedAt,
+                    connection.CredentialStamp,
                     connection.LastUsedAt,
                 },
                 transaction: session.Transaction);
@@ -153,6 +161,7 @@ namespace ByteShelf.Server.Access.Repositories
             public string ClientId { get; set; } = string.Empty;
             public string ClientName { get; set; } = string.Empty;
             public DateTimeOffset ApprovedAt { get; set; }
+            public string CredentialStamp { get; set; } = string.Empty;
             public DateTimeOffset? LastUsedAt { get; set; }
 
             public Connection ToDomain(IReadOnlyList<ConnectionShelf> shelves)
@@ -164,6 +173,7 @@ namespace ByteShelf.Server.Access.Repositories
                     ClientId = ClientId,
                     ClientName = ClientName,
                     ApprovedAt = ApprovedAt,
+                    CredentialStamp = CredentialStamp,
                     LastUsedAt = LastUsedAt,
                     Shelves = shelves,
                 };

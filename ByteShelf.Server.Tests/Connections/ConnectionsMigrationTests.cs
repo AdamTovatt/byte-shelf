@@ -101,8 +101,8 @@ namespace ByteShelf.Server.Tests.Connections
         private static async Task InsertConnectionAsync(DbConnection connection)
         {
             await connection.ExecuteAsync(
-                "INSERT INTO connection (id, user_id, request_hash, client_id, client_name, approved_at) "
-                + $"VALUES ('{Connection:D}', '{User:D}', '{new string('b', 64)}', 'https://agent.example/client.json', 'Agent', '{Now}')");
+                "INSERT INTO connection (id, user_id, request_hash, client_id, client_name, approved_at, credential_stamp) "
+                + $"VALUES ('{Connection:D}', '{User:D}', '{new string('b', 64)}', 'https://agent.example/client.json', 'Agent', '{Now}', '{new string('c', 64)}')");
         }
 
         private static string UploadLinkBy(string makerColumns)

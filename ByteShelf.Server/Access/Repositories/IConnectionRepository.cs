@@ -16,8 +16,11 @@ namespace ByteShelf.Server.Access.Repositories
         /// <summary>The connection approved on the authorization request with <paramref name="requestHash"/>; null when there is none.</summary>
         Task<Connection?> GetByRequestAsync(string requestHash, IDbSession? session = null);
 
-        /// <summary>The user's connections last given tokens at or after <paramref name="usedSince"/>. Newest first.</summary>
-        Task<IReadOnlyList<Connection>> GetUsedForUserAsync(Guid userId, DateTimeOffset usedSince, IDbSession? session = null);
+        /// <summary>
+        /// The user's connections approved with <paramref name="credentialStamp"/> and last given tokens at or
+        /// after <paramref name="usedSince"/>. Newest first.
+        /// </summary>
+        Task<IReadOnlyList<UsedConnection>> GetUsedForUserAsync(Guid userId, string credentialStamp, DateTimeOffset usedSince, IDbSession? session = null);
 
         /// <summary>
         /// Stores a connection approved on the request with <paramref name="requestHash"/>, with its shelves.
