@@ -15,7 +15,7 @@ namespace ByteShelf.Server.Connections.Models
 
         public required DateTimeOffset ApprovedAt { get; init; }
 
-        /// <summary>When it last got tokens: at approval, then each time it renewed them.</summary>
+        /// <summary>When it last got tokens.</summary>
         public required DateTimeOffset LastUsedAt { get; init; }
 
         /// <summary>The shelves it was given, by name, each with the most it may do there.</summary>

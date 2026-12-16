@@ -14,8 +14,7 @@ CREATE TABLE connection (
     client_id TEXT NOT NULL,
     client_name TEXT NOT NULL,
     approved_at TEXT NOT NULL,
-    -- When it last got tokens: when its code was redeemed, then at each refresh. Null until it first got
-    -- any; one never given tokens is not listed, and the sweep deletes it.
+    -- When it last got tokens: when its newest refresh token was stored. Null until its first.
     last_used_at TEXT
 );
 
@@ -37,7 +36,8 @@ CREATE INDEX idx_connection_shelf_shelf ON connection_shelf (shelf_id);
 -- ids, codes, refresh tokens and client secrets are kept only as their SHA-256. A client id names a
 -- registered client here or a client ID metadata document's URL, which is never stored, so nothing
 -- references oauth_client. A code and a refresh token name their connection, the grant they were
--- issued under, and go with it.
+-- issued under, and go with it: whatever the library invalidates ends the connection, so no row is ever
+-- kept invalidated.
 CREATE TABLE oauth_client (
     client_id TEXT PRIMARY KEY,
     client_secret_hash TEXT,
@@ -79,8 +79,7 @@ CREATE TABLE oauth_authorization_code (
     serialized_roles TEXT,
     family_id TEXT NOT NULL,
     expires_at TEXT NOT NULL,
-    redeemed_at TEXT,
-    is_invalidated INTEGER NOT NULL CHECK (is_invalidated IN (0, 1))
+    redeemed_at TEXT
 );
 
 CREATE INDEX idx_oauth_authorization_code_connection ON oauth_authorization_code (connection_id);
@@ -98,8 +97,7 @@ CREATE TABLE oauth_refresh_token (
     serialized_roles TEXT,
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL,
-    consumed_at TEXT,
-    is_invalidated INTEGER NOT NULL CHECK (is_invalidated IN (0, 1))
+    consumed_at TEXT
 );
 
 CREATE INDEX idx_oauth_refresh_token_family ON oauth_refresh_token (family_id);

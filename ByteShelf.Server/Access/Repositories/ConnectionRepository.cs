@@ -34,9 +34,9 @@ namespace ByteShelf.Server.Access.Repositories
         }
 
         /// <inheritdoc />
-        public async Task<IReadOnlyList<Connection>> GetUsedForUserAsync(Guid userId, IDbSession? session = null)
+        public async Task<IReadOnlyList<Connection>> GetUsedForUserAsync(Guid userId, DateTimeOffset usedSince, IDbSession? session = null)
         {
-            return await GetWhereAsync($"c.user_id = @{nameof(userId)} AND c.last_used_at IS NOT NULL", new { userId }, session);
+            return await GetWhereAsync($"c.user_id = @{nameof(userId)} AND c.last_used_at >= @{nameof(usedSince)}", new { userId, usedSince }, session);
         }
 
         /// <summary>The connections <paramref name="where"/> picks, newest first, each with its shelves by name, in two statements.</summary>
@@ -118,6 +118,32 @@ namespace ByteShelf.Server.Access.Repositories
 
                 return await dbSession.Connection.ExecuteAsync(query, new { id, userId }, transaction: dbSession.Transaction) == 1;
             }, session);
+        }
+
+        /// <inheritdoc />
+        public async Task DeleteAsync(Guid id, IDbSession? session = null)
+        {
+            await UseSessionAsync(async (dbSession) =>
+                await dbSession.Connection.ExecuteAsync($"DELETE FROM connection WHERE id = @{nameof(id)}", new { id }, transaction: dbSession.Transaction), session);
+        }
+
+        /// <inheritdoc />
+        public async Task MarkUsedAsync(Guid id, DateTimeOffset at, IDbSession session)
+        {
+            await session.Connection.ExecuteAsync(
+                $"UPDATE connection SET last_used_at = @{nameof(at)} WHERE id = @{nameof(id)}",
+                new { id, at },
+                transaction: session.Transaction);
+        }
+
+        /// <inheritdoc />
+        public async Task DeleteLapsedAsync(DateTimeOffset usedBefore, DateTimeOffset approvedBefore, IDbSession session)
+        {
+            await session.Connection.ExecuteAsync(
+                $@"DELETE FROM connection WHERE last_used_at <= @{nameof(usedBefore)};
+                   DELETE FROM connection WHERE last_used_at IS NULL AND approved_at < @{nameof(approvedBefore)};",
+                new { usedBefore, approvedBefore },
+                transaction: session.Transaction);
         }
 
         internal class ConnectionEntity

@@ -105,7 +105,7 @@ namespace ByteShelf.Server.Connections.Services
                 UserId = user.Id,
                 ClientId = context.Client.ClientId,
                 ClientName = NameOf(context.Client),
-                // Not used until the app redeems the code this approval makes; the store marks it then.
+                // Unused until it gets tokens.
                 ApprovedAt = now,
                 Shelves = choices.Select(choice => new ConnectionShelf(choice.ShelfId, reached[choice.ShelfId], choice.Permission)).ToList(),
             };

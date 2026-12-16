@@ -9,16 +9,21 @@ namespace ByteShelf.Server.Connections.Services
     public sealed class ConnectionService
     {
         private readonly IConnectionRepository _connectionRepository;
+        private readonly TimeProvider _timeProvider;
 
-        public ConnectionService(IConnectionRepository connectionRepository)
+        public ConnectionService(IConnectionRepository connectionRepository, TimeProvider timeProvider)
         {
             _connectionRepository = connectionRepository;
+            _timeProvider = timeProvider;
         }
 
-        /// <summary>The user's connections, newest first.</summary>
+        /// <summary>The user's connections that can still renew their tokens, newest first.</summary>
         public async Task<IReadOnlyList<ConnectedApp>> ListAsync(Guid userId)
         {
-            IReadOnlyList<Connection> connections = await _connectionRepository.GetUsedForUserAsync(userId);
+            IReadOnlyList<Connection> connections = await _connectionRepository.GetUsedForUserAsync(
+                userId,
+                // A connection last given tokens longer ago than this has no refresh token left that works.
+                usedSince: _timeProvider.GetUtcNow() - ConnectionAuthorizationServer.RefreshTokenLifetime);
             return connections.Select(connection => new ConnectedApp
             {
                 Id = connection.Id,

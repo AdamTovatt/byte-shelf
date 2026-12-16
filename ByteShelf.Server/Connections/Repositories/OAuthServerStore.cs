@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Text.Json;
+using ByteShelf.Server.Access.Repositories;
 using EasyReasy.Auth;
 using EasyReasy.Database;
 using EasyReasy.Database.Mapping;
@@ -22,6 +23,15 @@ namespace ByteShelf.Server.Connections.Repositories
     /// their SHA-256. A grant id is a connection's id, so a code and a refresh token name their connection
     /// and go with it. The rows are this server's own, never replicated.
     /// </para>
+    /// <para>
+    /// <b>A connection lives exactly as long as its tokens.</b> Each approval has one code and one refresh token
+    /// family. Whatever the library invalidates of it (a code presented twice, a refresh token reused or
+    /// revoked, a grant revoked) deletes the connection, so its access token stops at once and its user no
+    /// longer sees it; no row is ever kept invalidated. Storing a refresh token marks the connection used then,
+    /// so its last use is its newest refresh token's start: the sweep deletes one whose newest refresh token has
+    /// expired, and one never given tokens once its code has. The connection's own rows are written through
+    /// <see cref="IConnectionRepository"/>.
+    /// </para>
     /// </remarks>
     public sealed class OAuthServerStore : RepositoryBase, IOAuthServerStore
     {
@@ -33,11 +43,13 @@ namespace ByteShelf.Server.Connections.Repositories
         private const string WhileTheConnectionLasts = "WHERE EXISTS (SELECT 1 FROM connection WHERE id = @ConnectionId)";
 
         private readonly IDbSessionFactory _sessionFactory;
+        private readonly IConnectionRepository _connectionRepository;
 
-        public OAuthServerStore(DbDataSource dataSource, IDbSessionFactory sessionFactory)
+        public OAuthServerStore(DbDataSource dataSource, IDbSessionFactory sessionFactory, IConnectionRepository connectionRepository)
             : base(dataSource, sessionFactory)
         {
             _sessionFactory = sessionFactory;
+            _connectionRepository = connectionRepository;
         }
 
         /// <inheritdoc />
@@ -122,10 +134,10 @@ namespace ByteShelf.Server.Connections.Repositories
             await ExecuteAsync(
                 @"INSERT INTO oauth_authorization_code (
                       code_hash, client_id, redirect_uri, code_challenge, resource, connection_id, subject, auth_type,
-                      serialized_claims, serialized_roles, family_id, expires_at, redeemed_at, is_invalidated)
+                      serialized_claims, serialized_roles, family_id, expires_at, redeemed_at)
                   SELECT
                       @CodeHash, @ClientId, @RedirectUri, @CodeChallenge, @Resource, @ConnectionId, @Subject, @AuthType,
-                      @SerializedClaims, @SerializedRoles, @FamilyId, @ExpiresAt, @RedeemedAt, @IsInvalidated
+                      @SerializedClaims, @SerializedRoles, @FamilyId, @ExpiresAt, @RedeemedAt
                   " + WhileTheConnectionLasts,
                 new
                 {
@@ -142,7 +154,6 @@ namespace ByteShelf.Server.Connections.Repositories
                     code.FamilyId,
                     code.ExpiresAt,
                     code.RedeemedAt,
-                    code.IsInvalidated,
                 });
         }
 
@@ -162,8 +173,7 @@ namespace ByteShelf.Server.Connections.Repositories
                           serialized_roles AS {nameof(CodeEntity.SerializedRoles)},
                           family_id AS {nameof(CodeEntity.FamilyId)},
                           expires_at AS {nameof(CodeEntity.ExpiresAt)},
-                          redeemed_at AS {nameof(CodeEntity.RedeemedAt)},
-                          is_invalidated AS {nameof(CodeEntity.IsInvalidated)}
+                          redeemed_at AS {nameof(CodeEntity.RedeemedAt)}
                    FROM oauth_authorization_code
                    WHERE code_hash = @{nameof(codeHash)}",
                 new { codeHash });
@@ -173,28 +183,30 @@ namespace ByteShelf.Server.Connections.Repositories
         /// <inheritdoc />
         public async Task<bool> RedeemAuthorizationCodeAsync(string codeHash, DateTime redeemedAt, CancellationToken cancellationToken = default)
         {
-            return await CompleteMarkingUseAsync(
-                "UPDATE oauth_authorization_code SET redeemed_at = @at WHERE code_hash = @hash AND redeemed_at IS NULL RETURNING connection_id",
-                codeHash,
-                redeemedAt);
+            return await ExecuteAsync(
+                $"UPDATE oauth_authorization_code SET redeemed_at = @{nameof(redeemedAt)} WHERE code_hash = @{nameof(codeHash)} AND redeemed_at IS NULL",
+                new { codeHash, redeemedAt }) == 1;
         }
 
         /// <inheritdoc />
+        /// <remarks>Marks the connection used as the token is stored, in one transaction.</remarks>
         public async Task StoreRefreshTokenAsync(OAuthRefreshToken refreshToken, CancellationToken cancellationToken = default)
         {
-            await ExecuteAsync(
+            Guid connectionId = ConnectionIdOf(refreshToken.GrantId);
+            await using IDbTransactionSession session = await _sessionFactory.CreateSessionWithTransactionAsync();
+            int stored = await session.Connection.ExecuteAsync(
                 @"INSERT INTO oauth_refresh_token (
                       token_hash, family_id, connection_id, client_id, subject, auth_type, serialized_claims, serialized_roles,
-                      created_at, expires_at, consumed_at, is_invalidated)
+                      created_at, expires_at, consumed_at)
                   SELECT
                       @TokenHash, @FamilyId, @ConnectionId, @ClientId, @Subject, @AuthType, @SerializedClaims, @SerializedRoles,
-                      @CreatedAt, @ExpiresAt, @ConsumedAt, @IsInvalidated
+                      @CreatedAt, @ExpiresAt, @ConsumedAt
                   " + WhileTheConnectionLasts,
                 new
                 {
                     refreshToken.TokenHash,
                     refreshToken.FamilyId,
-                    ConnectionId = ConnectionIdOf(refreshToken.GrantId),
+                    ConnectionId = connectionId,
                     refreshToken.ClientId,
                     refreshToken.Subject,
                     refreshToken.AuthType,
@@ -203,8 +215,14 @@ namespace ByteShelf.Server.Connections.Repositories
                     refreshToken.CreatedAt,
                     refreshToken.ExpiresAt,
                     refreshToken.ConsumedAt,
-                    refreshToken.IsInvalidated,
-                });
+                },
+                transaction: session.Transaction);
+            if (stored == 1)
+            {
+                await _connectionRepository.MarkUsedAsync(connectionId, AsUtc(refreshToken.CreatedAt), session);
+            }
+
+            await session.CommitAsync();
         }
 
         /// <inheritdoc />
@@ -221,8 +239,7 @@ namespace ByteShelf.Server.Connections.Repositories
                           serialized_roles AS {nameof(RefreshTokenEntity.SerializedRoles)},
                           created_at AS {nameof(RefreshTokenEntity.CreatedAt)},
                           expires_at AS {nameof(RefreshTokenEntity.ExpiresAt)},
-                          consumed_at AS {nameof(RefreshTokenEntity.ConsumedAt)},
-                          is_invalidated AS {nameof(RefreshTokenEntity.IsInvalidated)}
+                          consumed_at AS {nameof(RefreshTokenEntity.ConsumedAt)}
                    FROM oauth_refresh_token
                    WHERE token_hash = @{nameof(tokenHash)}",
                 new { tokenHash });
@@ -232,86 +249,85 @@ namespace ByteShelf.Server.Connections.Repositories
         /// <inheritdoc />
         public async Task<bool> ConsumeRefreshTokenAsync(string tokenHash, DateTime consumedAt, CancellationToken cancellationToken = default)
         {
-            return await CompleteMarkingUseAsync(
-                "UPDATE oauth_refresh_token SET consumed_at = @at WHERE token_hash = @hash AND consumed_at IS NULL RETURNING connection_id",
-                tokenHash,
-                consumedAt);
+            return await ExecuteAsync(
+                $"UPDATE oauth_refresh_token SET consumed_at = @{nameof(consumedAt)} WHERE token_hash = @{nameof(tokenHash)} AND consumed_at IS NULL",
+                new { tokenHash, consumedAt }) == 1;
         }
 
         /// <inheritdoc />
+        /// <remarks>Deletes the family's connection.</remarks>
         public async Task InvalidateRefreshTokenFamilyAsync(string familyId, CancellationToken cancellationToken = default)
         {
-            await ExecuteAsync($"UPDATE oauth_refresh_token SET is_invalidated = 1 WHERE family_id = @{nameof(familyId)}", new { familyId });
+            await DeleteConnectionOfAsync($"SELECT connection_id FROM oauth_refresh_token WHERE family_id = @{nameof(familyId)} LIMIT 1", new { familyId });
         }
 
         /// <inheritdoc />
+        /// <remarks>Deletes the code's connection.</remarks>
         public async Task InvalidateAuthorizationCodeAsync(string codeHash, CancellationToken cancellationToken = default)
         {
-            await ExecuteAsync($"UPDATE oauth_authorization_code SET is_invalidated = 1 WHERE code_hash = @{nameof(codeHash)}", new { codeHash });
+            await DeleteConnectionOfAsync($"SELECT connection_id FROM oauth_authorization_code WHERE code_hash = @{nameof(codeHash)}", new { codeHash });
         }
 
         /// <inheritdoc />
+        /// <remarks>Deletes the grant's connection.</remarks>
         public async Task InvalidateGrantAuthorizationCodesAsync(string grantId, CancellationToken cancellationToken = default)
         {
-            Guid connectionId = ConnectionIdOf(grantId);
-            await ExecuteAsync($"UPDATE oauth_authorization_code SET is_invalidated = 1 WHERE connection_id = @{nameof(connectionId)}", new { connectionId });
+            await _connectionRepository.DeleteAsync(ConnectionIdOf(grantId));
         }
 
         /// <inheritdoc />
+        /// <remarks>Deletes the grant's connection.</remarks>
         public async Task InvalidateGrantRefreshTokensAsync(string grantId, CancellationToken cancellationToken = default)
         {
-            Guid connectionId = ConnectionIdOf(grantId);
-            await ExecuteAsync($"UPDATE oauth_refresh_token SET is_invalidated = 1 WHERE connection_id = @{nameof(connectionId)}", new { connectionId });
+            await _connectionRepository.DeleteAsync(ConnectionIdOf(grantId));
         }
 
         /// <inheritdoc />
         public async Task DeleteExpiredAsync(DateTime now, DateTime clientsRegisteredBefore, CancellationToken cancellationToken = default)
         {
-            // One transaction, so the clients' test reads the rows as the deletions leave them: a client is kept
-            // while any row of it is left, a pending authorization or an unredeemed code as well as a refresh token.
-            // A connection approved and never given tokens (its code expired unredeemed, or a denial won the race
-            // to complete the request) goes too, once as old as a client the sweep would delete and with no code
-            // left: the same grace keeps a sweep from deleting one whose approval is still storing its code.
+            // One transaction, so the clients' test reads the rows as the deletions before it leave them, the lapsed
+            // connections' cascades included: a client is kept while any row of it is left, a pending authorization
+            // or an unredeemed code as well as a refresh token.
             await using IDbTransactionSession session = await _sessionFactory.CreateSessionWithTransactionAsync();
-            object parameters = new { now, clientsRegisteredBefore };
             await session.Connection.ExecuteAsync(
                 $@"DELETE FROM oauth_authorization_request WHERE expires_at <= @{nameof(now)};
                    DELETE FROM oauth_authorization_code WHERE expires_at <= @{nameof(now)};
-                   DELETE FROM oauth_refresh_token WHERE expires_at <= @{nameof(now)};
-                   DELETE FROM oauth_client
+                   DELETE FROM oauth_refresh_token WHERE expires_at <= @{nameof(now)};",
+                new { now },
+                transaction: session.Transaction);
+            DateTimeOffset at = AsUtc(now);
+            await _connectionRepository.DeleteLapsedAsync(
+                usedBefore: at - ConnectionAuthorizationServer.RefreshTokenLifetime,
+                approvedBefore: at - ConnectionAuthorizationServer.AuthorizationCodeLifetime,
+                session);
+            await session.Connection.ExecuteAsync(
+                $@"DELETE FROM oauth_client
                    WHERE created_at < @{nameof(clientsRegisteredBefore)}
                      AND NOT EXISTS (SELECT 1 FROM oauth_authorization_request r WHERE r.client_id = oauth_client.client_id)
                      AND NOT EXISTS (SELECT 1 FROM oauth_authorization_code c WHERE c.client_id = oauth_client.client_id)
-                     AND NOT EXISTS (SELECT 1 FROM oauth_refresh_token t WHERE t.client_id = oauth_client.client_id);
-                   DELETE FROM connection
-                   WHERE last_used_at IS NULL
-                     AND approved_at < @{nameof(clientsRegisteredBefore)}
-                     AND NOT EXISTS (SELECT 1 FROM oauth_authorization_code c WHERE c.connection_id = connection.id);",
-                parameters,
+                     AND NOT EXISTS (SELECT 1 FROM oauth_refresh_token t WHERE t.client_id = oauth_client.client_id);",
+                new { clientsRegisteredBefore },
                 transaction: session.Transaction);
             await session.CommitAsync();
         }
 
-        /// <summary>
-        /// Uses up a code or a refresh token by <paramref name="useOnce"/>, an update true for the first caller only
-        /// that returns its connection's id, and records on the connection that it got tokens then: the one place a
-        /// connection's last use is written, so one approved and never redeemed stays unused.
-        /// </summary>
-        private async Task<bool> CompleteMarkingUseAsync(string useOnce, string hash, DateTime at)
+        /// <summary>Deletes the connection <paramref name="findConnectionId"/> finds in this store's rows; nothing when it finds none.</summary>
+        private async Task DeleteConnectionOfAsync(string findConnectionId, object parameters)
         {
             await using IDbTransactionSession session = await _sessionFactory.CreateSessionWithTransactionAsync();
-            Guid? connectionId = await session.Connection.QuerySingleOrDefaultAsync<Guid?>(useOnce, new { hash, at }, transaction: session.Transaction);
-            if (connectionId == null)
+            Guid? connectionId = await session.Connection.QuerySingleOrDefaultAsync<Guid?>(findConnectionId, parameters, transaction: session.Transaction);
+            if (connectionId != null)
             {
-                return false;
+                await _connectionRepository.DeleteAsync(connectionId.Value, session);
             }
 
-            await session.Connection.ExecuteAsync(
-                $"UPDATE connection SET last_used_at = @{nameof(at)} WHERE id = @{nameof(connectionId)}",
-                new { at, connectionId },
-                transaction: session.Transaction);
             await session.CommitAsync();
-            return true;
+        }
+
+        /// <summary>The library's times are UTC, whatever their kind says.</summary>
+        private static DateTimeOffset AsUtc(DateTime time)
+        {
+            return new DateTimeOffset(DateTime.SpecifyKind(time, DateTimeKind.Utc));
         }
 
         private async Task<int> ExecuteAsync(string query, object parameters)
@@ -411,7 +427,6 @@ namespace ByteShelf.Server.Connections.Repositories
             public string FamilyId { get; set; } = string.Empty;
             public DateTime ExpiresAt { get; set; }
             public DateTime? RedeemedAt { get; set; }
-            public bool IsInvalidated { get; set; }
 
             public OAuthAuthorizationCode ToCode()
             {
@@ -430,7 +445,6 @@ namespace ByteShelf.Server.Connections.Repositories
                     FamilyId = FamilyId,
                     ExpiresAt = ExpiresAt,
                     RedeemedAt = RedeemedAt,
-                    IsInvalidated = IsInvalidated,
                 };
             }
         }
@@ -448,7 +462,6 @@ namespace ByteShelf.Server.Connections.Repositories
             public DateTime CreatedAt { get; set; }
             public DateTime ExpiresAt { get; set; }
             public DateTime? ConsumedAt { get; set; }
-            public bool IsInvalidated { get; set; }
 
             public OAuthRefreshToken ToRefreshToken()
             {
@@ -465,7 +478,6 @@ namespace ByteShelf.Server.Connections.Repositories
                     CreatedAt = CreatedAt,
                     ExpiresAt = ExpiresAt,
                     ConsumedAt = ConsumedAt,
-                    IsInvalidated = IsInvalidated,
                 };
             }
         }

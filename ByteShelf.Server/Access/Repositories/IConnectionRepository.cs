@@ -16,8 +16,8 @@ namespace ByteShelf.Server.Access.Repositories
         /// <summary>The connection approved on the authorization request with <paramref name="requestHash"/>; null when there is none.</summary>
         Task<Connection?> GetByRequestAsync(string requestHash, IDbSession? session = null);
 
-        /// <summary>The user's connections given tokens at least once. Newest first.</summary>
-        Task<IReadOnlyList<Connection>> GetUsedForUserAsync(Guid userId, IDbSession? session = null);
+        /// <summary>The user's connections last given tokens at or after <paramref name="usedSince"/>. Newest first.</summary>
+        Task<IReadOnlyList<Connection>> GetUsedForUserAsync(Guid userId, DateTimeOffset usedSince, IDbSession? session = null);
 
         /// <summary>
         /// Stores a connection approved on the request with <paramref name="requestHash"/>, with its shelves.
@@ -30,5 +30,17 @@ namespace ByteShelf.Server.Access.Repositories
         /// made with it (their references cascade); false when they have no such connection.
         /// </summary>
         Task<bool> DeleteAsync(Guid id, Guid userId, IDbSession? session = null);
+
+        /// <summary>Deletes the connection, whoever's it is, as <see cref="DeleteAsync(Guid, Guid, IDbSession?)"/> does; nothing when there is none.</summary>
+        Task DeleteAsync(Guid id, IDbSession? session = null);
+
+        /// <summary>Records that the connection was given tokens at <paramref name="at"/>.</summary>
+        Task MarkUsedAsync(Guid id, DateTimeOffset at, IDbSession session);
+
+        /// <summary>
+        /// Deletes the connections last given tokens at or before <paramref name="usedBefore"/>, and those never
+        /// given any and approved before <paramref name="approvedBefore"/>.
+        /// </summary>
+        Task DeleteLapsedAsync(DateTimeOffset usedBefore, DateTimeOffset approvedBefore, IDbSession session);
     }
 }

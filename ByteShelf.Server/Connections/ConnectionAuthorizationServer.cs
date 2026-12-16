@@ -34,6 +34,9 @@ namespace ByteShelf.Server.Connections
         /// <summary>How long a connection's refresh token is valid, each refresh issuing a new one for as long.</summary>
         public static readonly TimeSpan RefreshTokenLifetime = TimeSpan.FromDays(30);
 
+        /// <summary>How long a code can be redeemed once a connection is approved: also how long one approved waits for it.</summary>
+        public static readonly TimeSpan AuthorizationCodeLifetime = TimeSpan.FromMinutes(1);
+
         /// <summary>The authorization server's options for a server at <paramref name="publicAddress"/>.</summary>
         public static OAuthServerOptions OptionsFor(PublicAddress publicAddress)
         {
@@ -45,6 +48,7 @@ namespace ByteShelf.Server.Connections
                 ConsentPageUrl = ConsentPagePath,
                 AccessTokenLifetime = AccessTokenLifetime,
                 RefreshTokenLifetime = RefreshTokenLifetime,
+                AuthorizationCodeLifetime = AuthorizationCodeLifetime,
                 AllowClientIdMetadataDocuments = true,
                 // For MCP clients that register dynamically rather than identify themselves by a client ID metadata document.
                 AllowDynamicClientRegistration = true,

@@ -16,8 +16,8 @@ export function endConnection(connectionId: string): Promise<void> {
 
 /**
  * An app's request to connect, as the OAuth server keeps it until the user decides (EasyReasy.Auth's
- * OAuthAuthorizationRequestDetails). Those endpoints are the library's, outside the API description, so
- * these types are written out here.
+ * OAuthAuthorizationRequestDetails). Its consent endpoints are outside the API description, so these
+ * types are written out here, and the server's ConnectionFlowTests holds them to what it answers.
  */
 export interface ConnectionRequest {
   client: {

@@ -14,6 +14,7 @@ using ByteShelf.Server.Tests.TestUtilities;
 using ByteShelfCommon;
 using EasyReasy.Auth;
 using EasyReasy.Auth.Testing;
+using EasyReasy.Database;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -34,6 +35,9 @@ namespace ByteShelf.Server.Tests.Connections
         private const string RedirectUri = "https://claude.ai/api/mcp/auth_callback";
 
         /// <summary>The resource MCP clients name: /mcp on the address the test server runs at, none being configured.</summary>
+        /// <summary>A PKCE verifier of the right shape that is not the authorization's.</summary>
+        private const string WrongVerifier = "not-the-verifier-not-the-verifier-not-the-verifier";
+
         private static readonly string Resource = new Uri(new Uri(PublicAddress.DevelopmentUrl), "mcp").AbsoluteUri;
 
         private ServerTestHost _host = null!;
@@ -206,9 +210,7 @@ namespace ByteShelf.Server.Tests.Connections
         [Fact]
         public async Task Store_CodeOfAConnectionEnded_StoresNothing()
         {
-            OAuthTestRegisteredClient client = await _oauth.RegisterAsync(RedirectUri, clientName: ClientName);
-            OAuthTestAuthorization authorization = await _oauth.AuthorizeAsync(client, Resource);
-            string code = await _oauth.ApproveAsync(authorization, TokenOf(_host.MemberClient), Approval((_docs.Id, ShelfPermission.Read)));
+            (OAuthTestAuthorization authorization, string code) = await ApproveMemberAsync();
             using IServiceScope scope = _host.Services.CreateScope();
             IOAuthServerStore store = scope.ServiceProvider.GetRequiredService<IOAuthServerStore>();
             OAuthAuthorizationCode approved = (await store.GetAuthorizationCodeAsync(SecureToken.Hash(code)))!;
@@ -311,17 +313,110 @@ namespace ByteShelf.Server.Tests.Connections
         }
 
         [Fact]
-        public async Task Refresh_ReusedToken_IsRefusedAndEndsItsFamily()
+        public async Task Refresh_ReusedToken_IsRefusedAndEndsTheConnection()
         {
             Connected connected = await ConnectMemberAsync(ShelfPermission.ReadWrite);
             OAuthTestTokens refreshed = await _oauth.RefreshAsync(connected.Client, connected.Tokens.RefreshToken!);
+            using HttpClient client = _host.CreateClient(refreshed.AccessToken);
 
             OAuthTestFlowException reused = await Assert.ThrowsAsync<OAuthTestFlowException>(
                 () => _oauth.RefreshAsync(connected.Client, connected.Tokens.RefreshToken!));
             OAuthTestFlowException next = await Assert.ThrowsAsync<OAuthTestFlowException>(
                 () => _oauth.RefreshAsync(connected.Client, refreshed.RefreshToken!));
+            HttpResponseMessage response = await client.GetAsync("/api/shelves");
 
             Assert.Equal(("invalid_grant", "invalid_grant"), (reused.Error, next.Error));
+            // Its access token stops at once rather than at its expiry, and its user no longer sees it.
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.Empty(await ConnectedAppsAsync(_host.MemberClient));
+        }
+
+        [Fact]
+        public async Task Revoke_RefreshToken_EndsTheConnection()
+        {
+            Connected connected = await ConnectMemberAsync(ShelfPermission.ReadWrite);
+            using HttpClient client = _host.CreateClient(connected.Tokens.AccessToken);
+
+            await _oauth.RevokeAsync(connected.Client, connected.Tokens.RefreshToken!);
+            HttpResponseMessage response = await client.GetAsync("/api/shelves");
+
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.Empty(await ConnectedAppsAsync(_host.MemberClient));
+        }
+
+        [Fact]
+        public async Task Redeem_CodePresentedTwice_EndsTheConnection()
+        {
+            (OAuthTestAuthorization authorization, string code) = await ApproveMemberAsync();
+            OAuthTestTokens tokens = await _oauth.RedeemCodeAsync(authorization, code);
+            using HttpClient connection = _host.CreateClient(tokens.AccessToken);
+
+            OAuthTestFlowException again = await Assert.ThrowsAsync<OAuthTestFlowException>(() => _oauth.RedeemCodeAsync(authorization, code));
+            HttpResponseMessage response = await connection.GetAsync("/api/shelves");
+
+            Assert.Equal("invalid_grant", again.Error);
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.Null(await ConnectionOfAsync(authorization));
+        }
+
+        // The code is used up by the refused redemption, so presenting it again is a second presentation: no
+        // refresh token was ever stored, so the code alone leads to the connection.
+        [Fact]
+        public async Task Redeem_CodeRefusedThenPresentedAgain_EndsTheConnection()
+        {
+            (OAuthTestAuthorization authorization, string code) = await ApproveMemberAsync();
+            await Assert.ThrowsAsync<OAuthTestFlowException>(() => _oauth.RedeemCodeAsync(authorization, code, codeVerifier: WrongVerifier));
+
+            OAuthTestFlowException again = await Assert.ThrowsAsync<OAuthTestFlowException>(() => _oauth.RedeemCodeAsync(authorization, code));
+
+            Assert.Equal("invalid_grant", again.Error);
+            Assert.Null(await ConnectionOfAsync(authorization));
+        }
+
+        [Fact]
+        public async Task Redeem_WrongVerifier_LeavesTheConnectionUnusedAndUnlisted()
+        {
+            (OAuthTestAuthorization authorization, string code) = await ApproveMemberAsync();
+
+            OAuthTestFlowException refused = await Assert.ThrowsAsync<OAuthTestFlowException>(() => _oauth.RedeemCodeAsync(authorization, code, codeVerifier: WrongVerifier));
+
+            Connection? connection = await ConnectionOfAsync(authorization);
+            Assert.Equal("invalid_grant", refused.Error);
+            Assert.NotNull(connection);
+            Assert.Null(connection.LastUsedAt);
+            Assert.Empty(await ConnectedAppsAsync(_host.MemberClient));
+        }
+
+        [Fact]
+        public async Task ConnectedApps_PastItsLastRefreshTokensLife_IsNotListedBeforeTheSweep()
+        {
+            await ConnectMemberAsync(ShelfPermission.Read);
+            Guid connectionId = await OnlyConnectionIdAsync(_host.MemberClient);
+            using IServiceScope scope = _host.Services.CreateScope();
+            await using (IDbTransactionSession session = await scope.ServiceProvider.GetRequiredService<IDbSessionFactory>().CreateSessionWithTransactionAsync())
+            {
+                DateTimeOffset lapsed = DateTimeOffset.UtcNow - ConnectionAuthorizationServer.RefreshTokenLifetime - TimeSpan.FromMinutes(1);
+                await scope.ServiceProvider.GetRequiredService<IConnectionRepository>().MarkUsedAsync(connectionId, lapsed, session);
+                await session.CommitAsync();
+            }
+
+            List<ConnectedApp> listed = await ConnectedAppsAsync(_host.MemberClient);
+
+            Assert.Empty(listed);
+        }
+
+        [Fact]
+        public async Task Refresh_RecordsWhenTheConnectionLastGotTokens()
+        {
+            Connected connected = await ConnectMemberAsync(ShelfPermission.Read);
+            DateTimeOffset redeemed = Assert.Single(await ConnectedAppsAsync(_host.MemberClient)).LastUsedAt;
+            DateTimeOffset refreshing = DateTimeOffset.UtcNow;
+
+            await _oauth.RefreshAsync(connected.Client, connected.Tokens.RefreshToken!);
+
+            DateTimeOffset refreshed = Assert.Single(await ConnectedAppsAsync(_host.MemberClient)).LastUsedAt;
+            Assert.True(refreshed >= refreshing, $"Last used {refreshed:O}, before the refresh began at {refreshing:O}.");
+            Assert.True(refreshed > redeemed, $"Last used {refreshed:O}, not after the redemption's {redeemed:O}.");
         }
 
         [Fact]
@@ -390,6 +485,7 @@ namespace ByteShelf.Server.Tests.Connections
 
             Assert.NotNull(token);
             Assert.NotNull(client);
+            Assert.Single(await ConnectedAppsAsync(_host.MemberClient));
             Assert.Equal(new[] { "docs" }, (await ShelvesOfAsync(refreshed.AccessToken)).Select(shelf => shelf.Name));
         }
 
@@ -409,6 +505,7 @@ namespace ByteShelf.Server.Tests.Connections
 
             Assert.Null(token);
             Assert.Null(client);
+            Assert.Empty(await ConnectedAppsAsync(_host.MemberClient));
             // The client is gone with its last token, so the refresh is refused for the client before its token is read.
             Assert.Equal("invalid_client", refresh.Error);
         }
@@ -416,15 +513,18 @@ namespace ByteShelf.Server.Tests.Connections
         [Fact]
         public async Task Sweep_ApprovalNeverRedeemed_DeletesItsConnection()
         {
-            OAuthTestRegisteredClient client = await _oauth.RegisterAsync(RedirectUri, clientName: ClientName);
-            OAuthTestAuthorization authorization = await _oauth.AuthorizeAsync(client, Resource);
-            await _oauth.ApproveAsync(authorization, TokenOf(_host.MemberClient), Approval((_docs.Id, ShelfPermission.Read)));
+            (OAuthTestAuthorization authorization, _) = await ApproveMemberAsync();
             Connection? approved = await ConnectionOfAsync(authorization);
-            DateTime later = DateTime.UtcNow + TimeSpan.FromDays(1);
+            DateTime whileItsCodeLasts = DateTime.UtcNow + (ConnectionAuthorizationServer.AuthorizationCodeLifetime / 2);
+            DateTime afterItsCodeExpires = DateTime.UtcNow + ConnectionAuthorizationServer.AuthorizationCodeLifetime + TimeSpan.FromSeconds(10);
+            DateTime noClientOldEnough = DateTime.UtcNow.AddDays(-1);
 
-            await SweepAsync(later, clientsRegisteredBefore: later);
+            await SweepAsync(whileItsCodeLasts, clientsRegisteredBefore: noClientOldEnough);
+            Connection? kept = await ConnectionOfAsync(authorization);
+            await SweepAsync(afterItsCodeExpires, clientsRegisteredBefore: noClientOldEnough);
 
             Assert.NotNull(approved);
+            Assert.NotNull(kept);
             Assert.Null(await ConnectionOfAsync(authorization));
         }
 
@@ -452,9 +552,7 @@ namespace ByteShelf.Server.Tests.Connections
         [Fact]
         public async Task Approve_NeverRedeemed_IsNotListedUntilRedeemed()
         {
-            OAuthTestRegisteredClient client = await _oauth.RegisterAsync(RedirectUri, clientName: ClientName);
-            OAuthTestAuthorization authorization = await _oauth.AuthorizeAsync(client, Resource);
-            string code = await _oauth.ApproveAsync(authorization, TokenOf(_host.MemberClient), Approval((_docs.Id, ShelfPermission.Read)));
+            (OAuthTestAuthorization authorization, string code) = await ApproveMemberAsync();
 
             List<ConnectedApp> approvedOnly = await ConnectedAppsAsync(_host.MemberClient);
             await _oauth.RedeemCodeAsync(authorization, code);
@@ -500,7 +598,8 @@ namespace ByteShelf.Server.Tests.Connections
         }
 
         // The web client's consent page reads these answers with types of its own (services/connectionService.ts),
-        // since the library's endpoints are outside the API description; this holds them to the names it reads.
+        // since the library's consent endpoints are outside the API description; this holds them to the names it
+        // reads.
         [Fact]
         public async Task ConsentPage_RequestAndRefusal_AreAnsweredAsTheWebClientReadsThem()
         {
@@ -541,9 +640,7 @@ namespace ByteShelf.Server.Tests.Connections
         [Fact]
         public async Task Approve_SameRequestAgain_IsRefusedAndKeepsOneConnection()
         {
-            OAuthTestRegisteredClient client = await _oauth.RegisterAsync(RedirectUri, clientName: ClientName);
-            OAuthTestAuthorization authorization = await _oauth.AuthorizeAsync(client, Resource);
-            string code = await _oauth.ApproveAsync(authorization, TokenOf(_host.MemberClient), Approval((_docs.Id, ShelfPermission.Read)));
+            (OAuthTestAuthorization authorization, string code) = await ApproveMemberAsync();
 
             await Assert.ThrowsAsync<OAuthTestFlowException>(
                 () => _oauth.ApproveAsync(authorization, TokenOf(_host.MemberClient), Approval((_docs.Id, ShelfPermission.ReadWrite))));
@@ -566,9 +663,7 @@ namespace ByteShelf.Server.Tests.Connections
         [Fact]
         public async Task Approve_RequestAnotherUserApproved_IsRefused()
         {
-            OAuthTestRegisteredClient client = await _oauth.RegisterAsync(RedirectUri, clientName: ClientName);
-            OAuthTestAuthorization authorization = await _oauth.AuthorizeAsync(client, Resource);
-            await _oauth.ApproveAsync(authorization, TokenOf(_host.MemberClient), Approval((_docs.Id, ShelfPermission.Read)));
+            (OAuthTestAuthorization authorization, _) = await ApproveMemberAsync();
 
             OAuthTestFlowException refused = await Assert.ThrowsAsync<OAuthTestFlowException>(
                 () => _oauth.ApproveAsync(authorization, TokenOf(_host.AdminClient), Approval((_docs.Id, ShelfPermission.ReadWrite))));
@@ -649,6 +744,14 @@ namespace ByteShelf.Server.Tests.Connections
         }
 
         /// <summary>A client registered, approved by the member on docs with <paramref name="ceiling"/>, and its tokens.</summary>
+        /// <summary>A new app's authorization, approved by the member to read docs, and its code, not yet redeemed.</summary>
+        private async Task<(OAuthTestAuthorization Authorization, string Code)> ApproveMemberAsync()
+        {
+            OAuthTestRegisteredClient client = await _oauth.RegisterAsync(RedirectUri, clientName: ClientName);
+            OAuthTestAuthorization authorization = await _oauth.AuthorizeAsync(client, Resource);
+            return (authorization, await _oauth.ApproveAsync(authorization, TokenOf(_host.MemberClient), Approval((_docs.Id, ShelfPermission.Read))));
+        }
+
         private Task<Connected> ConnectMemberAsync(ShelfPermission ceiling)
         {
             return ConnectAsync(TokenOf(_host.MemberClient), Approval((_docs.Id, ceiling)));
