@@ -19,12 +19,13 @@ away keeps the reactions given under it.
 
 | Endpoint | What it does |
 |---|---|
-| `PUT files/reactions` | Gives or takes back the caller's own reactions, as a batch ([Storage](../Storage/Storage.md)): `reactions`, each a `path`, a `reaction` and `given`, or `paths` with one `reaction` and `given`. Each item answers the file as it is then, with its reactions, or why it was refused (404 for a path that is no live file). Giving one already given and taking back one never given change nothing. |
+| `PUT files/reactions` | Gives or takes back the caller's own reactions, as a batch ([Storage](../Storage/Storage.md)): `reactions`, each a `path`, a `reaction` and `given`, or `paths` with one `reaction` and `given`. The answer is 200 with one result per item: the file as it is then, with its reactions, or `error` with its code and reason (`not_found` for a path that is no live file). Giving one already given and taking back one never given change nothing. |
 | `GET files/reactions?path=` (or `id=`) | Every reaction to the file (`GivenReaction`): its kind, whether a user or a key gave it, the reactor's name, whether the caller did, and when; by kind, then oldest first. A key's name is shown to admins only, as keys are an admin's to see. |
 
-A file's record and every listing of files (`entries`, `tree`, `search`, a deletion's tree) carry `reactions`:
-each kind given, in the enum's order, with how many gave it and whether the caller did (`ListedFiles`); absent
-for a file with none. Search takes `reaction` (files anyone gave that kind) and `myReaction` (files the caller
+A file's own record and the listings that carry plugin fields (`entries`, `tree`, `search`, a deletion's tree)
+carry `reactions`: each kind given, in the enum's order, with how many gave it and whether the caller did
+(`ListedFiles`); absent for a file with none, and from every other answer naming a file (an upload, a swap, a
+move, a group of duplicates, a description's result). Search takes `reaction` (files anyone gave that kind) and `myReaction` (files the caller
 did) (`SearchCriteria`).
 
 The kinds are fixed by the server and its schema, which ship together: `file_reaction`'s CHECK lists them, so

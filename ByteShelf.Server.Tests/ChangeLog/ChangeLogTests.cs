@@ -341,10 +341,8 @@ namespace ByteShelf.Server.Tests.ChangeLog
         {
             long before = await ChangeLog.GetLatestSequenceAsync();
             ShelfFile file = await StoreTextAsync(await CreateShelfAsync(), "/a.txt", "a");
-            User user = await CreateUserAsync("user@example.com");
-            FileReactionRecord reaction = FileReactionRecord.Of(file.Id, new ShelfCallerReference(ShelfCallerKind.User, user.Id), FileReaction.Good, TestInstants.Now);
 
-            await Services.InTransactionAsync((provider, session) => provider.GetRequiredService<IFileReactionRepository>().AddAsync(reaction, session));
+            await GiveReactionAsync(file.Id);
             await Services.SetFileDocumentAsync(file.Id, "{}");
 
             IReadOnlyList<ChangeLogEntry> entries = await ChangeLog.GetAfterAsync(before, 100);
@@ -403,9 +401,7 @@ namespace ByteShelf.Server.Tests.ChangeLog
         public async Task DeleteByIdAsync_Reaction_LogsItGoneWithItsFileAsOwner()
         {
             ShelfFile file = await StoreTextAsync(await CreateShelfAsync(), "/a.txt", "a");
-            User user = await CreateUserAsync("user@example.com");
-            FileReactionRecord reaction = FileReactionRecord.Of(file.Id, new ShelfCallerReference(ShelfCallerKind.User, user.Id), FileReaction.Good, TestInstants.Now);
-            await Services.InTransactionAsync((provider, session) => provider.GetRequiredService<IFileReactionRepository>().AddAsync(reaction, session));
+            FileReactionRecord reaction = await GiveReactionAsync(file.Id);
             long before = await ChangeLog.GetLatestSequenceAsync();
 
             await Services.InTransactionAsync((provider, session) => provider.GetRequiredService<IFileReactionRepository>().DeleteByIdAsync(reaction.Id, TestInstants.Now, session));
@@ -454,12 +450,13 @@ namespace ByteShelf.Server.Tests.ChangeLog
             return entries.Where(entry => ChangeEntityType.IsOwnedByFile(entry.EntityType)).ToList();
         }
 
-        /// <summary>A new user's reaction to the file.</summary>
-        private async Task GiveReactionAsync(Guid fileId)
+        /// <summary>A new user's reaction to the file, given.</summary>
+        private async Task<FileReactionRecord> GiveReactionAsync(Guid fileId)
         {
             User user = await CreateUserAsync($"{Guid.NewGuid():N}@example.com");
             FileReactionRecord reaction = FileReactionRecord.Of(fileId, new ShelfCallerReference(ShelfCallerKind.User, user.Id), FileReaction.Good, TestInstants.Now);
             await Services.InTransactionAsync((provider, session) => provider.GetRequiredService<IFileReactionRepository>().AddAsync(reaction, session));
+            return reaction;
         }
 
         private async Task<string?> StoredPasswordHashAsync(string email)

@@ -137,14 +137,9 @@ namespace ByteShelf.Server.Reactions.Repositories
         /// <inheritdoc />
         public async Task DeleteOfCallerAsync(ShelfCallerReference caller, DateTimeOffset at, IDbSession session)
         {
-            CallerColumns columns = CallerColumns.Of(caller);
-            Guid? userId = columns.UserId;
-            Guid? keyId = columns.KeyId;
-            string query = $@"
-                DELETE FROM file_reaction
-                WHERE {CallerColumns.MatchSql("user_id", "shelf_key_id", nameof(userId), nameof(keyId))}";
-
-            await _changeLog.DeleteAndLogAsync(ChangeEntityType.FileReaction, query, new { userId, keyId }, at, session);
+            // By the caller's own column, which its partial index covers, and nothing for the other kind's.
+            await _changeLog.DeleteOfCallerAsync(ChangeEntityType.FileReaction, Table, "user_id", ShelfCallerKind.User, caller, at, session);
+            await _changeLog.DeleteOfCallerAsync(ChangeEntityType.FileReaction, Table, "shelf_key_id", ShelfCallerKind.Key, caller, at, session);
         }
 
         /// <inheritdoc />

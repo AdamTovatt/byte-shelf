@@ -124,6 +124,17 @@ namespace ByteShelf.Server.Tests.Client
         }
 
         [Fact]
+        public async Task SetReactionsAsync_FileInTheTrash_RefusesIt()
+        {
+            await UploadTextAsync("/a.txt", "a");
+            await Shelf.DeleteFileAsync("/a.txt");
+
+            IReadOnlyList<ReactionResult> results = await Shelf.SetReactionsAsync(SetReactionsRequest.ForPaths(["/a.txt"], FileReaction.Good, given: true));
+
+            Assert.Equal(ErrorCodes.NotFound, Assert.Single(results).Error?.Code);
+        }
+
+        [Fact]
         public async Task SetReactionsAsync_Reacting_LeavesTheFilesUpdatedAt()
         {
             ShelfFile stored = await UploadTextAsync("/a.txt", "a");

@@ -81,8 +81,7 @@ namespace ByteShelf.Server.Tests.Reactions
             (await _host.AdminClient.DeleteAsync($"/api/keys/{created.Key.Id}")).EnsureSuccessStatusCode();
 
             Assert.Empty(await GetReactionsAsync(_host.AdminClient));
-            await using IDbSession session = await _host.TestRoot.SessionFactory.CreateSessionAsync();
-            Assert.Equal(2, await TestQueries.CountAsync(session, $"change_log WHERE entity_type = '{ChangeEntityType.FileReaction}' AND payload IS NULL AND owner_id = '{_file.Id:D}'"));
+            Assert.Equal(2, await CountReactionRemovalsOfTheFileAsync());
         }
 
         [Fact]
@@ -96,8 +95,14 @@ namespace ByteShelf.Server.Tests.Reactions
             (await _host.AdminClient.DeleteAsync($"/api/users/{_host.MemberId}")).EnsureSuccessStatusCode();
 
             Assert.Equal([CallerKind.User], (await GetReactionsAsync(_host.AdminClient)).Select(given => given.ReactorKind));
+            Assert.Equal(1, await CountReactionRemovalsOfTheFileAsync());
+        }
+
+        /// <summary>How many reactions the log has as removed that name the file as their owner.</summary>
+        private async Task<long> CountReactionRemovalsOfTheFileAsync()
+        {
             await using IDbSession session = await _host.TestRoot.SessionFactory.CreateSessionAsync();
-            Assert.Equal(1, await TestQueries.CountAsync(session, $"change_log WHERE entity_type = '{ChangeEntityType.FileReaction}' AND payload IS NULL AND owner_id = '{_file.Id:D}'"));
+            return await TestQueries.CountAsync(session, $"change_log WHERE entity_type = '{ChangeEntityType.FileReaction}' AND payload IS NULL AND owner_id = '{_file.Id:D}'");
         }
 
         private static async Task<IReadOnlyList<GivenReaction>> GetReactionsAsync(HttpClient client)

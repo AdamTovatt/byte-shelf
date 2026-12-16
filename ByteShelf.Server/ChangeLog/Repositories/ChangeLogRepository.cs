@@ -8,18 +8,28 @@ namespace ByteShelf.Server.ChangeLog.Repositories
 {
     public class ChangeLogRepository : RepositoryBase, IChangeLogRepository
     {
+        /// <summary>The columns of an entry of the change log, as <see cref="ChangeLogEntity"/> reads them.</summary>
+        private static readonly string SelectColumns = SelectColumnsWith(OwnerColumn);
+
+        /// <summary>The column of <c>change_log</c> that names an owned row's owner (<see cref="ChangeLogEntry.OwnerId"/>).</summary>
+        internal const string OwnerColumn = "owner_id";
+
         /// <summary>
-        /// The columns of an entry, as <see cref="ChangeLogEntity"/> reads them; any table holding entries
-        /// in the change log's shape (a replica's <c>replication_copy</c>) reads them the same way.
+        /// The columns of an entry, as <see cref="ChangeLogEntity"/> reads them, from any table holding entries in the change
+        /// log's shape; <paramref name="owner"/> is its owner's: a column, or <c>NULL</c> where the table keeps none (a
+        /// replica's <c>replication_copy</c>).
         /// </summary>
-        internal const string SelectColumns = $@"
-            sequence,
-            entity_type AS {nameof(ChangeLogEntity.EntityType)},
-            entity_id AS {nameof(ChangeLogEntity.EntityId)},
-            action,
-            payload,
-            owner_id AS {nameof(ChangeLogEntity.OwnerId)},
-            created_at AS {nameof(ChangeLogEntity.CreatedAt)}";
+        internal static string SelectColumnsWith(string owner)
+        {
+            return $@"
+                sequence,
+                entity_type AS {nameof(ChangeLogEntity.EntityType)},
+                entity_id AS {nameof(ChangeLogEntity.EntityId)},
+                action,
+                payload,
+                {owner} AS {nameof(ChangeLogEntity.OwnerId)},
+                created_at AS {nameof(ChangeLogEntity.CreatedAt)}";
+        }
 
         public ChangeLogRepository(DbDataSource dataSource, IDbSessionFactory sessionFactory)
             : base(dataSource, sessionFactory)
@@ -147,7 +157,7 @@ namespace ByteShelf.Server.ChangeLog.Repositories
         /// <inheritdoc />
         public Task<ChangeLogPage> GetPageAsync(long afterSequence, ChangeLogPageLimit limit, IDbSession session)
         {
-            return ChangeLogPages.ReadAsync("change_log", "1", afterSequence, limit, session);
+            return ChangeLogPages.ReadAsync("change_log", OwnerColumn, "1", afterSequence, limit, session);
         }
 
         /// <inheritdoc />
@@ -160,7 +170,7 @@ namespace ByteShelf.Server.ChangeLog.Repositories
                       AND newer.entity_id = entry.entity_id
                       AND newer.sequence > entry.sequence)";
 
-            return ChangeLogPages.ReadAsync("change_log", newest, afterSequence, limit, session);
+            return ChangeLogPages.ReadAsync("change_log", OwnerColumn, newest, afterSequence, limit, session);
         }
 
         /// <inheritdoc />

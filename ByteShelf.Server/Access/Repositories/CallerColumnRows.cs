@@ -5,8 +5,9 @@ using EasyReasy.Database;
 namespace ByteShelf.Server.Access.Repositories
 {
     /// <summary>
-    /// The <see cref="ICallerOwnedRows.DeleteOfCallerAsync"/> of a table that names its owner in one column, of one kind
-    /// of caller: a grant's user or key, a passkey's or a login's user.
+    /// The <see cref="ICallerOwnedRows.DeleteOfCallerAsync"/> of a table that names its owner in one column for each kind
+    /// of caller it holds: a grant's user or key, a passkey's or a login's user, a reaction's user or key (called once
+    /// for each).
     /// </summary>
     public static class CallerColumnRows
     {

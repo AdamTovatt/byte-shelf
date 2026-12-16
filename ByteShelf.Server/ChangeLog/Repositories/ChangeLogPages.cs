@@ -8,11 +8,12 @@ namespace ByteShelf.Server.ChangeLog.Repositories
     internal static class ChangeLogPages
     {
         /// <param name="table">The table, which the query names <c>entry</c>.</param>
+        /// <param name="owner">An entry's owner: the table's column of it, or <c>NULL</c> for a table that keeps none.</param>
         /// <param name="condition">A condition on <c>entry</c> that every entry of the page meets.</param>
         /// <param name="after">The sequence the page starts after.</param>
         /// <param name="limit">What the page holds.</param>
         /// <param name="session">A transaction, so the page is one snapshot.</param>
-        public static async Task<ChangeLogPage> ReadAsync(string table, string condition, long after, ChangeLogPageLimit limit, IDbSession session)
+        public static async Task<ChangeLogPage> ReadAsync(string table, string owner, string condition, long after, ChangeLogPageLimit limit, IDbSession session)
         {
             int candidateLimit = limit.Entries + 1;
             string sizesQuery = $@"
@@ -40,7 +41,7 @@ namespace ByteShelf.Server.ChangeLog.Repositories
 
             long last = candidates[count - 1].Sequence;
             string query = $@"
-                SELECT {ChangeLogRepository.SelectColumns}
+                SELECT {ChangeLogRepository.SelectColumnsWith(owner)}
                 FROM {table} AS entry
                 WHERE entry.sequence > @{nameof(after)} AND entry.sequence <= @{nameof(last)} AND {condition}
                 ORDER BY entry.sequence";

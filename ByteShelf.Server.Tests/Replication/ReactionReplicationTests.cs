@@ -66,8 +66,10 @@ namespace ByteShelf.Server.Tests.Replication
             List<ChangeLogEntry> reactions = (await pair.Replica.Services.InTransactionAsync((provider, session) => provider.GetRequiredService<IChangeLogRepository>().GetAfterAsync(0, 1000, session)))
                 .Where(entry => entry.EntityType == ChangeEntityType.FileReaction)
                 .ToList();
-            Assert.Equal((ChangeAction.Purged, null), (reactions[^1].Action, reactions[^1].Payload));
-            Assert.Contains(reactions, entry => entry.Payload != null);
+            // Love given, good given, love taken back.
+            Assert.Equal([ChangeAction.Added, ChangeAction.Added, ChangeAction.Purged], reactions.Select(entry => entry.Action));
+            Assert.Equal(reactions[0].EntityId, reactions[2].EntityId);
+            Assert.NotEqual(reactions[0].EntityId, reactions[1].EntityId);
             Assert.All(reactions, entry => Assert.Equal(file.Id, entry.OwnerId));
         }
 

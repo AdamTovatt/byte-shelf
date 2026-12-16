@@ -135,6 +135,7 @@ describe('reactions on the shelf page', () => {
     click(picked('Done'));
 
     await vi.waitFor(() => expect(asked).toEqual([{ paths: ['/a.txt'], reaction: 'done', given: false }]));
+    await vi.waitFor(() => expect(chip('a.txt', 'Done: 1')).toBeNull());
   });
 
   it('says in a toast naming the file when a reaction is refused', async () => {

@@ -108,16 +108,17 @@ control characters, the rule user display names follow too. A bad name, or a per
 not one of the listed values, answers 400.
 
 Deleting a shelf removes its grants, users' and keys', and every key that was its last shelf;
-deleting a user removes their grants and their connections. Deleting a key or a user, or ending a
-connection, removes the links it made, and deleting a shelf every link on it and takes it from every
-connection. A key that loses one shelf of several keeps its links there, which
+deleting a user removes their grants and their connections. Deleting a key or a user removes the
+reactions it gave, each logged (`CallerOwnedTables`, [Change log](../ChangeLog/ChangeLog.md)), and
+deleting a key or a user, or ending a connection, removes the links it made, and deleting a shelf
+every link on it and takes it from every connection. A key that loses one shelf of several keeps its links there, which
 stop working until it is given the shelf again, since a link rechecks its maker's access on each use.
 
 ## Change log
 
 Grants (`shelf_grant`), keys (`shelf_key`, with the hash of the secret) and keys' grants
 (`shelf_key_grant`) are logged like every other change, in the same transaction: a new key, then its
-grant; a key's grants gone, then the key. Connections are not logged: they are each server's own
+grant; a key's grants and reactions gone, then the key. Connections are not logged: they are each server's own
 ([Connections](../Connections/Connections.md)).
 
 ## On a replica
