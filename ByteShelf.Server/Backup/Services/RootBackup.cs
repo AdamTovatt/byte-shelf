@@ -330,18 +330,6 @@ namespace ByteShelf.Server.Backup.Services
             public List<string> Missing { get; } = new List<string>();
         }
 
-        /// <summary>
-        /// Every table a file owns, over the snapshot's database, as the server's container registers them
-        /// (<see cref="IFileOwnedRows"/>); a test holds the two to the same types, so the backup leaves none out.
-        /// </summary>
-        internal static FileOwnedTables OwnedTablesOf(DbDataSource database, IDbSessionFactory sessions, IChangeLogRepository changeLog, IPluginFieldValueRepository fieldValues)
-        {
-            return new FileOwnedTables([
-                new FilePluginMetadataRepository(database, sessions, changeLog, fieldValues),
-                new FileReactionRepository(database, sessions, changeLog),
-            ]);
-        }
-
         /// <summary>A file in the snapshot that held <paramref name="OldSha256"/>, and its row in the live database now.</summary>
         private sealed record SwappedFile(Guid Id, string OldSha256, FileRecord Now);
 
@@ -361,7 +349,7 @@ namespace ByteShelf.Server.Backup.Services
                     new ObjectMetadataRepository(database, Sessions, changeLog),
                     new ContentPluginMetadataRepository(database, Sessions, changeLog, fieldValues),
                     filePluginMetadata);
-                Files = new FileRepository(database, Sessions, changeLog, MetadataUpkeep, OwnedTablesOf(database, Sessions, changeLog, fieldValues));
+                Files = new FileRepository(database, Sessions, changeLog, MetadataUpkeep, FileOwnedTables.Create(filePluginMetadata, new FileReactionRepository(database, Sessions, changeLog)));
                 Uploads = new UploadRepository(database, Sessions);
                 DerivedSizes = new DerivedSizeRepository(database, Sessions);
             }

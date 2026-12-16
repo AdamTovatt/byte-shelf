@@ -27,11 +27,16 @@ each kind given, in the enum's order, with how many gave it and whether the call
 for a file with none. Search takes `reaction` (files anyone gave that kind) and `myReaction` (files the caller
 did) (`SearchCriteria`).
 
+The kinds are fixed by the server and its schema, which ship together: `file_reaction`'s CHECK lists them, so
+another kind is a release of the server with a migration. A client reads the reactions it is answered with
+through `KnownReactionsConverter`.
+
 ## A file's own rows
 
 A reaction is a row its file owns (`ChangeEntityType.FileReaction`, in `ChangeEntityType.Owned`), with an id
 derived from the file, the reactor and the kind (`FileReactionRecord.IdFor`, `StableEntityId`), so giving it
-again is the same row. It goes with the file as plugins' documents do (`IFileOwnedRows`, kept by `FileOwnedTables`):
+again is the same row. It goes with the file as plugins' documents do (`IFileOwnedRows`, kept by `FileOwnedTables`,
+whose `Create` is the one list of those tables, for the server and a backup alike):
 
 - it stays while the file is in the trash, and is there again once the file is restored;
 - it goes with the file when the file is purged, by the foreign key and unlogged ([Change log](../ChangeLog/ChangeLog.md));
@@ -40,7 +45,7 @@ again is the same row. It goes with the file as plugins' documents do (`IFileOwn
 
 Reacting moves no `updatedAt`: a reaction says something about the file, and is no change to it. Giving or
 taking one back makes its file's shelf's contents stale ([Invalidation](../Invalidation/Invalidation.md)), as
-listings carry the counts: one taken back is a removal, logged with its file as its owner.
+listings carry the counts: each entry of one names its file as its owner, one taken back too.
 
 Reactions are not among what `ChangeEntityType.ForgetsEarlierStates` forgets: they say nothing of the contents,
 and compaction keeps no more than the newest entry of each anyway.

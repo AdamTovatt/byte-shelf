@@ -50,12 +50,11 @@ carry none of it, unlike thumbnails. The web UI fetches a file's metadata afresh
 about contents is the same.
 
 A plugin's document about a file makes its shelf's contents stale, as a description does: listings carry
-its fields and search finds the file by them. So does a reaction to a file, as listings carry the counts. The
-entry names the file, whose shelf the publisher looks up, and makes nothing stale once the file is gone, whose
-purge did. A removal of one (a reaction taken back, a document deleted by `--forget-plugin`, or a replica
-removing what its primary no longer has) has no state, and names its file as its owner instead
-(`ChangeLogEntry.OwnerId`, [Change log](../ChangeLog/ChangeLog.md)). An entry whose state the log forgot for a
-newer one names no file and says nothing, as the newer follows it.
+its fields and search finds the file by them. So does a reaction to a file, as listings carry the counts: any
+type a file owns (`ChangeEntityType.Owned`) does. Every entry of one names its file as its owner
+(`ChangeLogEntry.OwnerId`, [Change log](../ChangeLog/ChangeLog.md)), a removal's too (a reaction taken back, a
+document deleted by `--forget-plugin`, or a replica removing what its primary no longer has), whose shelf the
+publisher looks up; it makes nothing stale once the file is gone, whose purge did.
 
 Every constant in `InvalidationResources` needs an entry in the web UI's map from resources to
 queries; a missing one silently stops that resource from refreshing, and a client test checks the

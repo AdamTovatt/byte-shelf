@@ -32,11 +32,16 @@ key (`ChangeEntityType.Owned`). What a plugin keeps about a file, and the reacti
 file that way, since a replica keeps a purged file in its own trash, and what the file owns with it.
 
 Such a row removed on its own, while its file stays (a reaction taken back, a plugin's document deleted), is
-logged. A removal's entry has no state, so it is logged with its file's id in `owner_id`, for whatever needs
-to know which file it was about, such as [Invalidation](../Invalidation/Invalidation.md): `DeleteAndLogAsync`
-returns the owner's column beside the id for every owned type, so no such removal can be logged without it.
-Every other entry's `owner_id` is null. The replication feed carries the column as any other, and a replica
-logs the removals it applies with their owners in turn, by the same repositories.
+logged. Every entry of such a row names its file in `owner_id`, so that what reads an entry alone, such as
+[Invalidation](../Invalidation/Invalidation.md), knows which file it was about. The change log finds the file
+from `ChangeEntityType.Owned`, in one of two ways:
+
+- When a state is logged, it reads the file from the row, which its writer has already written. A state logged
+  before its row is written fails, rather than naming no file.
+- When a row is removed, the entry has no state, so `DeleteAndLogAsync` returns the file's column beside the id.
+
+Every other entry's `owner_id` is null. The replication feed carries the column as any other, and a replica logs
+what it applies with the owners in turn, by the same repositories.
 
 What a user or a key owns goes the other way, logged: deleting one (`UserService.RemoveUserAsync`,
 `ShelfKeyRemoval.DeleteKeyAsync`) first removes its rows from every table in `CallerOwnedTables`, its grants,

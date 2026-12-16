@@ -109,7 +109,7 @@ namespace ByteShelf.Server.Tests.Invalidation
         public void For_DocumentAboutAFile_MakesItsShelfsContentsStale()
         {
             FilePluginMetadata document = FilePluginMetadata.Of("p", Guid.NewGuid(), 1, PluginDocument.Parse("{}"));
-            ChangeLogEntry entry = Entry(ChangeEntityType.FilePluginMetadata, ChangePayload.Serialize(document));
+            ChangeLogEntry entry = Entry(ChangeEntityType.FilePluginMetadata, ChangePayload.Serialize(document), ownerId: document.FileId);
 
             Assert.Equal(document.FileId, ChangeLogInvalidations.FileOf(entry));
             Assert.Equal(
@@ -148,19 +148,21 @@ namespace ByteShelf.Server.Tests.Invalidation
         [Theory]
         [InlineData(ChangeAction.Added)]
         [InlineData(ChangeAction.Updated)]
-        public void For_DocumentStateForgottenForANewer_MakesNothingStale(string action)
+        public void For_DocumentStateForgottenForANewer_StillMakesItsFilesShelfStale(string action)
         {
-            ChangeLogEntry forgotten = Entry(ChangeEntityType.FilePluginMetadata, payload: null, action: action);
+            // Forgetting a state blanks its payload and keeps its owner.
+            Guid fileId = Guid.NewGuid();
+            ChangeLogEntry forgotten = Entry(ChangeEntityType.FilePluginMetadata, payload: null, action: action, ownerId: fileId);
 
-            Assert.Null(ChangeLogInvalidations.FileOf(forgotten));
-            Assert.Empty(For(forgotten));
+            Assert.Equal(fileId, ChangeLogInvalidations.FileOf(forgotten));
+            Assert.Equal(new[] { Event(InvalidationResources.ShelfContents, ShelfId) }, ChangeLogInvalidations.For(forgotten, ShelfId));
         }
 
         [Fact]
         public void For_ReactionToAFile_MakesItsShelfsContentsStale()
         {
             FileReactionRecord reaction = FileReactionRecord.Of(Guid.NewGuid(), new ShelfCallerReference(ShelfCallerKind.Key, Guid.NewGuid()), FileReaction.Good, TestInstants.Now);
-            ChangeLogEntry entry = Entry(ChangeEntityType.FileReaction, ChangePayload.Serialize(reaction), action: ChangeAction.Added);
+            ChangeLogEntry entry = Entry(ChangeEntityType.FileReaction, ChangePayload.Serialize(reaction), action: ChangeAction.Added, ownerId: reaction.FileId);
 
             Assert.Equal(reaction.FileId, ChangeLogInvalidations.FileOf(entry));
             Assert.Equal(new[] { Event(InvalidationResources.ShelfContents, ShelfId) }, ChangeLogInvalidations.For(entry, ShelfId));

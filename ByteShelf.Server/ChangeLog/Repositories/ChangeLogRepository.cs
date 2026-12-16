@@ -27,12 +27,17 @@ namespace ByteShelf.Server.ChangeLog.Repositories
         }
 
         /// <inheritdoc />
-        public Task AppendAsync<TState>(string entityType, Guid entityId, string action, TState? state, DateTimeOffset at, IDbSession session)
+        public async Task AppendAsync<TState>(string entityType, Guid entityId, string action, TState? state, DateTimeOffset at, IDbSession session)
             where TState : class
         {
-            return InsertAsync(entityType, entityId, action, state == null ? null : ChangePayload.Serialize(state), ownerId: null, at, session);
+            Guid? ownerId = ChangeEntityType.Owned.TryGetValue(entityType, out EntityOwner? owner)
+                ? await OwnerOfRowAsync(entityType, owner, entityId, session)
+                : null;
+
+            await InsertAsync(entityType, entityId, action, state == null ? null : ChangePayload.Serialize(state), ownerId, at, session);
         }
 
+        /// <param name="ownerId">The owner of a row another owns (<see cref="ChangeEntityType.Owned"/>); null for any other.</param>
         private static async Task InsertAsync(string entityType, Guid entityId, string action, string? payload, Guid? ownerId, DateTimeOffset at, IDbSession session)
         {
             DateTimeOffset createdAt = at;
@@ -70,19 +75,43 @@ namespace ByteShelf.Server.ChangeLog.Repositories
 
         private static async Task<int> DeleteAndLogAsAsync(string removal, string entityType, string delete, object parameters, DateTimeOffset at, IDbSession session)
         {
-            // Written here from the type, so that no removal of a row another owns can be logged without its owner.
-            string returning = ChangeEntityType.Owned.TryGetValue(entityType, out EntityOwner? owner)
-                ? $"RETURNING id, {owner.OwnedColumn} AS {nameof(RemovedEntity.OwnerId)}"
-                : "RETURNING id";
-            List<RemovedEntity> deleted = (await session.Connection.QueryAsync<RemovedEntity>(
-                $"{delete}\n{returning}", parameters, transaction: session.Transaction)).ToList();
+            List<RowEntity> deleted = (await session.Connection.QueryAsync<RowEntity>(
+                $"{delete}\n{ReturningOf(entityType)}", parameters, transaction: session.Transaction)).ToList();
 
-            foreach (RemovedEntity row in deleted)
+            foreach (RowEntity row in deleted)
             {
                 await InsertAsync(entityType, row.Id, removal, payload: null, row.OwnerId, at, session);
             }
 
             return deleted.Count;
+        }
+
+        /// <summary>
+        /// The <c>RETURNING</c> clause of a removal of <paramref name="entityType"/>'s rows: the ids, and the owners of rows
+        /// another owns, which a removal's state no longer names. Written here from the type, so that no removal of such a
+        /// row can be logged without its owner.
+        /// </summary>
+        private static string ReturningOf(string entityType)
+        {
+            return ChangeEntityType.Owned.TryGetValue(entityType, out EntityOwner? owner)
+                ? $"RETURNING id AS {nameof(RowEntity.Id)}, {owner.OwnedColumn} AS {nameof(RowEntity.OwnerId)}"
+                : $"RETURNING id AS {nameof(RowEntity.Id)}";
+        }
+
+        /// <summary>
+        /// The owner a row another owns names as its state is logged, which its writer has written first. A state logged
+        /// before its row is written fails, rather than naming no owner.
+        /// </summary>
+        private static async Task<Guid> OwnerOfRowAsync(string entityType, EntityOwner owner, Guid entityId, IDbSession session)
+        {
+            string query = $@"
+                SELECT id AS {nameof(RowEntity.Id)}, {owner.OwnedColumn} AS {nameof(RowEntity.OwnerId)}
+                FROM {owner.OwnedTable}
+                WHERE id = @{nameof(entityId)}";
+
+            RowEntity? row = (await session.Connection.QueryAsync<RowEntity>(query, new { entityId }, transaction: session.Transaction)).SingleOrDefault();
+            return row?.OwnerId
+                ?? throw new InvalidOperationException($"The {entityType} {entityId:D} was logged before its row was written, so the entry would name no owner.");
         }
 
         /// <inheritdoc />
@@ -250,8 +279,8 @@ namespace ByteShelf.Server.ChangeLog.Repositories
             }, session);
         }
 
-        /// <summary>A row a <c>DELETE</c> removed: its id, and its owner's for a row another owns.</summary>
-        private sealed class RemovedEntity
+        /// <summary>A row being logged: its id, and its owner's for a row another owns.</summary>
+        private sealed class RowEntity
         {
             public Guid Id { get; set; }
             public Guid? OwnerId { get; set; }

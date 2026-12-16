@@ -1,7 +1,7 @@
 namespace ByteShelfCommon
 {
     /// <summary>How many gave a file one kind of reaction, and whether the caller is among them.</summary>
-    public sealed class ReactionCount
+    public sealed class ReactionCount : IReactionItem
     {
         /// <summary>The kind given.</summary>
         public required FileReaction Reaction { get; init; }

@@ -1,3 +1,6 @@
+using ByteShelf.Server.ChangeLog.Models;
+using ByteShelf.Server.Metadata.Repositories;
+using ByteShelf.Server.Reactions.Repositories;
 using EasyReasy.Database;
 
 namespace ByteShelf.Server.Storage.Repositories
@@ -5,15 +8,25 @@ namespace ByteShelf.Server.Storage.Repositories
     /// <summary>
     /// Every table of rows a file owns (<see cref="IFileOwnedRows"/>), kept in step with the file: <see cref="FileRepository"/>
     /// calls it wherever a write of its stores a file over another, swaps its contents or restores it, so no write of
-    /// files can leave a table out. Each change is made in the caller's transaction and logged.
+    /// files can leave a table out. Each change is made in the caller's transaction and logged. Made only by
+    /// <see cref="Create"/>, the one list of the tables, which the server's container and a backup's database both use.
     /// </summary>
     public sealed class FileOwnedTables
     {
         private readonly IReadOnlyList<IFileOwnedRows> _tables;
 
-        public FileOwnedTables(IEnumerable<IFileOwnedRows> tables)
+        private FileOwnedTables(IReadOnlyList<IFileOwnedRows> tables)
         {
-            _tables = tables.ToList();
+            _tables = tables;
+        }
+
+        /// <summary>
+        /// Every table a file owns, from the repositories over one database: one for each type
+        /// <see cref="ChangeEntityType.Owned"/> says a file owns, which a test holds it to.
+        /// </summary>
+        public static FileOwnedTables Create(IFilePluginMetadataRepository filePluginMetadata, IFileReactionRepository reactions)
+        {
+            return new FileOwnedTables([filePluginMetadata, reactions]);
         }
 
         /// <summary>The tables' entity types, for checking that every type a file owns has one.</summary>

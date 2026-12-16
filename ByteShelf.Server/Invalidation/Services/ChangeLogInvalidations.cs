@@ -52,11 +52,10 @@ namespace ByteShelf.Server.Invalidation.Services
                     yield return new InvalidationEvent(InvalidationResources.ShelfAccess);
                     break;
 
-                case ChangeEntityType.FilePluginMetadata or ChangeEntityType.FileReaction:
-                    // Listings carry fields of it, or the file's reactions, and search finds the file by them, so its
-                    // file's shelf is stale, whether it came, changed or went (a reaction taken back names its file as
-                    // its owner). A file gone since has made its shelf's contents stale itself, and a state the log
-                    // forgot for a newer names no file: the newer follows.
+                case string type when ChangeEntityType.IsOwnedByFile(type):
+                    // Listings carry what a file's rows say (plugins' fields, the file's reactions), and search finds the
+                    // file by them, so its file's shelf is stale, whether the row came, changed or went: every entry of
+                    // one names its file as its owner. A file gone since has made its shelf's contents stale itself.
                     if (shelfOfFile is Guid shelfId)
                     {
                         yield return new InvalidationEvent(InvalidationResources.ShelfContents, shelfId.ToString("D"));
@@ -73,19 +72,13 @@ namespace ByteShelf.Server.Invalidation.Services
         }
 
         /// <summary>
-        /// The file whose shelf <see cref="For"/> needs to know of for <paramref name="entry"/>: the file in the state of
-        /// a row a file owns, or a removal's owner (<see cref="ChangeLogEntry.OwnerId"/>); null for the rest, which name
-        /// their own or none.
+        /// The file whose shelf <see cref="For"/> needs to know of for <paramref name="entry"/>: the owner of a row a file
+        /// owns (<see cref="ChangeLogEntry.OwnerId"/>); null for the rest, which name their own or none.
         /// </summary>
         public static Guid? FileOf(ChangeLogEntry entry)
         {
             ArgumentNullException.ThrowIfNull(entry);
-            if (entry.EntityType is not (ChangeEntityType.FilePluginMetadata or ChangeEntityType.FileReaction))
-            {
-                return null;
-            }
-
-            return entry.Payload != null ? ChangePayload.Deserialize<FileOwner>(entry.Payload).FileId : entry.OwnerId;
+            return ChangeEntityType.IsOwnedByFile(entry.EntityType) ? entry.OwnerId : null;
         }
 
         /// <summary>The shelf in the entry's state, or null once the entity is gone.</summary>
@@ -106,11 +99,5 @@ namespace ByteShelf.Server.Invalidation.Services
 
             return shelfId.ToString("D");
         }
-
-        /// <summary>
-        /// The one part read here of a row a file owns, a <see cref="Metadata.Models.FilePluginMetadata"/>, whose document
-        /// may be large, or a <see cref="Reactions.Models.FileReactionRecord"/>.
-        /// </summary>
-        private sealed record FileOwner(Guid FileId);
     }
 }

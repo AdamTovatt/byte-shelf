@@ -35,6 +35,12 @@ namespace ByteShelf.Server.ChangeLog.Models
             [FileReaction] = new EntityOwner(File, "file", "file_reaction", "file_id"),
         };
 
+        /// <summary>Whether rows of <paramref name="entityType"/> go with a file (<see cref="Owned"/>), as a reaction does.</summary>
+        public static bool IsOwnedByFile(string entityType)
+        {
+            return Owned.TryGetValue(entityType, out EntityOwner? owner) && owner.EntityType == File;
+        }
+
         /// <summary>
         /// The entity types of what was read from contents, by the server or a plugin's reader, each named by an
         /// id made from the contents' SHA-256; the only ones removed as <see cref="ChangeAction.Released"/>.

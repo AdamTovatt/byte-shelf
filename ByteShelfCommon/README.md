@@ -24,7 +24,7 @@ AOT-compatible.
 | `PluginFieldFilter`, `PluginFieldCondition` | A search's criterion on a field a plugin declares. |
 | `PluginDocument` | What a plugin keeps about a file or its contents: one JSON object, which is how it is written in JSON. |
 | `DerivedKind` | The kinds of files plugins make from a file's contents: a thumbnail, a preview, the whole in a type a browser shows, what an agent is shown, and the contents remade for streaming. `ShelfFile.Derived` is read without a kind a later server makes that this version does not know. |
-| `FileReaction`, `FileReactions`, `ReactionCount`, `GivenReaction` | The six reactions to a file, how each is named and shown (`NameOf`, `Parse`, `TryParse`, `EmojiOf`), a file's count of one kind with whether the caller gave it, and one reaction with who gave it (`CallerKind`). |
+| `FileReaction`, `FileReactions`, `ReactionCount`, `GivenReaction`, `IReactionItem` | The six reactions to a file, how each is named and shown (`NameOf`, `Parse`, `TryParse`, `EmojiOf`), a file's count of one kind with whether the caller gave it, one reaction with who gave it (`CallerKind`), and what the two have in common: the kind each is about. |
 | `SetReactionsRequest`, `ReactionChange`, `ReactionResult` | Giving and taking back the caller's own reactions as a batch (`EntryBatch`), each item's change, and what it came to. |
 | `MediaTypePattern` | One media type or a family such as `image/*`, and which media types it covers. |
 | `LinkLifetime` | One kind of link's lifetime rule: its default, its bounds and `Normalize`. |
@@ -99,4 +99,7 @@ reflection, in camelCase like the server; a `PluginDocument` is written by its o
 (`PluginDocumentJsonConverter`), wherever it stands. Enums are written as camelCase strings and read back ignoring case, by
 `CamelCaseEnumConverter`, set on each enum type so the server and every client agree. `ShelfFile.Derived` is read
 by `KnownEnumKeysConverter`, by its keys' camelCase names alone, without those it does not know: a kind of derived
-file a later server adds fails no listing of an older client.
+file a later server adds fails no listing of an older client. A file's reactions (`ShelfFile.Reactions`, and the
+list of who gave them) are read by `KnownReactionsConverter`, leaving out an item that names a kind of reaction or
+of reactor this version does not know, for the same reason. What a client sends, such as a `SetReactionsRequest`,
+is still read strictly by the server, so a kind it does not know is refused.

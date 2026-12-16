@@ -3,6 +3,7 @@ using ByteShelfCommon;
 namespace ByteShelf.Server.Access.Models
 {
     /// <summary>What kind of caller a request is: a user, a key, or a user's connection.</summary>
+    /// <remarks>Who can call the server, which is not who a record can name: <see cref="CallerKind"/> says why the two stay apart.</remarks>
     public enum ShelfCallerKind
     {
         User = 0,

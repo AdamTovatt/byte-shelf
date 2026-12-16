@@ -9,8 +9,8 @@ namespace ByteShelfCommon
     /// any number; each user or key gives each kind at most once per file, and may give several kinds.
     /// </summary>
     /// <remarks>
-    /// Read strictly, unlike <see cref="DerivedKind"/>, which plugins add to: the kinds are fixed, and the server's
-    /// table lists them, so another one comes only with a release of the server and its clients together.
+    /// The server's table lists the kinds, so another one comes only with a release of the server. A client reads the
+    /// reactions it is answered with through <see cref="KnownReactionsConverter{TItem}"/>.
     /// </remarks>
     [JsonConverter(typeof(CamelCaseEnumConverter<FileReaction>))]
     public enum FileReaction

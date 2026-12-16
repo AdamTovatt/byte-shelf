@@ -66,7 +66,7 @@ namespace ByteShelfCommon
         /// <summary>
         /// The reactions given to the file (<see cref="FileReaction"/>), each kind once with how many gave it and whether
         /// the caller did, in the enum's order. Only where <see cref="PluginFields"/> is and in a file's own record; null
-        /// everywhere else, and for a file with none.
+        /// everywhere else, and for a file with none. Kinds this client does not know, of a later server, are left out.
         /// </summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<ReactionCount>? Reactions { get; init; }

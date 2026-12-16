@@ -3,7 +3,6 @@ using ByteShelf.Server.Metadata.Services;
 using ByteShelf.Server.Plugins.Processes;
 using ByteShelf.Server.Replication;
 using ByteShelf.Server.Shared;
-using ByteShelf.Server.Storage.Repositories;
 using ByteShelf.Server.Storage.Services;
 using ByteShelfCommon;
 
@@ -27,7 +26,6 @@ namespace ByteShelf.Server.Metadata
             services.AddScoped<IObjectMetadataRepository, ObjectMetadataRepository>();
             services.AddScoped<IContentPluginMetadataRepository, ContentPluginMetadataRepository>();
             services.AddScoped<IFilePluginMetadataRepository, FilePluginMetadataRepository>();
-            services.AddScoped<IFileOwnedRows>(provider => provider.GetRequiredService<IFilePluginMetadataRepository>());
             services.AddScoped<IPluginFieldValueRepository, PluginFieldValueRepository>();
             services.AddScoped<PluginFieldIndex>();
             services.AddScoped<MetadataUpkeep>();

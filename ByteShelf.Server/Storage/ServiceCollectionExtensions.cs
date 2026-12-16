@@ -1,4 +1,6 @@
 using ByteShelf.Server.Links;
+using ByteShelf.Server.Metadata.Repositories;
+using ByteShelf.Server.Reactions.Repositories;
 using ByteShelf.Server.Replication;
 using ByteShelf.Server.Shared;
 using ByteShelf.Server.Storage.Repositories;
@@ -23,7 +25,9 @@ namespace ByteShelf.Server.Storage
             services.AddScoped<IShelfRepository, ShelfRepository>();
             services.AddScoped<IDirectoryRepository, DirectoryRepository>();
             services.AddScoped<IFileRepository, FileRepository>();
-            services.AddScoped<FileOwnedTables>();
+            services.AddScoped(provider => FileOwnedTables.Create(
+                provider.GetRequiredService<IFilePluginMetadataRepository>(),
+                provider.GetRequiredService<IFileReactionRepository>()));
             services.AddScoped<IPlainContentsRepository, PlainContentsRepository>();
             services.AddScoped<IUploadRepository, UploadRepository>();
             services.AddScoped<ITrashRepository, TrashRepository>();

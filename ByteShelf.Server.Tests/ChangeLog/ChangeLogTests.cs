@@ -337,6 +337,69 @@ namespace ByteShelf.Server.Tests.ChangeLog
         }
 
         [Fact]
+        public async Task AppendAsync_StatesOfRowsAFileOwns_NameTheirFileAsOwnerAndNoOtherStateDoes()
+        {
+            long before = await ChangeLog.GetLatestSequenceAsync();
+            ShelfFile file = await StoreTextAsync(await CreateShelfAsync(), "/a.txt", "a");
+            User user = await CreateUserAsync("user@example.com");
+            FileReactionRecord reaction = FileReactionRecord.Of(file.Id, new ShelfCallerReference(ShelfCallerKind.User, user.Id), FileReaction.Good, TestInstants.Now);
+
+            await Services.InTransactionAsync((provider, session) => provider.GetRequiredService<IFileReactionRepository>().AddAsync(reaction, session));
+            await Services.SetFileDocumentAsync(file.Id, "{}");
+
+            IReadOnlyList<ChangeLogEntry> entries = await ChangeLog.GetAfterAsync(before, 100);
+            Assert.Equal(
+                [ChangeEntityType.FilePluginMetadata, ChangeEntityType.FileReaction],
+                entries.Where(entry => entry.OwnerId == file.Id).Select(entry => entry.EntityType).Order(StringComparer.Ordinal));
+            Assert.All(entries.Where(entry => !ChangeEntityType.IsOwnedByFile(entry.EntityType)), entry => Assert.Null(entry.OwnerId));
+        }
+
+        [Fact]
+        public async Task StoreAsync_OverAFileWithRowsItOwns_LogsTheirCopiesWithTheNewFileAsOwner()
+        {
+            Shelf shelf = await CreateShelfAsync();
+            ShelfFile old = await StoreTextAsync(shelf, "/a.txt", "old");
+            await GiveReactionAsync(old.Id);
+            await Services.SetFileDocumentAsync(old.Id, "{}");
+            long before = await ChangeLog.GetLatestSequenceAsync();
+
+            ShelfFile stored = await StoreTextAsync(shelf, "/a.txt", "new", overwrite: true);
+
+            IReadOnlyList<ChangeLogEntry> owned = OwnedByFiles(await ChangeLog.GetAfterAsync(before, 100));
+            Assert.Equal([ChangeEntityType.FilePluginMetadata, ChangeEntityType.FileReaction], owned.Select(entry => entry.EntityType).Order(StringComparer.Ordinal));
+            Assert.All(owned, entry => Assert.Equal(stored.Id, entry.OwnerId));
+        }
+
+        [Fact]
+        public async Task UpdateAndRestore_RowsAFileOwns_AreLoggedWithTheirFileAsOwner()
+        {
+            Shelf shelf = await CreateShelfAsync();
+            ShelfFile file = await StoreTextAsync(shelf, "/a.txt", "a");
+            await GiveReactionAsync(file.Id);
+            await Services.SetFileDocumentAsync(file.Id, "{}");
+            long before = await ChangeLog.GetLatestSequenceAsync();
+
+            await Services.SetFileDocumentAsync(file.Id, """{"a":1}""");
+            TrashEntry deletion = await FileService.DeleteFileAsync(shelf, EntryReference.ForId(file.Id));
+            await TrashService.RestoreAsync(shelf, deletion.DeletionId);
+
+            IReadOnlyList<ChangeLogEntry> owned = OwnedByFiles(await ChangeLog.GetAfterAsync(before, 100));
+            Assert.Contains((ChangeEntityType.FilePluginMetadata, ChangeAction.Updated), owned.Select(entry => (entry.EntityType, entry.Action)));
+            Assert.Contains(ChangeEntityType.FileReaction, owned.Select(entry => entry.EntityType));
+            Assert.All(owned, entry => Assert.Equal(file.Id, entry.OwnerId));
+        }
+
+        [Fact]
+        public async Task AppendAsync_RowAFileOwnsLoggedBeforeItIsWritten_Throws()
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => Services.InTransactionAsync(async (provider, session) =>
+            {
+                await provider.GetRequiredService<IChangeLogRepository>().AppendAsync(ChangeEntityType.FileReaction, Guid.NewGuid(), ChangeAction.Added, new { }, TestInstants.Now, session);
+                return true;
+            }));
+        }
+
+        [Fact]
         public async Task DeleteByIdAsync_Reaction_LogsItGoneWithItsFileAsOwner()
         {
             ShelfFile file = await StoreTextAsync(await CreateShelfAsync(), "/a.txt", "a");
@@ -384,6 +447,19 @@ namespace ByteShelf.Server.Tests.ChangeLog
             await TrashService.PurgeExpiredAsync(CancellationToken.None);
 
             Assert.Null(Assert.Single(await ChangeLog.GetAfterAsync(before, 100)).OwnerId);
+        }
+
+        private static IReadOnlyList<ChangeLogEntry> OwnedByFiles(IReadOnlyList<ChangeLogEntry> entries)
+        {
+            return entries.Where(entry => ChangeEntityType.IsOwnedByFile(entry.EntityType)).ToList();
+        }
+
+        /// <summary>A new user's reaction to the file.</summary>
+        private async Task GiveReactionAsync(Guid fileId)
+        {
+            User user = await CreateUserAsync($"{Guid.NewGuid():N}@example.com");
+            FileReactionRecord reaction = FileReactionRecord.Of(fileId, new ShelfCallerReference(ShelfCallerKind.User, user.Id), FileReaction.Good, TestInstants.Now);
+            await Services.InTransactionAsync((provider, session) => provider.GetRequiredService<IFileReactionRepository>().AddAsync(reaction, session));
         }
 
         private async Task<string?> StoredPasswordHashAsync(string email)

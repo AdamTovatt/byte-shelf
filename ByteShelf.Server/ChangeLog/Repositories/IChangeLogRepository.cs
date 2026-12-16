@@ -8,8 +8,11 @@ namespace ByteShelf.Server.ChangeLog.Repositories
         /// <summary>
         /// Records a change with the entity's whole state afterwards, or null once it is gone. Called by
         /// the repositories' own write methods with the session of the transaction that made the change,
-        /// so a write and its entry commit or roll back together and no write path can leave one out.
+        /// so a write and its entry commit or roll back together and no write path can leave one out. A row of a type
+        /// another owns (<see cref="ChangeEntityType.Owned"/>) is logged with the owner it names
+        /// (<see cref="ChangeLogEntry.OwnerId"/>), so it is written before it is logged.
         /// </summary>
+        /// <exception cref="InvalidOperationException">A row another owns is logged before it is written.</exception>
         Task AppendAsync<TState>(string entityType, Guid entityId, string action, TState? state, DateTimeOffset at, IDbSession session)
             where TState : class;
 

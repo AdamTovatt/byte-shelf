@@ -1,7 +1,7 @@
 namespace ByteShelfCommon
 {
     /// <summary>One reaction to a file, with who gave it, as a file's reactions list them.</summary>
-    public sealed class GivenReaction
+    public sealed class GivenReaction : IReactionItem
     {
         /// <summary>The kind given.</summary>
         public required FileReaction Reaction { get; init; }
