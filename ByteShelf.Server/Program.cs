@@ -2,8 +2,10 @@ using System.Net;
 using System.Reflection;
 using System.Text.Json.Serialization;
 using ByteShelf.Server.Access;
+using ByteShelf.Server.Access.Auth;
 using ByteShelf.Server.Backup.Services;
 using ByteShelf.Server.ChangeLog;
+using ByteShelf.Server.Connections;
 using ByteShelf.Server.Derived;
 using ByteShelf.Server.Email;
 using ByteShelf.Server.Invalidation;
@@ -32,6 +34,8 @@ using ByteShelf.Server.Version;
 using ByteShelfCommon;
 using EasyReasy.Auth;
 using EasyReasy.EnvironmentVariables;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.OpenApi.Models;
 
@@ -224,6 +228,7 @@ namespace ByteShelf.Server
             services.AddVersionServices();
             services.AddReplicationServices(settings.Replication);
             services.AddMcpServices();
+            services.AddConnectionServices(settings.PublicAddress);
             services.AddRateLimitingServices();
             services.AddPluginServices();
             return mvc;
@@ -246,6 +251,9 @@ namespace ByteShelf.Server
             configureForTests?.Invoke(builder);
 
             WebApplication app = builder.Build();
+            ProgramCallerAuthenticationHandler.EnsureConnectionSchemeAsync(
+                app.Services.GetRequiredService<IAuthenticationSchemeProvider>(),
+                app.Services.GetRequiredService<IOptionsMonitor<ProgramCallerAuthenticationOptions>>().Get(ProgramCallerAuthentication.Scheme)).GetAwaiter().GetResult();
 
             // First, so everything after it sees the client's address rather than the proxy's.
             app.UseForwardedHeaders();
@@ -276,6 +284,7 @@ namespace ByteShelf.Server
             app.UseRateLimiter();
 
             AuthSetup.MapAuthEndpoints(app);
+            app.MapConnectionAuthorizationServer();
 
             app.MapControllers();
 

@@ -217,7 +217,7 @@ namespace ByteShelf.Server.Tests.Links
             ShelfAccess key = await KeyAccessAsync(ShelfPermission.AddOnly);
             await UploadLinks.CreateAsync(key, new CreateUploadLinkRequest { Path = "/a.txt" }.Normalize());
 
-            await KeyService.DeleteAsync(key.Caller.Key!.Id);
+            await KeyService.DeleteAsync(((KeyCaller)key.Caller).Key.Id);
 
             Assert.Empty(await LinkService.ListAsync(_admin));
         }
@@ -226,7 +226,7 @@ namespace ByteShelf.Server.Tests.Links
         public async Task Open_KeyLosesTheLinksShelfButKeepsAnother_StopsUntilTheShelfIsGivenBack()
         {
             ShelfAccess key = await KeyAccessAsync(ShelfPermission.AddOnly);
-            Guid keyId = key.Caller.Key!.Id;
+            Guid keyId = ((KeyCaller)key.Caller).Key.Id;
             await KeyService.SetGrantAsync(await CreateShelfAsync("other"), keyId, ShelfPermission.AddOnly);
             UploadLink link = await UploadLinks.CreateAsync(key, new CreateUploadLinkRequest { Path = "/a.txt" }.Normalize());
 
@@ -246,7 +246,7 @@ namespace ByteShelf.Server.Tests.Links
             ShelfFile file = await StoreTextAsync(_shelf, "/a.txt", "a");
             await SharedEntries.CreateLinkAsync(reader, file.Id, null, null);
 
-            await Services.GetRequiredService<IUserService>().DeleteUserAsync(reader.Caller.UserId!.Value);
+            await Services.GetRequiredService<IUserService>().DeleteUserAsync(reader.Caller.Reference.Id);
 
             Assert.Empty(await LinkService.ListAsync(_admin));
         }

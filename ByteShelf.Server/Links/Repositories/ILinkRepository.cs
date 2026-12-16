@@ -28,6 +28,9 @@ namespace ByteShelf.Server.Links.Repositories
         /// </summary>
         Task<bool> DeleteAsync(Guid shelfId, Guid id, ShelfCallerReference? madeBy, IDbSession? session = null);
 
+        /// <summary>Removes every link <paramref name="madeBy"/> made, on every shelf, for a maker that has ended without its row going.</summary>
+        Task DeleteMadeByAsync(ShelfCallerReference madeBy, IDbSession? session = null);
+
         /// <summary>Removes the links that have run out by <paramref name="now"/>; answers how many.</summary>
         Task<int> DeleteExpiredAsync(DateTimeOffset now, IDbSession? session = null);
     }

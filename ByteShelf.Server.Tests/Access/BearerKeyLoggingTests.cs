@@ -10,7 +10,8 @@ namespace ByteShelf.Server.Tests.Access
 {
     /// <summary>
     /// A shelf key sent as the bearer token belongs to the key scheme, so the session scheme passes over
-    /// it rather than failing to read it as a token and logging that on every MCP call.
+    /// it rather than failing to read it as a token and logging that on every MCP call; and a user's
+    /// session token is the session scheme's alone, never tried as a connection's.
     /// </summary>
     public sealed class BearerKeyLoggingTests : IAsyncLifetime
     {
@@ -51,6 +52,18 @@ namespace ByteShelf.Server.Tests.Access
             // The same request with a token the session scheme does read logs its failure, so the capture works.
             Assert.Equal(HttpStatusCode.Unauthorized, withBadToken);
             Assert.NotEmpty(_logs.Messages);
+        }
+
+        [Fact]
+        public async Task SessionToken_ConnectionSchemeLogsNoFailure()
+        {
+            int before = _logs.Messages.Count;
+
+            HttpStatusCode withSession = (await _host.AdminClient.GetAsync("/api/shelves/docs/entries")).StatusCode;
+
+            // The program scheme passes a user's session over, never asking the library's connection scheme,
+            // a JwtBearerHandler too, which would fail to read it on every request a user makes.
+            Assert.Equal((HttpStatusCode.OK, before), (withSession, _logs.Messages.Count));
         }
 
         private async Task<HttpStatusCode> GetEntriesAsync(string bearer)

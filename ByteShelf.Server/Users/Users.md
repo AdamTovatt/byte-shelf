@@ -39,11 +39,12 @@ server refuses. The HTTP client sends them unchecked and reports the server's an
 | `GET /api/users` | admin | Every user. |
 | `POST /api/users` | admin | Creates a user. |
 | `PUT /api/users/{id}/roles` | admin | Replaces a user's roles; 409 for the last admin. |
-| `DELETE /api/users/{id}` | admin | Deletes a user with their logins, passkeys, reset tokens, shelf access and sessions; 409 for the last admin. The access token they still hold is refused from then on. |
+| `DELETE /api/users/{id}` | admin | Deletes a user with their logins, passkeys, reset tokens, shelf access, connections and sessions; 409 for the last admin. The access token they still hold is refused from then on, and so are their connections'. |
 | `GET /api/users/me/passkeys` | signed in | The user's passkeys (name, added, last used here), whether passkeys are on, and whether one can be added here (not on a replica). |
 | `POST /api/users/me/passkeys/ceremony` | signed in | Begins adding a passkey with the user's `currentPassword`; a wrong one is 401 `invalid_credentials` without a challenge, as for `PUT /api/users/me/password`. 404 while passkeys are off. |
 | `POST /api/users/me/passkeys` | signed in | Finishes adding a passkey; 400 for a bad name, a ceremony that is not open, or a passkey that does not verify; 409 for one already added. |
 | `PUT /api/users/me/passkeys/{id}/name`, `DELETE /api/users/me/passkeys/{id}` | signed in | Renames or removes one of the user's passkeys; 400 for a bad name, 404 for anyone else's. |
+| `GET /api/users/me/connections`, `DELETE /api/users/me/connections/{id}` | signed in | Lists the user's connected apps, or ends one ([Connections](../Connections/Connections.md#connected-apps-connectionscontroller-connectionservice)). |
 | `POST /api/auth/passkey/ceremony`, `POST /api/auth/passkey` | anyone | Begins and finishes signing in with a passkey; answers what `/api/auth/login` answers, or 401. 404 while passkeys are off; 400 for a credential that is not an assertion. |
 | `POST /api/password-reset/request` | anyone | Queues a reset link; 204 whether or not the email has an account. |
 | `POST /api/password-reset/complete` | anyone | Sets a new password with a link's token and ends every session; 400 for a bad token. |

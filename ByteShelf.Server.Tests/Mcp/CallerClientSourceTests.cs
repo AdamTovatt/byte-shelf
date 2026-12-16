@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Http;
 namespace ByteShelf.Server.Tests.Mcp
 {
     /// <summary>Where a relative link the tools get back is put: the address the agent called /mcp at.</summary>
-    public sealed class CallerKeyClientSourceTests
+    public sealed class CallerClientSourceTests
     {
         [Theory]
         [InlineData("http", "shelf.example.test", "", "http://shelf.example.test/")]
@@ -16,7 +16,7 @@ namespace ByteShelf.Server.Tests.Mcp
             context.Request.Host = new HostString(host);
             context.Request.PathBase = new PathString(pathBase);
 
-            Assert.Equal(new Uri(expected), CallerKeyClientSource.CalledAt(context.Request));
+            Assert.Equal(new Uri(expected), CallerClientSource.CalledAt(context.Request));
         }
     }
 }

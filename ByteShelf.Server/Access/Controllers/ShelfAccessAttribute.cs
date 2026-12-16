@@ -29,7 +29,7 @@ namespace ByteShelf.Server.Access.Controllers
         public ShelfOperation Operation { get; }
 
         /// <inheritdoc />
-        public string? Policy { get; set; } = ShelfKeyAuthentication.ShelfCallerPolicy;
+        public string? Policy { get; set; } = ProgramCallerAuthentication.ShelfCallerPolicy;
 
         /// <inheritdoc />
         public string? Roles { get; set; }

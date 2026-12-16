@@ -153,7 +153,8 @@ namespace ByteShelf.Server.Tests.TestUtilities
         /// <param name="configureServices">Runs once the server's own services are registered, such as to route its calls to another host or replace a service.</param>
         /// <param name="pluginsPath">The folder of plugins to load; none when null.</param>
         /// <param name="webRootPath">The folder the web UI is published in; none when null, as without a built web UI.</param>
-        public static async Task<ServerTestHost> StartAsync(Action<IServiceCollection>? configureServices = null, string? pluginsPath = null, string? webRootPath = null)
+        /// <param name="appBaseUrl">The server's configured public address, as <c>APP_BASE_URL</c> sets it; none when null.</param>
+        public static async Task<ServerTestHost> StartAsync(Action<IServiceCollection>? configureServices = null, string? pluginsPath = null, string? webRootPath = null, string? appBaseUrl = null)
         {
             TestRoot root = TestRoot.Create();
 
@@ -161,7 +162,7 @@ namespace ByteShelf.Server.Tests.TestUtilities
             string[] args = webRootPath == null ? ["--environment", "Development"] : ["--environment", "Development", "--webroot", webRootPath];
             WebApplication app = Program.BuildApplication(
                 Program.CreateBuilder(args),
-                ServerSettings.Open(root.Root) with { PluginsPath = pluginsPath },
+                ServerSettings.Open(root.Root) with { PluginsPath = pluginsPath, PublicAddress = new PublicAddress(appBaseUrl) },
                 builder =>
                 {
                     builder.WebHost.UseTestServer();

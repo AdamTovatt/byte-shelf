@@ -26,7 +26,7 @@ namespace ByteShelf.Server.Plugins.Controllers
         /// of a plugin released with the server is the server's.
         /// </summary>
         [HttpGet]
-        [Authorize(Policy = ShelfKeyAuthentication.ShelfCallerPolicy)]
+        [Authorize(Policy = ProgramCallerAuthentication.ShelfCallerPolicy)]
         [ProducesResponseType(typeof(PluginList), 200)]
         [ProducesResponseType(typeof(ErrorResponse), 401)]
         public IActionResult List()

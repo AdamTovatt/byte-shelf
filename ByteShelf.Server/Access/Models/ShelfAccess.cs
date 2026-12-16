@@ -25,21 +25,40 @@ namespace ByteShelf.Server.Access.Models
         }
 
         /// <summary>A key's access by its grant's permission on the shelf.</summary>
-        public static ShelfAccess ForKey(Shelf shelf, ShelfCaller caller, ShelfPermission permission)
+        public static ShelfAccess ForKey(Shelf shelf, KeyCaller caller, ShelfPermission permission)
         {
-            IReadOnlySet<ShelfOperation> allowed = permission switch
+            return new ShelfAccess(shelf, caller, OperationsOf(permission));
+        }
+
+        /// <summary>
+        /// A connection's access: what its user may do on the shelf (<paramref name="userAccess"/>, an
+        /// admin's included) and its ceiling there allows both. A ceiling never allows administering, so
+        /// an admin's connection reads and writes at most.
+        /// </summary>
+        public static ShelfAccess ForConnection(Shelf shelf, ConnectionCaller caller, ShelfAccess userAccess, ShelfPermission ceiling)
+        {
+            if (userAccess.Caller != caller.User || userAccess.Shelf.Id != shelf.Id)
+            {
+                throw new ArgumentException("A connection's access is made from its own user's access to the same shelf.", nameof(userAccess));
+            }
+
+            IReadOnlySet<ShelfOperation> ceilingOperations = OperationsOf(ceiling);
+            return new ShelfAccess(shelf, caller, userAccess._allowed.Where(ceilingOperations.Contains).ToHashSet());
+        }
+
+        private static IReadOnlySet<ShelfOperation> OperationsOf(ShelfPermission permission)
+        {
+            return permission switch
             {
                 ShelfPermission.Read => ReadOnly,
                 ShelfPermission.AddOnly => AddOnly,
                 ShelfPermission.ReadWrite => ReadWrite,
-                _ => throw new InvalidOperationException($"No access is defined for a {permission} key."),
+                _ => throw new InvalidOperationException($"No access is defined for {permission}."),
             };
-
-            return new ShelfAccess(shelf, caller, allowed);
         }
 
         /// <summary>A user's (not an admin's) access by their grant's permission on the shelf.</summary>
-        public static ShelfAccess ForUser(Shelf shelf, ShelfCaller caller, ShelfAccessPermission permission)
+        public static ShelfAccess ForUser(Shelf shelf, UserCaller caller, ShelfAccessPermission permission)
         {
             IReadOnlySet<ShelfOperation> allowed = permission switch
             {
@@ -52,7 +71,7 @@ namespace ByteShelf.Server.Access.Models
         }
 
         /// <summary>An admin's access, to everything on every shelf.</summary>
-        public static ShelfAccess ForAdmin(Shelf shelf, ShelfCaller caller)
+        public static ShelfAccess ForAdmin(Shelf shelf, UserCaller caller)
         {
             return new ShelfAccess(shelf, caller, Everything);
         }

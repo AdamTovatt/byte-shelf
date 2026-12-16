@@ -47,7 +47,13 @@ namespace ByteShelf.Server.Links.Services
             LinkRecord link = listed.Stored.Link;
             LinkMaker maker = new LinkMaker
             {
-                Kind = link.CreatedBy.Kind == ShelfCallerKind.Key ? LinkMakerKind.Key : LinkMakerKind.User,
+                Kind = link.CreatedBy.Kind switch
+                {
+                    ShelfCallerKind.User => LinkMakerKind.User,
+                    ShelfCallerKind.Key => LinkMakerKind.Key,
+                    ShelfCallerKind.Connection => LinkMakerKind.Connection,
+                    _ => throw new InvalidOperationException($"No link maker is defined for a {link.CreatedBy.Kind} caller."),
+                },
                 Id = link.CreatedBy.Id,
                 Name = listed.MakerName,
                 IsCaller = link.CreatedBy == caller,

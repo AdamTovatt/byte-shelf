@@ -12,6 +12,8 @@ HttpClient http = new HttpClient { BaseAddress = new Uri("https://files.example.
 // A program uses the shelves an admin gave its key.
 IByteShelfClient client = new ByteShelfHttpClient(http, new ShelfKeyCredentials(secret));
 IShelfClient receipts = client.Shelf("receipts");
+// A user's connection sends the access token its OAuth client holds, as it is; the client renews it.
+IByteShelfClient connected = new ByteShelfHttpClient(http, new BearerTokenCredentials(accessToken));
 
 // Typed application/pdf by its extension; UploadOptions.ContentType says otherwise.
 ShelfFile stored = await receipts.UploadAsync("/2026/march.pdf", fileStream);

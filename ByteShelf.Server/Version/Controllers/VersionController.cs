@@ -34,7 +34,7 @@ namespace ByteShelf.Server.Version.Controllers
         /// public: an anonymous caller who knew the release could match the server against its known bugs.
         /// </summary>
         [HttpGet("release")]
-        [Authorize(Policy = ShelfKeyAuthentication.ShelfCallerPolicy)]
+        [Authorize(Policy = ProgramCallerAuthentication.ShelfCallerPolicy)]
         [ProducesResponseType(typeof(ServerVersion), 200)]
         [ProducesResponseType(typeof(ErrorResponse), 401)]
         public IActionResult GetRelease()
