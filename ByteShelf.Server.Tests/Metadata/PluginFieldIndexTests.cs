@@ -75,8 +75,8 @@ namespace ByteShelf.Server.Tests.Metadata
             Install(new PluginField("note", "Note", PluginFieldKind.Text, PluginDocumentSubject.File, searched, listed));
             await Services.StartPluginFieldIndexAsync();
 
-            Assert.Equal(searched, (await FileService.SearchAsync(shelf, new FileSearch { Text = "apple" })).Files.Count == 1);
-            Assert.Equal(listed, Assert.Single((await DirectoryService.ListAsync(shelf, EntryReference.ForPath("/"))).Files).PluginFields != null);
+            Assert.Equal(searched, (await FileService.SearchAsync(AsAdmin(shelf), new FileSearch { Text = "apple" })).Files.Count == 1);
+            Assert.Equal(listed, Assert.Single((await DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForPath("/"))).Files).PluginFields != null);
         }
 
         [Fact]

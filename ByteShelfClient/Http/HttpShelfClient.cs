@@ -156,6 +156,27 @@ namespace ByteShelfClient.Http
                 cancellationToken);
         }
 
+        public Task<IReadOnlyList<ReactionResult>> SetReactionsAsync(SetReactionsRequest request, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(request);
+
+            // As MoveAsync's; sent as given, so one reaction for many files goes once.
+            _ = request.Normalize();
+            return _connection.SendAsync(
+                HttpMethod.Put,
+                $"{_base}/files/reactions",
+                request,
+                ByteShelfJsonContext.Default.SetReactionsRequest,
+                ByteShelfJsonContext.Default.IReadOnlyListReactionResult,
+                cancellationToken);
+        }
+
+        public Task<IReadOnlyList<GivenReaction>> GetReactionsAsync(EntryReference file, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(file);
+            return _connection.SendAsync(HttpMethod.Get, $"{_base}/files/reactions?{file.ToQuery()}", ByteShelfJsonContext.Default.IReadOnlyListGivenReaction, cancellationToken);
+        }
+
         public Task<FileSearchResults> SearchAsync(FileSearch search, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(search);

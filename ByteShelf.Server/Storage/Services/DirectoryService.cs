@@ -1,3 +1,4 @@
+using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Shared.Errors;
 using ByteShelf.Server.Storage.Models;
 using ByteShelf.Server.Storage.Repositories;
@@ -39,11 +40,11 @@ namespace ByteShelf.Server.Storage.Services
         }
 
         /// <inheritdoc />
-        public async Task<DirectoryListing> ListAsync(Shelf shelf, EntryReference reference)
+        public async Task<DirectoryListing> ListAsync(ShelfAccess access, EntryReference reference)
         {
             await using (IDbSession session = await _sessionFactory.CreateSessionAsync())
             {
-                DirectoryRecord directory = await _shelfTree.GetDirectoryAsync(shelf.Id, reference, session);
+                DirectoryRecord directory = await _shelfTree.GetDirectoryAsync(access.Shelf.Id, reference, session);
                 string path = await _shelfTree.GetDirectoryPathAsync(directory.Id, session);
 
                 IReadOnlyList<DirectoryWithTotals> directories = await _directoryRepository.GetLiveChildrenAsync(directory.Id, session);
@@ -55,7 +56,7 @@ namespace ByteShelf.Server.Storage.Services
                     Directories = directories
                         .Select(child => StorageContracts.ToListedDirectory(child, ShelfPath.Combine(path, child.Directory.Name)))
                         .ToList(),
-                    Files = await _listedFiles.OfAsync(files.Select(file => (file, ShelfPath.Combine(path, file.Name))).ToList(), session),
+                    Files = await _listedFiles.OfAsync(files.Select(file => (file, ShelfPath.Combine(path, file.Name))).ToList(), access.Caller.Reference, session),
                     EncryptedBy = await _encryption.DescribeFolderOfAsync(directory.Id, session),
                 };
             }
@@ -100,7 +101,7 @@ namespace ByteShelf.Server.Storage.Services
         }
 
         /// <inheritdoc />
-        public async Task<DirectoryTree> ListTreeAsync(Shelf shelf, TreeQuery query)
+        public async Task<DirectoryTree> ListTreeAsync(ShelfAccess access, TreeQuery query)
         {
             TreeQuery normalized = query.Normalize();
             string under = normalized.Under!;
@@ -108,7 +109,7 @@ namespace ByteShelf.Server.Storage.Services
 
             await using (IDbSession session = await _sessionFactory.CreateSessionAsync())
             {
-                DirectoryRecord directory = await _shelfTree.GetDirectoryAsync(shelf.Id, EntryReference.ForPath(under), session);
+                DirectoryRecord directory = await _shelfTree.GetDirectoryAsync(access.Shelf.Id, EntryReference.ForPath(under), session);
 
                 // Each kind is asked for one past the page: whichever entries make up the first limit + 1 of
                 // both together are among the first limit + 1 of their own kind.
@@ -120,7 +121,7 @@ namespace ByteShelf.Server.Storage.Services
                 return DirectoryTree.Page(
                     StorageContracts.ToShelfDirectory(directory, under),
                     directories.Select(row => StorageContracts.ToShelfDirectory(row.Directory, row.Path)),
-                    await _listedFiles.OfAsync(files, session),
+                    await _listedFiles.OfAsync(files, access.Caller.Reference, session),
                     limit);
             }
         }

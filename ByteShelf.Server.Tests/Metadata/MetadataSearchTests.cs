@@ -95,8 +95,8 @@ namespace ByteShelf.Server.Tests.Metadata
 
             await Services.ReadMetadataAsync();
 
-            DuplicateSearchResults all = await FileService.FindDuplicatesAsync(_shelf, new DuplicateSearch { Under = "/copies" });
-            DuplicateSearchResults found = await FileService.FindDuplicatesAsync(_shelf, new DuplicateSearch { Under = "/copies", HasGps = true });
+            DuplicateSearchResults all = await FileService.FindDuplicatesAsync(AsAdmin(_shelf), new DuplicateSearch { Under = "/copies" });
+            DuplicateSearchResults found = await FileService.FindDuplicatesAsync(AsAdmin(_shelf), new DuplicateSearch { Under = "/copies", HasGps = true });
 
             Assert.Equal(2, all.Groups.Count);
             DuplicateGroup group = Assert.Single(found.Groups);
@@ -105,7 +105,7 @@ namespace ByteShelf.Server.Tests.Metadata
 
         private async Task<List<string>> PathsAsync(FileSearch search)
         {
-            FileSearchResults results = await FileService.SearchAsync(_shelf, search);
+            FileSearchResults results = await FileService.SearchAsync(AsAdmin(_shelf), search);
             return results.Files.Select(file => file.Path).ToList();
         }
     }

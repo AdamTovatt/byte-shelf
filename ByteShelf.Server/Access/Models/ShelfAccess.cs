@@ -116,7 +116,7 @@ namespace ByteShelf.Server.Access.Models
         /// <exception cref="PermissionDeniedException">It may not.</exception>
         public void RequireUpload(UploadRecord upload)
         {
-            if (upload.StartedBy != Caller.Id)
+            if (upload.StartedBy != Caller.Reference)
             {
                 Require(ShelfOperation.Write);
                 return;

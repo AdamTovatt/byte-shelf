@@ -119,6 +119,30 @@ namespace ByteShelfCommon.Tests
         }
 
         [Fact]
+        public void ToQuery_Reactions_CarriesTheirNames()
+        {
+            Assert.Equal("reaction=toLookAt&myReaction=done", new FileSearch { Reaction = FileReaction.ToLookAt, MyReaction = FileReaction.Done }.ToQuery());
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Normalize_ReactionOfNoKind_Throws(bool mine)
+        {
+            FileSearch search = mine ? new FileSearch { MyReaction = (FileReaction)99 } : new FileSearch { Reaction = (FileReaction)99 };
+
+            Assert.Equal("A reaction is none of the kinds there are.", Assert.Throws<ArgumentException>(() => search.Normalize()).Message);
+        }
+
+        [Fact]
+        public void Normalize_Reactions_KeepsThem()
+        {
+            FileSearch normalized = new FileSearch { Reaction = FileReaction.Love, MyReaction = FileReaction.Bad }.Normalize();
+
+            Assert.Equal((FileReaction.Love, FileReaction.Bad), (normalized.Reaction, normalized.MyReaction));
+        }
+
+        [Fact]
         public void Normalize_HasDescription_KeepsIt()
         {
             Assert.False(new FileSearch { HasDescription = false }.Normalize().HasDescription);

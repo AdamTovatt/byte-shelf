@@ -39,7 +39,7 @@ namespace ByteShelf.Server.Tests.Access
         {
             ShelfAccess access = ShelfAccess.ForKey(Shelf, Starter, permission);
 
-            access.RequireUpload(Upload(Starter.Id, target));
+            access.RequireUpload(Upload(Starter.Reference, target));
         }
 
         [Theory]
@@ -48,7 +48,7 @@ namespace ByteShelf.Server.Tests.Access
         {
             ShelfAccess access = ShelfAccess.ForKey(Shelf, Starter, permission);
 
-            Assert.Throws<PermissionDeniedException>(() => access.RequireUpload(Upload(Starter.Id, target)));
+            Assert.Throws<PermissionDeniedException>(() => access.RequireUpload(Upload(Starter.Reference, target)));
         }
 
         [Fact]
@@ -56,10 +56,10 @@ namespace ByteShelf.Server.Tests.Access
         {
             ShelfAccess access = ShelfAccess.ForKey(Shelf, Starter, ShelfPermission.AddOnly);
 
-            Assert.Throws<PermissionDeniedException>(() => access.RequireUpload(Upload("user:someone-else", NewFile)));
+            Assert.Throws<PermissionDeniedException>(() => access.RequireUpload(Upload(new ShelfCallerReference(ShelfCallerKind.User, Guid.NewGuid()), NewFile)));
         }
 
-        private static UploadRecord Upload(string startedBy, UploadTarget target)
+        private static UploadRecord Upload(ShelfCallerReference startedBy, UploadTarget target)
         {
             return new UploadRecord
             {

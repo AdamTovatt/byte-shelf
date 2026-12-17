@@ -1,3 +1,4 @@
+using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Storage.Models;
 using ByteShelfCommon;
 using EasyReasy.Database;
@@ -51,9 +52,10 @@ namespace ByteShelf.Server.Storage.Repositories
         /// The live files under <paramref name="directoryId"/>, at any depth, that match the criteria of
         /// <paramref name="search"/> (normalized), by full path, each with that path; at most
         /// <paramref name="maxRows"/> of them, which the caller sets one past the page so it can tell
-        /// whether another follows. <paramref name="directoryPath"/> is the directory's own path.
+        /// whether another follows. <paramref name="directoryPath"/> is the directory's own path, and
+        /// <paramref name="searcher"/> who asks, whose own reactions a criterion may ask for.
         /// </summary>
-        Task<IReadOnlyList<(FileRecord File, string Path)>> SearchAsync(Guid directoryId, string directoryPath, FileSearch search, int maxRows, IDbSession? session = null);
+        Task<IReadOnlyList<(FileRecord File, string Path)>> SearchAsync(Guid directoryId, string directoryPath, FileSearch search, ShelfCallerReference searcher, int maxRows, IDbSession? session = null);
 
         /// <summary>
         /// Every file, each with its full path, of the first <paramref name="maxGroups"/> groups of
@@ -62,7 +64,7 @@ namespace ByteShelf.Server.Storage.Repositories
         /// that meet its criteria and share a SHA-256, in the order <see cref="DuplicateSearchResults"/>
         /// pages groups.
         /// </summary>
-        Task<IReadOnlyList<(FileRecord File, string Path)>> FindDuplicatesAsync(Guid directoryId, string directoryPath, DuplicateSearch search, int maxGroups, IDbSession? session = null);
+        Task<IReadOnlyList<(FileRecord File, string Path)>> FindDuplicatesAsync(Guid directoryId, string directoryPath, DuplicateSearch search, ShelfCallerReference searcher, int maxGroups, IDbSession? session = null);
 
         /// <summary>
         /// The live files under <paramref name="directoryId"/>, down to <paramref name="maxDepth"/> levels

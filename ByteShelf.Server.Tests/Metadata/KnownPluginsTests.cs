@@ -1,3 +1,4 @@
+using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Metadata.Services;
 using ByteShelf.Server.Shared.Root;
 using ByteShelf.Server.Storage.Models;
@@ -64,7 +65,7 @@ namespace ByteShelf.Server.Tests.Metadata
             using IServiceScope scope = command.CreateScope();
             Shelf shelf = await scope.ServiceProvider.GetRequiredService<IShelfService>().GetByNameAsync("docs");
 
-            await Assert.ThrowsAsync<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<IDirectoryService>().ListAsync(shelf, EntryReference.ForPath("/")));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<IDirectoryService>().ListAsync(ShelfAccess.ForAdmin(shelf, ShelfCaller.ForUser(Guid.NewGuid(), isAdmin: true)), EntryReference.ForPath("/")));
         }
 
         /// <summary>How many values of the plugin's fields there are.</summary>

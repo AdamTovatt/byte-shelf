@@ -16,7 +16,7 @@ namespace ByteShelf.Server.Tests.Storage
             await StoreTextAsync(shelf, "/a.txt", "a");
             await StoreTextAsync(shelf, "/sub/c.txt", "c");
 
-            DirectoryListing listing = await DirectoryService.ListAsync(shelf, EntryReference.ForPath("/"));
+            DirectoryListing listing = await DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForPath("/"));
 
             Assert.Equal("/", listing.Directory.Path);
             Assert.Null(listing.Directory.ParentId);
@@ -29,9 +29,9 @@ namespace ByteShelf.Server.Tests.Storage
         {
             Shelf shelf = await CreateShelfAsync();
             await StoreTextAsync(shelf, "/sub/c.txt", "c");
-            DirectoryListing root = await DirectoryService.ListAsync(shelf, EntryReference.ForPath("/"));
+            DirectoryListing root = await DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForPath("/"));
 
-            DirectoryListing listing = await DirectoryService.ListAsync(shelf, EntryReference.ForId(root.Directories[0].Directory.Id));
+            DirectoryListing listing = await DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForId(root.Directories[0].Directory.Id));
 
             Assert.Equal("/sub", listing.Directory.Path);
             Assert.Equal("/sub/c.txt", Assert.Single(listing.Files).Path);
@@ -42,7 +42,7 @@ namespace ByteShelf.Server.Tests.Storage
         {
             Shelf shelf = await CreateShelfAsync();
 
-            await Assert.ThrowsAsync<NotFoundException>(() => DirectoryService.ListAsync(shelf, EntryReference.ForPath("/nope")));
+            await Assert.ThrowsAsync<NotFoundException>(() => DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForPath("/nope")));
         }
 
         [Fact]
@@ -54,7 +54,7 @@ namespace ByteShelf.Server.Tests.Storage
 
             Assert.Equal("/a/b/c", created.Path);
             Assert.Equal("c", created.Name);
-            DirectoryListing middle = await DirectoryService.ListAsync(shelf, EntryReference.ForPath("/a/b"));
+            DirectoryListing middle = await DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForPath("/a/b"));
             Assert.Equal(created.Id, Assert.Single(middle.Directories).Directory.Id);
         }
 
@@ -94,7 +94,7 @@ namespace ByteShelf.Server.Tests.Storage
             Assert.Equal(2, deletion.FileCount);
             Assert.Equal(nested.Length + direct.Length, deletion.SizeBytes);
             Assert.Single(await TrashService.GetTrashAsync(shelf));
-            Assert.Empty((await DirectoryService.ListAsync(shelf, EntryReference.ForPath("/"))).Directories);
+            Assert.Empty((await DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForPath("/"))).Directories);
         }
 
         [Fact]
@@ -106,7 +106,7 @@ namespace ByteShelf.Server.Tests.Storage
 
             await TrashService.RestoreAsync(shelf, deletion.DeletionId);
 
-            Assert.Equal(file.Id, (await FileService.GetFileAsync(shelf, EntryReference.ForPath("/photos/2026/a.jpg"))).Id);
+            Assert.Equal(file.Id, (await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForPath("/photos/2026/a.jpg"))).Id);
         }
 
         [Fact]
@@ -120,7 +120,7 @@ namespace ByteShelf.Server.Tests.Storage
 
             await TrashService.RestoreAsync(shelf, directoryDeletion.DeletionId);
 
-            DirectoryListing photos = await DirectoryService.ListAsync(shelf, EntryReference.ForPath("/photos"));
+            DirectoryListing photos = await DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForPath("/photos"));
             Assert.Equal("kept.jpg", Assert.Single(photos.Files).Name);
             Assert.Equal(fileDeletion.DeletionId, Assert.Single(await TrashService.GetTrashAsync(shelf)).DeletionId);
         }
@@ -136,7 +136,7 @@ namespace ByteShelf.Server.Tests.Storage
 
             await TrashService.RestoreAsync(shelf, directoryDeletion.DeletionId);
 
-            DirectoryListing photos = await DirectoryService.ListAsync(shelf, EntryReference.ForPath("/photos"));
+            DirectoryListing photos = await DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForPath("/photos"));
             Assert.Empty(photos.Directories);
             Assert.Equal("new.jpg", Assert.Single(photos.Files).Name);
             TrashEntry left = Assert.Single(await TrashService.GetTrashAsync(shelf));
@@ -160,10 +160,10 @@ namespace ByteShelf.Server.Tests.Storage
             ShelfDirectory moved = await DirectoryService.MoveAsync(shelf, EntryReference.ForPath("/drafts"), "/archive/drafts-old");
 
             Assert.Equal("/archive/drafts-old", moved.Path);
-            ShelfFile after = await FileService.GetFileAsync(shelf, EntryReference.ForPath("/archive/drafts-old/2026/report.txt"));
+            ShelfFile after = await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForPath("/archive/drafts-old/2026/report.txt"));
             Assert.Equal(file.Id, after.Id);
             Assert.Equal("report", await ReadObjectTextAsync(after.Sha256));
-            await Assert.ThrowsAsync<NotFoundException>(() => DirectoryService.ListAsync(shelf, EntryReference.ForPath("/drafts")));
+            await Assert.ThrowsAsync<NotFoundException>(() => DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForPath("/drafts")));
         }
 
         [Fact]
@@ -174,7 +174,7 @@ namespace ByteShelf.Server.Tests.Storage
 
             await Assert.ThrowsAsync<ArgumentException>(() => DirectoryService.MoveAsync(shelf, EntryReference.ForPath("/a"), "/a/b/a"));
 
-            Assert.Empty((await DirectoryService.ListAsync(shelf, EntryReference.ForPath("/a"))).Directories);
+            Assert.Empty((await DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForPath("/a"))).Directories);
         }
 
         [Fact]
@@ -254,7 +254,7 @@ namespace ByteShelf.Server.Tests.Storage
 
             string movedPath = moved.Path + deepPath["/d".Length..];
             Assert.Equal(4089, movedPath.Length);
-            await FileService.GetFileAsync(shelf, EntryReference.ForPath(movedPath));
+            await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForPath(movedPath));
         }
 
         [Fact]

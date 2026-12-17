@@ -2,7 +2,7 @@ namespace ByteShelfCommon
 {
     /// <summary>
     /// The rules every batch of entries shares (<see cref="MoveEntriesRequest"/>,
-    /// <see cref="SetDescriptionsRequest"/>): each item is applied on its own, in the order given, so a
+    /// <see cref="SetDescriptionsRequest"/>, <see cref="SetReactionsRequest"/>): each item is applied on its own, in the order given, so a
     /// later item may use a path an earlier one made, and the answer holds each item's result in that
     /// order. Nothing is undone when an item is refused.
     /// </summary>

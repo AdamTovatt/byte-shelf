@@ -5,6 +5,8 @@ using ByteShelf.Server.Access.Services;
 using ByteShelf.Server.ChangeLog.Models;
 using ByteShelf.Server.Metadata.Models;
 using ByteShelf.Server.Metadata.Repositories;
+using ByteShelf.Server.Reactions.Models;
+using ByteShelf.Server.Reactions.Repositories;
 using ByteShelf.Server.Replication.Repositories;
 using ByteShelf.Server.Shared.Database;
 using ByteShelf.Server.Shared.Errors;
@@ -48,6 +50,7 @@ namespace ByteShelf.Server.Replication.Services
             IObjectMetadataRepository metadataRepository,
             IContentPluginMetadataRepository contentPluginMetadataRepository,
             IFilePluginMetadataRepository filePluginMetadataRepository,
+            IFileReactionRepository reactionRepository,
             IShelfGrantRepository grantRepository,
             ShelfKeyRemoval keyRemoval,
             IReplicationCopyRepository copyRepository,
@@ -62,6 +65,12 @@ namespace ByteShelf.Server.Replication.Services
             // the removal order spans the features, and here it stays in one place.
             _handlers = new[]
             {
+                // Refers to a file, and to the user or key that gave it.
+                new EntityHandler(
+                    ChangeEntityType.FileReaction,
+                    ChangeEntityType.Owned[ChangeEntityType.FileReaction].OwnedTable,
+                    (entry, at, session) => reactionRepository.UpsertReplicatedAsync(ChangePayload.Deserialize<FileReactionRecord>(entry.Payload!), entry.Action, at, session),
+                    reactionRepository.DeleteByIdAsync),
                 new EntityHandler(
                     ChangeEntityType.ShelfKeyGrant,
                     "shelf_key_grant",
@@ -219,10 +228,10 @@ namespace ByteShelf.Server.Replication.Services
         /// <summary>
         /// Settles what only a transaction's last entry decides; called once, after it. A row that goes with an
         /// owner may come before it (a copy holds each entity's newest entry, and the owner may have changed
-        /// after the row), so only now is one without its owner passed over. A plugin's document about a file:
-        /// its file was purged, or passed over itself for contents the primary no longer holds. Where the file comes
-        /// later after all, as it was swapped or restored, the primary logs its documents again after it
-        /// (<see cref="IFilePluginMetadataRepository.LogAgainAsync"/>).
+        /// after the row), so only now is one without its owner passed over. A row a file owns, a plugin's document
+        /// about it or a reaction to it: its file was purged, or passed over itself for contents the primary no longer
+        /// holds. Where the file comes later after all, as it was swapped or restored, the primary logs what it owns
+        /// again after it (<see cref="IFileOwnedRows.LogAgainAsync"/>).
         /// </summary>
         public async Task SettleAsync(IContentsSession session, AppliedChanges changes)
         {

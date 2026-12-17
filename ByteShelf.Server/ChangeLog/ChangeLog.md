@@ -27,8 +27,8 @@ removal of many rows goes through `DeleteAndLogAsync`, which runs the `DELETE â€
 logs each row it removed as purged, or `ReleaseAndLogAsync`, as released (*Compaction*).
 
 One kind of removal is the database's own and not logged: a row that goes with its owner's by a foreign
-key (`ChangeEntityType.Owned`). What a plugin keeps about a file goes with the file that way, since a
-replica keeps a purged file in its own trash, and the document with it.
+key (`ChangeEntityType.Owned`). What a plugin keeps about a file, and the reactions given to it, go with the
+file that way, since a replica keeps a purged file in its own trash, and what the file owns with it.
 
 One write of a service's own is left out on purpose: emptying a shelf's trash first moves the deletion
 time of everything in it past the restore window (`ExpireTrashAsync`), so nothing of it can be restored

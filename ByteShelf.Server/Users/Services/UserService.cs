@@ -1,5 +1,7 @@
 using System.Data.Common;
+using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Access.Repositories;
+using ByteShelf.Server.Reactions.Repositories;
 using ByteShelf.Server.Shared.Auth;
 using ByteShelf.Server.Shared.Database;
 using ByteShelf.Server.Shared.Errors;
@@ -22,6 +24,7 @@ namespace ByteShelf.Server.Users.Services
         private readonly IUserLoginRepository _userLoginRepository;
         private readonly IPasskeyRepository _passkeyRepository;
         private readonly IShelfGrantRepository _grantRepository;
+        private readonly IFileReactionRepository _reactionRepository;
         private readonly IRefreshTokenStore _refreshTokenStore;
         private readonly ISessionStampStore _sessionStamps;
         private readonly IPasswordHasher _passwordHasher;
@@ -34,6 +37,7 @@ namespace ByteShelf.Server.Users.Services
             IUserLoginRepository userLoginRepository,
             IPasskeyRepository passkeyRepository,
             IShelfGrantRepository grantRepository,
+            IFileReactionRepository reactionRepository,
             IRefreshTokenStore refreshTokenStore,
             ISessionStampStore sessionStamps,
             IPasswordHasher passwordHasher,
@@ -44,6 +48,7 @@ namespace ByteShelf.Server.Users.Services
             _userLoginRepository = userLoginRepository;
             _passkeyRepository = passkeyRepository;
             _grantRepository = grantRepository;
+            _reactionRepository = reactionRepository;
             _refreshTokenStore = refreshTokenStore;
             _sessionStamps = sessionStamps;
             _passwordHasher = passwordHasher;
@@ -214,6 +219,7 @@ namespace ByteShelf.Server.Users.Services
             await _grantRepository.DeleteForUserAsync(userId, at, session);
             await _passkeyRepository.DeleteForUserAsync(userId, at, session);
             await _userLoginRepository.DeleteForUserAsync(userId, at, session);
+            await _reactionRepository.DeleteOfReactorAsync(new ShelfCallerReference(ShelfCallerKind.User, userId), at, session);
             return await _userRepository.DeleteAsync(userId, at, session);
         }
 

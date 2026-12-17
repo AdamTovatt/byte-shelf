@@ -1,3 +1,4 @@
+using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Metadata.Services;
 using ByteShelf.Server.Shared.Errors;
 using ByteShelf.Server.Storage.Models;
@@ -46,10 +47,10 @@ namespace ByteShelf.Server.Storage.Services
         }
 
         /// <inheritdoc />
-        public async Task<ShelfFile> GetFileAsync(Shelf shelf, EntryReference reference)
+        public async Task<ShelfFile> GetFileAsync(ShelfAccess access, EntryReference reference)
         {
-            FileRecord file = await _shelfTree.GetFileAsync(shelf.Id, reference);
-            return _listedFiles.RecordOf(file, await _shelfTree.GetDirectoryPathAsync(file.DirectoryId));
+            FileRecord file = await _shelfTree.GetFileAsync(access.Shelf.Id, reference);
+            return await _listedFiles.RecordOfAsync(file, await _shelfTree.GetDirectoryPathAsync(file.DirectoryId), access.Caller.Reference);
         }
 
         /// <inheritdoc />
@@ -133,16 +134,16 @@ namespace ByteShelf.Server.Storage.Services
         }
 
         /// <inheritdoc />
-        public async Task<FileSearchResults> SearchAsync(Shelf shelf, FileSearch search)
+        public async Task<FileSearchResults> SearchAsync(ShelfAccess access, FileSearch search)
         {
             FileSearch normalized = search.Normalize();
             _plugins.Check(normalized.PluginFields);
-            DirectoryRecord directory = await _shelfTree.GetDirectoryAsync(shelf.Id, EntryReference.ForPath(normalized.Under!));
+            DirectoryRecord directory = await _shelfTree.GetDirectoryAsync(access.Shelf.Id, EntryReference.ForPath(normalized.Under!));
 
             // One more than a page, to tell whether another page follows without a count.
             int limit = normalized.Limit!.Value;
-            IReadOnlyList<(FileRecord File, string Path)> found = await _fileRepository.SearchAsync(directory.Id, normalized.Under!, normalized, limit + 1);
-            IReadOnlyList<ShelfFile> files = await _listedFiles.OfAsync(found.Take(limit).ToList());
+            IReadOnlyList<(FileRecord File, string Path)> found = await _fileRepository.SearchAsync(directory.Id, normalized.Under!, normalized, access.Caller.Reference, limit + 1);
+            IReadOnlyList<ShelfFile> files = await _listedFiles.OfAsync(found.Take(limit).ToList(), access.Caller.Reference);
 
             return new FileSearchResults
             {
@@ -152,15 +153,15 @@ namespace ByteShelf.Server.Storage.Services
         }
 
         /// <inheritdoc />
-        public async Task<DuplicateSearchResults> FindDuplicatesAsync(Shelf shelf, DuplicateSearch search)
+        public async Task<DuplicateSearchResults> FindDuplicatesAsync(ShelfAccess access, DuplicateSearch search)
         {
             DuplicateSearch normalized = search.Normalize();
             _plugins.Check(normalized.PluginFields);
-            DirectoryRecord directory = await _shelfTree.GetDirectoryAsync(shelf.Id, EntryReference.ForPath(normalized.Under!));
+            DirectoryRecord directory = await _shelfTree.GetDirectoryAsync(access.Shelf.Id, EntryReference.ForPath(normalized.Under!));
 
             // One group more than a page, to tell whether another page follows without a count.
             int limit = normalized.Limit!.Value;
-            IReadOnlyList<(FileRecord File, string Path)> found = await _fileRepository.FindDuplicatesAsync(directory.Id, normalized.Under!, normalized, limit + 1);
+            IReadOnlyList<(FileRecord File, string Path)> found = await _fileRepository.FindDuplicatesAsync(directory.Id, normalized.Under!, normalized, access.Caller.Reference, limit + 1);
             return DuplicateSearchResults.Page(found.Select(row => StorageContracts.ToShelfFile(row.File, ShelfPath.GetParent(row.Path))), normalized.After, limit);
         }
     }

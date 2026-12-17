@@ -33,8 +33,8 @@ namespace ByteShelf.Server.Tests.Storage
             Assert.Equal("/docs/a.txt", entry.Path);
             Assert.Equal(3, entry.SizeBytes);
             Assert.Equal(TestInstants.Now + Options.RestoreWindow, entry.PurgesAt);
-            await Assert.ThrowsAsync<NotFoundException>(() => FileService.GetFileAsync(shelf, EntryReference.ForPath("/docs/a.txt")));
-            await Assert.ThrowsAsync<NotFoundException>(() => FileService.GetFileAsync(shelf, EntryReference.ForId(file.Id)));
+            await Assert.ThrowsAsync<NotFoundException>(() => FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForPath("/docs/a.txt")));
+            await Assert.ThrowsAsync<NotFoundException>(() => FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForId(file.Id)));
         }
 
         [Fact]
@@ -46,7 +46,7 @@ namespace ByteShelf.Server.Tests.Storage
 
             await TrashService.RestoreAsync(shelf, entry.DeletionId);
 
-            ShelfFile restored = await FileService.GetFileAsync(shelf, EntryReference.ForPath("/docs/a.txt"));
+            ShelfFile restored = await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForPath("/docs/a.txt"));
             Assert.Equal(file.Id, restored.Id);
             Assert.Empty(await TrashService.GetTrashAsync(shelf));
         }
@@ -72,7 +72,7 @@ namespace ByteShelf.Server.Tests.Storage
 
             await Assert.ThrowsAsync<ConflictException>(() => TrashService.RestoreAsync(shelf, entry.DeletionId));
 
-            Assert.Equal(file.Id, (await FileService.GetFileAsync(shelf, EntryReference.ForPath("/a"))).Id);
+            Assert.Equal(file.Id, (await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForPath("/a"))).Id);
             Assert.Equal(entry.DeletionId, Assert.Single(await TrashService.GetTrashAsync(shelf)).DeletionId);
         }
 
@@ -86,7 +86,7 @@ namespace ByteShelf.Server.Tests.Storage
 
             await Assert.ThrowsAsync<ConflictException>(() => TrashService.RestoreAsync(shelf, entry.DeletionId));
 
-            Assert.Equal(directory.Id, (await DirectoryService.ListAsync(shelf, EntryReference.ForPath("/a"))).Directory.Id);
+            Assert.Equal(directory.Id, (await DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForPath("/a"))).Directory.Id);
             Assert.Equal(entry.DeletionId, Assert.Single(await TrashService.GetTrashAsync(shelf)).DeletionId);
         }
 
@@ -121,7 +121,7 @@ namespace ByteShelf.Server.Tests.Storage
             TrashEntry entry = await FileService.DeleteFileAsync(shelf, EntryReference.ForPath("/a.txt"));
             Clock.Advance(Options.RestoreWindow + TimeSpan.FromSeconds(1));
 
-            await Assert.ThrowsAsync<NotFoundException>(() => TrashService.ListDeletionAsync(shelf, entry.DeletionId, new TreeQuery()));
+            await Assert.ThrowsAsync<NotFoundException>(() => TrashService.ListDeletionAsync(AsAdmin(shelf), entry.DeletionId, new TreeQuery()));
         }
 
         [Fact]
@@ -310,7 +310,7 @@ namespace ByteShelf.Server.Tests.Storage
             Assert.Equal(2, purged);
             Assert.Empty(await TrashService.GetTrashAsync(mine));
             Assert.False(ObjectStore.Exists(old.Sha256));
-            Assert.Equal(kept.Id, Assert.Single((await DirectoryService.ListAsync(mine, EntryReference.ForPath("/"))).Files).Id);
+            Assert.Equal(kept.Id, Assert.Single((await DirectoryService.ListAsync(AsAdmin(mine), EntryReference.ForPath("/"))).Files).Id);
             Assert.Single(await TrashService.GetTrashAsync(other));
         }
 
@@ -387,7 +387,7 @@ namespace ByteShelf.Server.Tests.Storage
             List<Guid> ids = new List<Guid>();
             foreach (string path in paths)
             {
-                ids.Add((await DirectoryService.ListAsync(shelf, EntryReference.ForPath(path))).Directory.Id);
+                ids.Add((await DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForPath(path))).Directory.Id);
             }
 
             return ids.Order().ToList();

@@ -5,6 +5,7 @@ using ByteShelf.Server.ChangeLog.Repositories;
 using ByteShelf.Server.Invalidation.Models;
 using ByteShelf.Server.Invalidation.Services;
 using ByteShelf.Server.Metadata.Models;
+using ByteShelf.Server.Reactions.Models;
 using ByteShelf.Server.Storage.Models;
 using ByteShelf.Server.Tests.TestUtilities;
 using ByteShelfCommon;
@@ -109,7 +110,7 @@ namespace ByteShelf.Server.Tests.Invalidation
             FilePluginMetadata document = FilePluginMetadata.Of("p", Guid.NewGuid(), 1, PluginDocument.Parse("{}"));
             ChangeLogEntry entry = Entry(ChangeEntityType.FilePluginMetadata, ChangePayload.Serialize(document));
 
-            Assert.Equal(document.FileId, ChangeLogInvalidations.FileOf(entry));
+            Assert.Equal(document.FileId, ChangeLogInvalidations.FileOf(entry.EntityType, entry.Payload));
             Assert.Equal(
                 new[] { Event(InvalidationResources.ShelfContents, ShelfId) },
                 ChangeLogInvalidations.For(entry, ShelfId));
@@ -138,8 +139,36 @@ namespace ByteShelf.Server.Tests.Invalidation
         {
             ChangeLogEntry forgotten = Entry(ChangeEntityType.FilePluginMetadata, payload: null, action: action);
 
-            Assert.Null(ChangeLogInvalidations.FileOf(forgotten));
+            Assert.False(ChangeLogInvalidations.NeedsStateBefore(forgotten));
             Assert.Empty(For(forgotten));
+        }
+
+        [Fact]
+        public void For_ReactionToAFile_MakesItsShelfsContentsStale()
+        {
+            FileReactionRecord reaction = FileReactionRecord.Of(Guid.NewGuid(), new ShelfCallerReference(ShelfCallerKind.Key, Guid.NewGuid()), FileReaction.Good, TestInstants.Now);
+            ChangeLogEntry entry = Entry(ChangeEntityType.FileReaction, ChangePayload.Serialize(reaction), action: ChangeAction.Added);
+
+            Assert.Equal(reaction.FileId, ChangeLogInvalidations.FileOf(entry.EntityType, entry.Payload));
+            Assert.False(ChangeLogInvalidations.NeedsStateBefore(entry));
+            Assert.Equal(new[] { Event(InvalidationResources.ShelfContents, ShelfId) }, ChangeLogInvalidations.For(entry, ShelfId));
+        }
+
+        [Fact]
+        public void For_ReactionTakenBack_MakesTheShelfOfItsStateBeforeStale()
+        {
+            ChangeLogEntry takenBack = Entry(ChangeEntityType.FileReaction, payload: null, action: ChangeAction.Purged);
+
+            Assert.True(ChangeLogInvalidations.NeedsStateBefore(takenBack));
+            Assert.Equal(new[] { Event(InvalidationResources.ShelfContents, ShelfId) }, ChangeLogInvalidations.For(takenBack, ShelfId));
+        }
+
+        [Fact]
+        public void For_ReactionTakenBackWithoutAStateBefore_MakesEveryShelfsContentsStale()
+        {
+            Assert.Equal(
+                new[] { Event(InvalidationResources.ShelfContents) },
+                For(Entry(ChangeEntityType.FileReaction, payload: null, action: ChangeAction.Purged)));
         }
 
         [Theory]
@@ -168,20 +197,22 @@ namespace ByteShelf.Server.Tests.Invalidation
                 await host.Services.SetFileDocumentAsync(file.Id, "{}");
             }
 
-            // One of the test's own, beside the server's, whose poll publishes the upload whenever it comes to it.
-            InMemoryInvalidationBroadcaster broadcaster = new InMemoryInvalidationBroadcaster();
-            using IInvalidationSubscription subscription = broadcaster.Subscribe("test")!;
-            using ChangeLogInvalidationPublisher publisher = new ChangeLogInvalidationPublisher(
-                host.Services.GetRequiredService<IServiceScopeFactory>(), broadcaster, TimeProvider.System, NullLogger<ChangeLogInvalidationPublisher>.Instance);
-            await publisher.PublishAfterAsync(before);
+            Assert.Equal(files.Select(file => Event(InvalidationResources.ShelfContents, file.ShelfId)), await PublishedAfterAsync(host, before));
+        }
 
-            List<InvalidationEvent> published = new List<InvalidationEvent>();
-            while (subscription.Reader.TryRead(out InvalidationEvent? invalidation))
-            {
-                published.Add(invalidation);
-            }
+        [Fact]
+        public async Task PublishAfterAsync_ReactionTakenBack_PublishesOnlyItsShelfsContents()
+        {
+            await using ServerTestHost host = await ServerTestHost.StartAsync();
+            await host.CreateShelfAsync("photos");
+            ShelfInfo docs = await host.CreateShelfAsync("docs");
+            await host.PutAsAdminAsync("docs", "/a.txt", "a"u8.ToArray(), "text/plain");
+            await TestReactions.ReactAsync(host.AdminClient, "docs", "/a.txt", FileReaction.Good);
+            long before = await host.Services.InTransactionAsync((provider, session) => provider.GetRequiredService<IChangeLogRepository>().GetLatestSequenceAsync(session));
 
-            Assert.Equal(files.Select(file => Event(InvalidationResources.ShelfContents, file.ShelfId)), published);
+            await TestReactions.ReactAsync(host.AdminClient, "docs", "/a.txt", FileReaction.Good, given: false);
+
+            Assert.Equal([Event(InvalidationResources.ShelfContents, docs.Id)], await PublishedAfterAsync(host, before));
         }
 
         [Fact]
@@ -203,6 +234,27 @@ namespace ByteShelf.Server.Tests.Invalidation
                 received = await subscription.Reader.ReadAsync(timeout.Token);
             }
             while (received != expected);
+        }
+
+        /// <summary>
+        /// What a publisher of the test's own, beside the server's, whose poll publishes the same whenever it comes to
+        /// it, publishes of the entries after <paramref name="before"/>.
+        /// </summary>
+        private static async Task<List<InvalidationEvent>> PublishedAfterAsync(ServerTestHost host, long before)
+        {
+            InMemoryInvalidationBroadcaster broadcaster = new InMemoryInvalidationBroadcaster();
+            using IInvalidationSubscription subscription = broadcaster.Subscribe("test")!;
+            using ChangeLogInvalidationPublisher publisher = new ChangeLogInvalidationPublisher(
+                host.Services.GetRequiredService<IServiceScopeFactory>(), broadcaster, TimeProvider.System, NullLogger<ChangeLogInvalidationPublisher>.Instance);
+            await publisher.PublishAfterAsync(before);
+
+            List<InvalidationEvent> published = new List<InvalidationEvent>();
+            while (subscription.Reader.TryRead(out InvalidationEvent? invalidation))
+            {
+                published.Add(invalidation);
+            }
+
+            return published;
         }
 
         private static IEnumerable<InvalidationEvent> For(ChangeLogEntry entry)

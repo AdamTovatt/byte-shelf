@@ -1,5 +1,6 @@
 using System.Data.Common;
 using ByteShelf.Server.ChangeLog.Models;
+using ByteShelf.Server.Shared.Database;
 using EasyReasy.Database;
 using EasyReasy.Database.Mapping;
 
@@ -225,6 +226,37 @@ namespace ByteShelf.Server.ChangeLog.Repositories
             {
                 return await dbSession.Connection.QuerySingleAsync<long>(
                     "SELECT pruned_through FROM change_log_state", transaction: dbSession.Transaction);
+            }, session);
+        }
+
+        /// <inheritdoc />
+        public async Task<IReadOnlyDictionary<Guid, string>> GetLastStatesAsync(string entityType, IReadOnlyCollection<Guid> entityIds, IDbSession? session = null)
+        {
+            if (entityIds.Count == 0)
+            {
+                return new Dictionary<Guid, string>();
+            }
+
+            return await UseSessionAsync(async (dbSession) =>
+            {
+                string entityIdsJson = GuidTypeHandler.ToJsonArray(entityIds);
+                string query = $@"
+                    SELECT {SelectColumns}
+                    FROM change_log AS entry
+                    WHERE entity_type = @{nameof(entityType)}
+                      AND entity_id IN (SELECT value FROM json_each(@{nameof(entityIdsJson)}))
+                      AND payload IS NOT NULL
+                      AND NOT EXISTS (
+                          SELECT 1 FROM change_log AS newer
+                          WHERE newer.entity_type = entry.entity_type
+                            AND newer.entity_id = entry.entity_id
+                            AND newer.payload IS NOT NULL
+                            AND newer.sequence > entry.sequence)";
+
+                IEnumerable<ChangeLogEntity> entities = await dbSession.Connection.QueryAsync<ChangeLogEntity>(
+                    query, new { entityType, entityIdsJson }, transaction: dbSession.Transaction);
+
+                return (IReadOnlyDictionary<Guid, string>)entities.ToDictionary(entity => entity.EntityId, entity => entity.Payload!);
             }, session);
         }
 

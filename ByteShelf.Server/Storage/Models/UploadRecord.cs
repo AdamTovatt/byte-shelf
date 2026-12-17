@@ -1,3 +1,5 @@
+using ByteShelf.Server.Access.Models;
+
 namespace ByteShelf.Server.Storage.Models
 {
     /// <summary>An upload in progress; its bytes are in <c>staging/&lt;id&gt;</c>.</summary>
@@ -6,8 +8,8 @@ namespace ByteShelf.Server.Storage.Models
         public required Guid Id { get; init; }
         public required Guid ShelfId { get; init; }
 
-        /// <summary>Who started the upload, as the caller's id (<c>user:&lt;id&gt;</c> or <c>key:&lt;id&gt;</c>).</summary>
-        public required string StartedBy { get; init; }
+        /// <summary>Who started the upload.</summary>
+        public required ShelfCallerReference StartedBy { get; init; }
 
         /// <summary>Where the bytes go once the upload finishes.</summary>
         public required UploadTarget Target { get; init; }

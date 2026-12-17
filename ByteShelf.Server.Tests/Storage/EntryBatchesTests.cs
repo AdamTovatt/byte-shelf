@@ -3,6 +3,7 @@ using ByteShelf.Server.Storage.Models;
 using ByteShelf.Server.Storage.Services;
 using ByteShelf.Server.Tests.TestUtilities;
 using ByteShelfCommon;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ByteShelf.Server.Tests.Storage
 {
@@ -14,7 +15,7 @@ namespace ByteShelf.Server.Tests.Storage
         {
             Shelf shelf = await CreateShelfAsync();
             await StoreTextAsync(shelf, "/a.txt", "a");
-            EntryBatches batches = new EntryBatches(FileService, DirectoryService);
+            EntryBatches batches = Services.GetRequiredService<EntryBatches>();
             using CancellationTokenSource gone = new CancellationTokenSource();
             await gone.CancelAsync();
 
@@ -23,7 +24,7 @@ namespace ByteShelf.Server.Tests.Storage
                 new MoveEntriesRequest { Moves = new[] { new EntryMove { Path = "/a.txt", ToPath = "/b.txt" } } },
                 gone.Token));
 
-            Assert.Equal("/a.txt", (await FileService.GetFileAsync(shelf, EntryReference.ForPath("/a.txt"))).Path);
+            Assert.Equal("/a.txt", (await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForPath("/a.txt"))).Path);
         }
 
         [Fact]
@@ -31,7 +32,7 @@ namespace ByteShelf.Server.Tests.Storage
         {
             Shelf shelf = await CreateShelfAsync();
             await StoreTextAsync(shelf, "/a.txt", "a");
-            EntryBatches batches = new EntryBatches(FileService, DirectoryService);
+            EntryBatches batches = Services.GetRequiredService<EntryBatches>();
             using CancellationTokenSource gone = new CancellationTokenSource();
             await gone.CancelAsync();
 
@@ -40,7 +41,7 @@ namespace ByteShelf.Server.Tests.Storage
                 new SetDescriptionsRequest { Paths = new[] { "/a.txt" }, Description = "Signed" },
                 gone.Token));
 
-            Assert.Null((await FileService.GetFileAsync(shelf, EntryReference.ForPath("/a.txt"))).Description);
+            Assert.Null((await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForPath("/a.txt"))).Description);
         }
 
         [Fact]
@@ -48,14 +49,14 @@ namespace ByteShelf.Server.Tests.Storage
         {
             Shelf shelf = await CreateShelfAsync();
             await StoreTextAsync(shelf, "/a.txt", "a");
-            EntryBatches batches = new EntryBatches(FileService, DirectoryService);
+            EntryBatches batches = Services.GetRequiredService<EntryBatches>();
 
             await Assert.ThrowsAsync<ArgumentException>(() => batches.MoveAsync(
                 shelf,
                 new MoveEntriesRequest { Paths = new[] { "/a.txt", "/" }, IntoDirectory = "/b" },
                 CancellationToken.None));
 
-            await Assert.ThrowsAsync<NotFoundException>(() => FileService.GetFileAsync(shelf, EntryReference.ForPath("/b/a.txt")));
+            await Assert.ThrowsAsync<NotFoundException>(() => FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForPath("/b/a.txt")));
         }
     }
 }

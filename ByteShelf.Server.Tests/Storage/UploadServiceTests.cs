@@ -43,7 +43,7 @@ namespace ByteShelf.Server.Tests.Storage
 
             await StoreTextAsync(shelf, "/a/b/c.txt", "x");
 
-            DirectoryListing listing = await DirectoryService.ListAsync(shelf, EntryReference.ForPath("/a/b"));
+            DirectoryListing listing = await DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForPath("/a/b"));
             Assert.Equal("/a/b", listing.Directory.Path);
             Assert.Equal("c.txt", Assert.Single(listing.Files).Name);
         }
@@ -68,7 +68,7 @@ namespace ByteShelf.Server.Tests.Storage
 
             ShelfFile second = await StoreTextAsync(shelf, "/report.txt", "second", overwrite: true);
 
-            ShelfFile current = await FileService.GetFileAsync(shelf, EntryReference.ForPath("/report.txt"));
+            ShelfFile current = await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForPath("/report.txt"));
             Assert.Equal(second.Id, current.Id);
             TrashEntry trashed = Assert.Single(await TrashService.GetTrashAsync(shelf));
             Assert.Equal(first.Id, trashed.EntryId);
@@ -157,7 +157,7 @@ namespace ByteShelf.Server.Tests.Storage
             await Assert.ThrowsAsync<ConflictException>(() => UploadService.StoreThroughLinkAsync(
                 shelf, Single("/report.txt", replacement.Length, "text/plain", overwrite: true), Uploader, body, CancellationToken.None));
 
-            ShelfFile current = await FileService.GetFileAsync(shelf, EntryReference.ForPath("/report.txt"));
+            ShelfFile current = await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForPath("/report.txt"));
             Assert.Equal((plain.Id, true), (current.Id, current.Encrypted));
         }
 
@@ -188,7 +188,7 @@ namespace ByteShelf.Server.Tests.Storage
             ShelfFile other = await SwapAsync(shelf, plain, Encoding.ASCII.GetBytes("age-encryption.org/v1\nanother client's"), encrypted: true);
 
             await Assert.ThrowsAsync<ConflictException>(() => UploadService.CompleteAsync(shelf, stale.Id, CancellationToken.None));
-            Assert.Equal(other.Sha256, (await FileService.GetFileAsync(shelf, EntryReference.ForId(plain.Id))).Sha256);
+            Assert.Equal(other.Sha256, (await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForId(plain.Id))).Sha256);
         }
 
         [Fact]
@@ -267,7 +267,7 @@ namespace ByteShelf.Server.Tests.Storage
             ShelfFile second = await StoreTextAsync(shelf, "/a", "abcde", overwrite: true);
 
             await Assert.ThrowsAsync<QuotaExceededException>(() => StoreTextAsync(shelf, "/a", "x", overwrite: true));
-            Assert.Equal(second.Id, (await FileService.GetFileAsync(shelf, EntryReference.ForPath("/a"))).Id);
+            Assert.Equal(second.Id, (await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForPath("/a"))).Id);
             Assert.Equal(first.Id, Assert.Single(await TrashService.GetTrashAsync(shelf)).EntryId);
         }
 
@@ -281,7 +281,7 @@ namespace ByteShelf.Server.Tests.Storage
 
             QuotaExceededException refused = await Assert.ThrowsAsync<QuotaExceededException>(() => StoreTextAsync(lowered, "/b", "x"));
             Assert.Contains("has 0 bytes free of its 5", refused.Message, StringComparison.Ordinal);
-            Assert.Equal(kept.Id, (await FileService.GetFileAsync(lowered, EntryReference.ForPath("/a"))).Id);
+            Assert.Equal(kept.Id, (await FileService.GetFileAsync(AsAdmin(lowered), EntryReference.ForPath("/a"))).Id);
 
             await FileService.DeleteFileAsync(lowered, EntryReference.ForPath("/a"));
             await TrashService.EmptyAsync(lowered, CancellationToken.None);
@@ -297,7 +297,7 @@ namespace ByteShelf.Server.Tests.Storage
                 Task.Run(() => StoreTextAsync(shelf, "/a.txt", "first")),
                 Task.Run(() => StoreTextAsync(shelf, "/b.txt", "second")));
 
-            DirectoryListing listing = await DirectoryService.ListAsync(shelf, EntryReference.ForPath("/"));
+            DirectoryListing listing = await DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForPath("/"));
             Assert.Equal(new[] { ("a.txt", stored[0].Id), ("b.txt", stored[1].Id) }, listing.Files.Select(file => (file.Name, file.Id)));
             Assert.Equal("first", await ReadObjectTextAsync(stored[0].Sha256));
             Assert.Equal("second", await ReadObjectTextAsync(stored[1].Sha256));
@@ -319,7 +319,7 @@ namespace ByteShelf.Server.Tests.Storage
 
             ShelfFile stored = await Assert.Single(uploads, upload => upload.IsCompletedSuccessfully);
             Assert.IsType<ConflictException>(Assert.Single(uploads, upload => upload.IsFaulted).Exception!.InnerException);
-            Assert.Equal(stored.Id, (await FileService.GetFileAsync(shelf, EntryReference.ForPath("/a.txt"))).Id);
+            Assert.Equal(stored.Id, (await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForPath("/a.txt"))).Id);
             Assert.Empty(await TrashService.GetTrashAsync(shelf));
             Assert.Equal(0, (await GetUsageAsync(shelf)).ReservedBytes);
             Assert.Empty(StagingArea.List());
@@ -334,7 +334,7 @@ namespace ByteShelf.Server.Tests.Storage
                 Task.Run(() => StoreTextAsync(shelf, "/a.txt", "first", overwrite: true)),
                 Task.Run(() => StoreTextAsync(shelf, "/a.txt", "second", overwrite: true)));
 
-            Guid live = (await FileService.GetFileAsync(shelf, EntryReference.ForPath("/a.txt"))).Id;
+            Guid live = (await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForPath("/a.txt"))).Id;
             Guid trashed = Assert.Single(await TrashService.GetTrashAsync(shelf)).EntryId;
             Assert.Equal(stored.Select(file => file.Id).Order(), new[] { live, trashed }.Order());
             Assert.Equal(0, (await GetUsageAsync(shelf)).ReservedBytes);
@@ -417,7 +417,7 @@ namespace ByteShelf.Server.Tests.Storage
             Assert.True(ObjectStore.Exists(Sha256Of("placed")));
             Assert.Equal(0, (await GetUsageAsync(shelf)).TotalBytes);
             Assert.Empty(StagingArea.List());
-            await Assert.ThrowsAsync<NotFoundException>(() => FileService.GetFileAsync(shelf, EntryReference.ForPath("/a.txt")));
+            await Assert.ThrowsAsync<NotFoundException>(() => FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForPath("/a.txt")));
         }
 
         [Fact]
@@ -560,7 +560,7 @@ namespace ByteShelf.Server.Tests.Storage
 
         private async Task<string> ReadTextAsync(Shelf shelf, string path)
         {
-            return await ReadObjectTextAsync((await FileService.GetFileAsync(shelf, EntryReference.ForPath(path))).Sha256);
+            return await ReadObjectTextAsync((await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForPath(path))).Sha256);
         }
 
         /// <summary>A body that runs <c>meanwhile</c> before its first bytes are read, as a change made while they travel.</summary>

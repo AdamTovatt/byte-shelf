@@ -50,7 +50,7 @@ namespace ByteShelf.Server.Storage.Controllers
             StartUploadRequest request = SingleUpload.Of(
                 Request, target.Path, target.Overwrite, target.Description, encrypted: false, "An upload link needs Content-Length: send a file, as curl -T does, not a stream of unknown length.");
 
-            return Ok(await _uploadService.StoreThroughLinkAsync(access.Shelf, request, access.Caller.Id, Request.Body, cancellationToken));
+            return Ok(await _uploadService.StoreThroughLinkAsync(access.Shelf, request, access.Caller.Reference, Request.Body, cancellationToken));
         }
     }
 }

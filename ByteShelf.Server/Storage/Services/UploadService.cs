@@ -1,3 +1,4 @@
+using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Metadata.Repositories;
 using ByteShelf.Server.Shared.Errors;
 using ByteShelf.Server.Storage.Models;
@@ -58,25 +59,25 @@ namespace ByteShelf.Server.Storage.Services
         }
 
         /// <inheritdoc />
-        public async Task<ShelfFile> StoreAsync(Shelf shelf, StartUploadRequest request, string startedBy, Stream content, CancellationToken cancellationToken)
+        public async Task<ShelfFile> StoreAsync(Shelf shelf, StartUploadRequest request, ShelfCallerReference startedBy, Stream content, CancellationToken cancellationToken)
         {
             return await StoreInOneGoAsync(await BeginAsync(shelf, request, startedBy, isResumable: false), content, throughLink: false, cancellationToken);
         }
 
         /// <inheritdoc />
-        public async Task<ShelfFile> StoreThroughLinkAsync(Shelf shelf, StartUploadRequest request, string startedBy, Stream content, CancellationToken cancellationToken)
+        public async Task<ShelfFile> StoreThroughLinkAsync(Shelf shelf, StartUploadRequest request, ShelfCallerReference startedBy, Stream content, CancellationToken cancellationToken)
         {
             return await StoreInOneGoAsync(await BeginAsync(shelf, request, startedBy, isResumable: false), content, throughLink: true, cancellationToken);
         }
 
         /// <inheritdoc />
-        public async Task<ShelfFile> SwapAsync(Shelf shelf, StartContentSwapRequest request, string startedBy, Stream content, CancellationToken cancellationToken)
+        public async Task<ShelfFile> SwapAsync(Shelf shelf, StartContentSwapRequest request, ShelfCallerReference startedBy, Stream content, CancellationToken cancellationToken)
         {
             return await StoreInOneGoAsync(await BeginSwapAsync(shelf, request, startedBy, isResumable: false), content, throughLink: false, cancellationToken);
         }
 
         /// <inheritdoc />
-        public async Task<UploadSession> StartSwapAsync(Shelf shelf, StartContentSwapRequest request, string startedBy)
+        public async Task<UploadSession> StartSwapAsync(Shelf shelf, StartContentSwapRequest request, ShelfCallerReference startedBy)
         {
             UploadRecord upload = await BeginSwapAsync(shelf, request, startedBy, isResumable: true);
             return StorageContracts.ToUploadSession(upload, _options);
@@ -111,7 +112,7 @@ namespace ByteShelf.Server.Storage.Services
         }
 
         /// <inheritdoc />
-        public async Task<UploadSession> StartAsync(Shelf shelf, StartUploadRequest request, string startedBy)
+        public async Task<UploadSession> StartAsync(Shelf shelf, StartUploadRequest request, ShelfCallerReference startedBy)
         {
             UploadRecord upload = await BeginAsync(shelf, request, startedBy, isResumable: true);
             return StorageContracts.ToUploadSession(upload, _options);
@@ -182,7 +183,7 @@ namespace ByteShelf.Server.Storage.Services
         /// Validates the request and records the upload, reserving its size, in one write transaction:
         /// SQLite runs one writer at a time, so two uploads can never both fit into the same free space.
         /// </summary>
-        private async Task<UploadRecord> BeginAsync(Shelf shelf, StartUploadRequest request, string startedBy, bool isResumable)
+        private async Task<UploadRecord> BeginAsync(Shelf shelf, StartUploadRequest request, ShelfCallerReference startedBy, bool isResumable)
         {
             string normalizedPath = ShelfPath.Normalize(request.Path);
             if (normalizedPath == ShelfPath.Root)
@@ -217,7 +218,7 @@ namespace ByteShelf.Server.Storage.Services
         /// Validates a swap and records its upload, reserving what it adds, as <see cref="BeginAsync"/> does.
         /// The upload takes the file's type.
         /// </summary>
-        private async Task<UploadRecord> BeginSwapAsync(Shelf shelf, StartContentSwapRequest request, string startedBy, bool isResumable)
+        private async Task<UploadRecord> BeginSwapAsync(Shelf shelf, StartContentSwapRequest request, ShelfCallerReference startedBy, bool isResumable)
         {
             // Stored and compared lowercase, as hashes are everywhere here; a client may send either case.
             string expectedSha256 = request.Sha256.ToLowerInvariant();
@@ -240,7 +241,7 @@ namespace ByteShelf.Server.Storage.Services
 
         /// <summary>A new upload to <paramref name="target"/>, nothing received yet.</summary>
         /// <exception cref="ArgumentException"><paramref name="sizeBytes"/> is negative.</exception>
-        private UploadRecord NewUpload(Shelf shelf, string startedBy, UploadTarget target, string contentType, long sizeBytes, bool encrypted, bool isResumable)
+        private UploadRecord NewUpload(Shelf shelf, ShelfCallerReference startedBy, UploadTarget target, string contentType, long sizeBytes, bool encrypted, bool isResumable)
         {
             if (sizeBytes < 0)
             {

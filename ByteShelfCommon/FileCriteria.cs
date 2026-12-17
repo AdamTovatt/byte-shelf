@@ -41,6 +41,8 @@ namespace ByteShelfCommon
             MaxDurationSeconds = criteria.MaxDurationSeconds;
             MinPageCount = criteria.MinPageCount;
             MaxPageCount = criteria.MaxPageCount;
+            Reaction = criteria.Reaction;
+            MyReaction = criteria.MyReaction;
             PluginFields = criteria.PluginFields;
         }
 
@@ -111,6 +113,12 @@ namespace ByteShelfCommon
         /// <summary>The most pages a PDF has.</summary>
         public int? MaxPageCount { get; init; }
 
+        /// <summary>Only files someone gave this reaction, whoever it was.</summary>
+        public FileReaction? Reaction { get; init; }
+
+        /// <summary>Only files the caller gave this reaction themselves.</summary>
+        public FileReaction? MyReaction { get; init; }
+
         /// <summary>
         /// What the fields plugins declare must meet, every one of them, at most <see cref="MaxPluginFields"/>;
         /// none when empty. A filter on a plugin that is not installed, a field it does not declare or a
@@ -158,6 +166,11 @@ namespace ByteShelfCommon
                 throw new ArgumentException("The smallest duration or page count is above the largest.");
             }
 
+            if ((Reaction is FileReaction reaction && !Enum.IsDefined(reaction)) || (MyReaction is FileReaction myReaction && !Enum.IsDefined(myReaction)))
+            {
+                throw new ArgumentException("A reaction is none of the kinds there are.");
+            }
+
             if (PluginFields.Count > MaxPluginFields)
             {
                 throw new ArgumentException($"A search takes at most {MaxPluginFields} filters on plugins' fields.");
@@ -189,6 +202,8 @@ namespace ByteShelfCommon
                 MaxDurationSeconds = MaxDurationSeconds,
                 MinPageCount = MinPageCount,
                 MaxPageCount = MaxPageCount,
+                Reaction = Reaction,
+                MyReaction = MyReaction,
                 PluginFields = PluginFields.Select(filter => filter.Normalize()).ToList(),
             };
         }
@@ -254,6 +269,8 @@ namespace ByteShelfCommon
             AddQueryPart(parts, "maxDurationSeconds", MaxDurationSeconds?.ToString("R", CultureInfo.InvariantCulture));
             AddQueryPart(parts, "minPageCount", MinPageCount?.ToString(CultureInfo.InvariantCulture));
             AddQueryPart(parts, "maxPageCount", MaxPageCount?.ToString(CultureInfo.InvariantCulture));
+            AddQueryPart(parts, "reaction", Reaction is FileReaction reaction ? FileReactions.NameOf(reaction) : null);
+            AddQueryPart(parts, "myReaction", MyReaction is FileReaction myReaction ? FileReactions.NameOf(myReaction) : null);
             foreach (PluginFieldFilter filter in PluginFields)
             {
                 AddQueryPart(parts, "pluginFields", filter.ToString());

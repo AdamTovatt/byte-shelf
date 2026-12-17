@@ -62,5 +62,13 @@ namespace ByteShelfCommon
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         [JsonConverter(typeof(KnownEnumKeysConverter<DerivedKind>))]
         public IReadOnlyDictionary<DerivedKind, string>? Derived { get; init; }
+
+        /// <summary>
+        /// The reactions given to the file (<see cref="FileReaction"/>), each kind once with how many gave it and whether
+        /// the caller did, in the enum's order. Only where <see cref="PluginFields"/> is and in a file's own record; null
+        /// everywhere else, and for a file with none.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<ReactionCount>? Reactions { get; init; }
     }
 }

@@ -1,3 +1,4 @@
+using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Storage.Models;
 using ByteShelfCommon;
 
@@ -6,7 +7,7 @@ namespace ByteShelf.Server.Storage.Services
     /// <summary>Reading, moving and deleting files.</summary>
     public interface IFileService
     {
-        Task<ShelfFile> GetFileAsync(Shelf shelf, EntryReference reference);
+        Task<ShelfFile> GetFileAsync(ShelfAccess access, EntryReference reference);
 
         Task<FileContent> GetContentAsync(Shelf shelf, EntryReference reference);
 
@@ -30,11 +31,11 @@ namespace ByteShelf.Server.Storage.Services
         /// <summary>One page of the live files that match <paramref name="search"/>, by path.</summary>
         /// <exception cref="ArgumentException">A criterion is not allowed.</exception>
         /// <exception cref="Shared.Errors.NotFoundException">There is no directory at <see cref="FileCriteria.Under"/>.</exception>
-        Task<FileSearchResults> SearchAsync(Shelf shelf, FileSearch search);
+        Task<FileSearchResults> SearchAsync(ShelfAccess access, FileSearch search);
 
         /// <summary>One page of the groups of duplicates <paramref name="search"/> describes.</summary>
         /// <exception cref="ArgumentException">A criterion or the limit is not allowed.</exception>
         /// <exception cref="Shared.Errors.NotFoundException">There is no directory at <see cref="FileCriteria.Under"/>.</exception>
-        Task<DuplicateSearchResults> FindDuplicatesAsync(Shelf shelf, DuplicateSearch search);
+        Task<DuplicateSearchResults> FindDuplicatesAsync(ShelfAccess access, DuplicateSearch search);
     }
 }

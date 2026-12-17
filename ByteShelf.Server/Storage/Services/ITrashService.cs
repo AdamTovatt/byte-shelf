@@ -1,3 +1,4 @@
+using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Storage.Models;
 using ByteShelfCommon;
 using EasyReasy.Database;
@@ -34,7 +35,7 @@ namespace ByteShelf.Server.Storage.Services
         /// <exception cref="Shared.Errors.NotFoundException">
         /// The deletion is not on the shelf, its window has passed, or it took nothing at that path.
         /// </exception>
-        Task<DeletionTree> ListDeletionAsync(Shelf shelf, Guid deletionId, TreeQuery page);
+        Task<DeletionTree> ListDeletionAsync(ShelfAccess access, Guid deletionId, TreeQuery page);
 
         /// <summary>A file deletion <paramref name="deletionId"/> removed, as its row is.</summary>
         /// <exception cref="Shared.Errors.NotFoundException">The deletion or the file is not in the shelf's trash.</exception>

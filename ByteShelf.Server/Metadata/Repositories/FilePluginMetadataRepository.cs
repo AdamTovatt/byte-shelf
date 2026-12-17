@@ -35,6 +35,9 @@ namespace ByteShelf.Server.Metadata.Repositories
         }
 
         /// <inheritdoc />
+        public string EntityType => ChangeEntityType.FilePluginMetadata;
+
+        /// <inheritdoc />
         public async Task<FilePluginMetadata?> GetAsync(string pluginId, Guid fileId, IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>

@@ -1,3 +1,4 @@
+using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Shared.Errors;
 using ByteShelf.Server.Storage.Models;
 using ByteShelf.Server.Storage.Repositories;
@@ -115,7 +116,7 @@ namespace ByteShelf.Server.Storage.Services
         }
 
         /// <inheritdoc />
-        public async Task<DeletionTree> ListDeletionAsync(Shelf shelf, Guid deletionId, TreeQuery page)
+        public async Task<DeletionTree> ListDeletionAsync(ShelfAccess access, Guid deletionId, TreeQuery page)
         {
             TreeQuery normalized = page.Normalize();
             int limit = normalized.Limit!.Value;
@@ -125,7 +126,7 @@ namespace ByteShelf.Server.Storage.Services
 
             await using (IDbSession session = await _sessionFactory.CreateSessionAsync())
             {
-                TrashedEntry entry = await GetRestorableEntryAsync(shelf, deletionId, session);
+                TrashedEntry entry = await GetRestorableEntryAsync(access.Shelf, deletionId, session);
                 DirectoryRecord container = await _directoryRepository.GetByIdAsync(entry.ContainerId, session)
                     ?? throw new NotFoundException($"There is no restorable deletion {deletionId} in this shelf's trash.");
                 string containerPath = await _shelfTree.GetDirectoryPathAsync(container.Id, session);
@@ -148,7 +149,7 @@ namespace ByteShelf.Server.Storage.Services
                     Tree = DirectoryTree.Page(
                         StorageContracts.ToShelfDirectory(container, containerPath),
                         directories.Select(row => StorageContracts.ToShelfDirectory(row.Directory, row.Path)),
-                        await _listedFiles.OfAsync(files, session),
+                        await _listedFiles.OfAsync(files, access.Caller.Reference, session),
                         limit),
                 };
             }

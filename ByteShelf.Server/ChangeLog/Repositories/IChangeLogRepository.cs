@@ -59,6 +59,13 @@ namespace ByteShelf.Server.ChangeLog.Repositories
         /// </summary>
         Task<long> GetPrunedThroughAsync(IDbSession? session = null);
 
+        /// <summary>
+        /// The newest state logged of each of the entities <paramref name="entityIds"/> of <paramref name="entityType"/>,
+        /// by id, its entry's payload: for one that is gone, its last state before it went, until compaction drops that.
+        /// One with no state left in the log is not among them.
+        /// </summary>
+        Task<IReadOnlyDictionary<Guid, string>> GetLastStatesAsync(string entityType, IReadOnlyCollection<Guid> entityIds, IDbSession? session = null);
+
         /// <summary>The entry numbered <paramref name="sequence"/>, or null when there is none (never made, or dropped).</summary>
         Task<ChangeLogEntry?> GetBySequenceAsync(long sequence, IDbSession? session = null);
     }

@@ -27,9 +27,9 @@ read it as `range_not_satisfiable`); a path that is not allowed is a 400.
 
 | Method and route | What it does |
 |---|---|
-| `GET entries?path=` | Lists a directory (the root without `path` or `id`). Each of its `directories` is the `directory` with the `sizeBytes`, `fileCount` and `encryptedFileCount` of the live files under it at any depth (`ListedDirectory`), summed in the same query (a recursive walk per child), so listing the root walks the whole shelf. Its `files`, as those of `tree`, `search` and a deletion's tree, have `pluginFields`: the values of the fields plugins declare for listings ([Metadata](../Metadata/Metadata.md)), absent when there are none, and `derived`, the kinds of derived files there are of the contents, each with a word that changes when another is made in its place and means nothing else, as `{"thumbnail": "images-1"}` ([Derived files](../Derived/Derived.md)), absent when there are none. `encryptedBy` is the encrypted directory it is or is inside, null for none. |
+| `GET entries?path=` | Lists a directory (the root without `path` or `id`). Each of its `directories` is the `directory` with the `sizeBytes`, `fileCount` and `encryptedFileCount` of the live files under it at any depth (`ListedDirectory`), summed in the same query (a recursive walk per child), so listing the root walks the whole shelf. Its `files`, as those of `tree`, `search` and a deletion's tree, have `pluginFields`: the values of the fields plugins declare for listings ([Metadata](../Metadata/Metadata.md)), absent when there are none, and `derived`, the kinds of derived files there are of the contents, each with a word that changes when another is made in its place and means nothing else, as `{"thumbnail": "images-1"}` ([Derived files](../Derived/Derived.md)), absent when there are none, and `reactions`, each kind of reaction given with how many gave it and whether the caller did ([Reactions](../Reactions/Reactions.md)), absent when there are none. `encryptedBy` is the encrypted directory it is or is inside, null for none. |
 | `GET tree?under=&depth=&limit=&after=` | One page of the live directories and files under `under` (the root by default), at any depth or down to `depth` levels (1: what it holds directly), together by path in code point order: `limit` (1 to 1000, 100 by default) entries, and `nextCursor` to pass as `after` for the next page. 400 for a depth below 1 or a limit out of range, 404 when `under` is missing or names a file. |
-| `GET files?path=` | A file's record, with `derived` as a listing has it. |
+| `GET files?path=` | A file's record, with `derived` and `reactions` as a listing has them. |
 | `GET files/metadata?path=` | What the file's contents say (`FileMetadata`): when and where it was taken, the camera, a video's length, a PDF's title and pages. `readable` says whether the server reads the file at all (not when it is encrypted or of a type it does not read); `readAt` is null until it has read them, and always when it does not. `plugins` has what each installed plugin keeps, by its id: its documents, the version of the one about the file, and its declared fields with their values. See [Metadata](../Metadata/Metadata.md). |
 | `PUT files/plugin-metadata?path=&plugin=` | Writes the document an installed plugin keeps about the file, the body's `document`, whole, or removes it when null, over the version `expectedVersion` names (null for a first write); answers what the plugin keeps about the file then. Moves no `updatedAt`. 400 without a `document` or for one that is not one (a JSON object of at most 64 KiB, nested at most 32 deep), 404 for a plugin that is not installed, 409 when another version is there. |
 | `GET files/derived?path=&kind=` (and `HEAD`) | What a plugin made from the file's contents: `kind` is `thumbnail`, `preview`, `full`, `agent` or `stream`. 404 when there is none, 503 with `Retry-After: 5` while it is made; a missing `stream` is never made as it is asked for, but by the background, and is a 503 at once with `Retry-After: 60` while a live file of a type the plugin streams holds the contents (404 once only the trash does, or no such file), 507 `quota_exceeded` when it was made with no room in a shelf's quota to keep it and a shelf holding the contents still has none, 500 when the plugin could not run. Also served under `/api/open`. See [Derived files](../Derived/Derived.md). |
@@ -38,7 +38,7 @@ read it as `range_not_satisfiable`); a path that is not allowed is a 400.
 | `PUT files/description?path=` | Sets the body's `description`, or removes it when null or blank; 400 over `FileDescription.MaxLength` characters. |
 | `POST entries/move` | Moves or renames files and directories in one request (`MoveEntriesRequest`): `moves`, each `{ path, toPath }`, or `paths` into `intoDirectory`, each keeping its name. See "Batches" below. |
 | `PUT files/descriptions` | Sets or removes files' descriptions in one request (`SetDescriptionsRequest`): `descriptions`, each `{ path, description }`, or `paths` that all get `description` (null or blank removes theirs). See "Batches" below. |
-| `GET search?under=&text=&…` | One page of the live files under `under` (the root by default) that match every criterion given: `text`, `contentType`, `minSizeBytes`, `maxSizeBytes`, `createdFrom`, `createdBefore`, `updatedFrom`, `updatedBefore`, `sha256`, `hasDescription` (`true` for only described files, `false` for only undescribed ones), the metadata criteria `takenFrom`, `takenBefore`, `hasGps`, `minDurationSeconds`, `maxDurationSeconds`, `minPageCount` and `maxPageCount`, and `pluginFields`, filters on fields plugins declare, each a parameter of its own ([Metadata](../Metadata/Metadata.md)), `limit` (1 to 1000, 100 by default) and `after` (the previous page's `nextCursor`). Sizes are inclusive; a time range includes its start and excludes its end. 400 for a criterion `FileSearch.Normalize` refuses, a filter that cannot be read or one on a field no installed plugin declares or of another kind, 404 when `under` is missing or names a file. See "Descriptions and search" below. |
+| `GET search?under=&text=&…` | One page of the live files under `under` (the root by default) that match every criterion given: `text`, `contentType`, `minSizeBytes`, `maxSizeBytes`, `createdFrom`, `createdBefore`, `updatedFrom`, `updatedBefore`, `sha256`, `hasDescription` (`true` for only described files, `false` for only undescribed ones), the metadata criteria `takenFrom`, `takenBefore`, `hasGps`, `minDurationSeconds`, `maxDurationSeconds`, `minPageCount` and `maxPageCount`, `pluginFields`, filters on fields plugins declare, each a parameter of its own ([Metadata](../Metadata/Metadata.md)), `reaction` (files anyone gave that kind of reaction) and `myReaction` (files the caller gave it) ([Reactions](../Reactions/Reactions.md)), `limit` (1 to 1000, 100 by default) and `after` (the previous page's `nextCursor`). Sizes are inclusive; a time range includes its start and excludes its end. 400 for a criterion `FileSearch.Normalize` refuses, a filter that cannot be read or one on a field no installed plugin declares or of another kind, 404 when `under` is missing or names a file. See "Descriptions and search" below. |
 | `GET duplicates?under=&text=&…` | One page of the duplicates among the live plain, non-empty files `search` would find with the same criteria: `groups` of two or more files with the same SHA-256, each with its `sha256`, `sizeBytes`, `repeatedBytes` (the size times the copies after the first) and `files` by path, most `repeatedBytes` first, then by SHA-256. `limit` (1 to 1000, 100 by default) counts groups; `after` takes the previous page's `nextCursor`, written `bytes:sha256`. 400 for a criterion or limit `DuplicateSearch.Normalize` refuses, a filter `search` refuses or an `after` that is not such a cursor, 404 as for `search`. See "Duplicates" below. |
 | `POST directories` | Creates the directory at the body's `path` and any missing one above it; an existing one is answered as it is. |
 | `POST directories/move?path=` | Moves or renames a directory with everything in it to the body's `toPath`. 400 for the root, a destination of `/` or inside itself, or one that would make a path under it longer than `ShelfPath.MaxPathLength`; 409 when the path is taken. |
@@ -166,7 +166,8 @@ A file has at most one description, free text of up to 2,000 characters (code po
 log carries it to replicas. Setting it moves the file's `updatedAt` and is logged as an update;
 setting the text it already has changes and logs nothing. A file stored over another keeps the
 other's description unless its upload brings one: a new version of a file is still that file. It keeps
-what plugins keep about the other, too ([Metadata](../Metadata/Metadata.md)).
+what plugins keep about the other, too ([Metadata](../Metadata/Metadata.md)), and the reactions given to it
+([Reactions](../Reactions/Reactions.md)).
 
 Search runs in one query: a recursive walk from the `under` directory builds each live file's full
 path, and the criteria of `ByteShelfCommon.FileCriteria` filter the files. `text` matches the name or
@@ -236,7 +237,7 @@ removing its encryption decrypts nothing, so a client decrypts them after; the s
 the mark.
 
 A client encrypts or decrypts a stored file by swapping its contents in place (`PUT content/swap`,
-`POST uploads/swap`): the file keeps its id, path, type, description and plugins' documents about it,
+`POST uploads/swap`): the file keeps its id, path, type, description, plugins' documents about it and its reactions,
 and its old contents are removed at once rather than moved to the trash, unless another file holds the
 same ones. What was read from them, and what plugins made from them, goes in the same transaction, unless
 another plain file holds them ([Metadata](../Metadata/Metadata.md), [Derived files](../Derived/Derived.md)).
@@ -257,14 +258,15 @@ longer than `ShelfPath.MaxPathLength`, since such a path could no longer be name
 
 ## Batches (`EntryBatches`)
 
-`POST entries/move` and `PUT files/descriptions` take 1 to `EntryBatch.MaxItems` items. Each item goes
+`POST entries/move`, `PUT files/descriptions` and `PUT files/reactions` ([Reactions](../Reactions/Reactions.md),
+which applies its own with `EntryBatches.ApplyAsync`) take 1 to `EntryBatch.MaxItems` items. Each item goes
 through the one-entry service (a move by path tries a file, then a directory), in its own
 transaction with its own change-log entry, in the order given, so a later item may use a path an
 earlier one made. The answer is one result per item in that order: the file or directory as it is
 now, or `error` with the code the one-entry endpoint would answer and its reason; a move whose path
 names nothing says neither a file nor a directory is there. A refused item undoes
 nothing and stops nothing. A request in neither or both forms, empty, too long, or with a path or
-description the rules refuse is 400 before any item is applied; a new path that is too long only
+description or reaction the rules refuse is 400 before any item is applied; a new path that is too long only
 once joined to `intoDirectory` is that item's refusal. A fault ends the request with 500, leaving
 the items before it done; a client that goes away stops it between items.
 

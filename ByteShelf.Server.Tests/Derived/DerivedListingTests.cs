@@ -24,9 +24,9 @@ namespace ByteShelf.Server.Tests.Derived
 
             string[] listed =
             [
-                Said((await DirectoryService.ListAsync(shelf, EntryReference.ForPath("/"))).Files),
-                Said((await DirectoryService.ListTreeAsync(shelf, new TreeQuery())).Files),
-                Said((await FileService.SearchAsync(shelf, new FileSearch { Text = "txt" })).Files),
+                Said((await DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForPath("/"))).Files),
+                Said((await DirectoryService.ListTreeAsync(AsAdmin(shelf), new TreeQuery())).Files),
+                Said((await FileService.SearchAsync(AsAdmin(shelf), new FileSearch { Text = "txt" })).Files),
             ];
 
             Assert.All(listed, said => Assert.Equal("/failed.txt: | /made.txt: Thumbnail test-maker-1, Preview test-maker-1 | /not.txt:", said));
@@ -41,8 +41,8 @@ namespace ByteShelf.Server.Tests.Derived
             ShelfFile not = await StoreTextAsync(shelf, "/not.txt", "not made");
             await GetAsync(shelf, made);
 
-            Assert.Equal("/made.txt: Thumbnail test-maker-1, Preview test-maker-1", Said([await FileService.GetFileAsync(shelf, EntryReference.ForId(made.Id))]));
-            Assert.Equal("/not.txt:", Said([await FileService.GetFileAsync(shelf, EntryReference.ForId(not.Id))]));
+            Assert.Equal("/made.txt: Thumbnail test-maker-1, Preview test-maker-1", Said([await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForId(made.Id))]));
+            Assert.Equal("/not.txt:", Said([await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForId(not.Id))]));
         }
 
         [Fact]
@@ -53,7 +53,7 @@ namespace ByteShelf.Server.Tests.Derived
             await GetAsync(shelf, file);
             TrashEntry deleted = await FileService.DeleteFileAsync(shelf, EntryReference.ForId(file.Id));
 
-            DeletionTree tree = await TrashService.ListDeletionAsync(shelf, deleted.DeletionId, new TreeQuery());
+            DeletionTree tree = await TrashService.ListDeletionAsync(AsAdmin(shelf), deleted.DeletionId, new TreeQuery());
 
             Assert.Equal("/a.txt: Thumbnail test-maker-1, Preview test-maker-1", Said(tree.Tree.Files));
         }
@@ -124,7 +124,7 @@ namespace ByteShelf.Server.Tests.Derived
 
         private async Task<string> ListAsync(Shelf shelf)
         {
-            return Said((await DirectoryService.ListAsync(shelf, EntryReference.ForPath("/"))).Files);
+            return Said((await DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForPath("/"))).Files);
         }
 
         private static string Said(IEnumerable<ShelfFile> files)

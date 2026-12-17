@@ -244,6 +244,11 @@ namespace ByteShelf.Server.Tests.Invalidation
             {
                 throw new NotSupportedException();
             }
+
+            public Task<IReadOnlyDictionary<Guid, string>> GetLastStatesAsync(string entityType, IReadOnlyCollection<Guid> entityIds, IDbSession? session = null)
+            {
+                throw new NotSupportedException();
+            }
         }
 
         private sealed class RecordingBroadcaster : IInvalidationBroadcaster

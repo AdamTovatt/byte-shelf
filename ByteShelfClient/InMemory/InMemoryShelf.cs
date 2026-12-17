@@ -356,8 +356,14 @@ namespace ByteShelfClient.InMemory
             return ToShelfFile(file, pluginFields: null);
         }
 
-        /// <summary>The file as a listing gives it, with the values of the fields plugins declare for listings.</summary>
-        public ShelfFile ToListedFile(FileNode file)
+        /// <summary>A file's own record, as the server answers it: with its reactions as <paramref name="reader"/> sees them.</summary>
+        public ShelfFile ToRecord(FileNode file, Guid reader)
+        {
+            return ToShelfFile(file, pluginFields: null, ReactionsOf(file, reader));
+        }
+
+        /// <summary>The file as a listing gives it, with the values of the fields plugins declare for listings and its reactions as <paramref name="reader"/> sees them.</summary>
+        public ShelfFile ToListedFile(FileNode file, Guid reader)
         {
             Dictionary<string, IReadOnlyDictionary<string, PluginFieldValue>> listed = new Dictionary<string, IReadOnlyDictionary<string, PluginFieldValue>>(StringComparer.Ordinal);
             foreach (PluginDeclaration plugin in _plugins.All)
@@ -377,10 +383,21 @@ namespace ByteShelfClient.InMemory
                 }
             }
 
-            return ToShelfFile(file, listed.Count > 0 ? listed : null);
+            return ToShelfFile(file, listed.Count > 0 ? listed : null, ReactionsOf(file, reader));
         }
 
-        private ShelfFile ToShelfFile(FileNode file, ListedFields? pluginFields)
+        /// <summary>Each kind given to the file, in the enum's order, with how many gave it and whether <paramref name="reader"/> did; null for none.</summary>
+        private static IReadOnlyList<ReactionCount>? ReactionsOf(FileNode file, Guid reader)
+        {
+            List<ReactionCount> counts = file.Reactions
+                .GroupBy(row => row.Reaction)
+                .OrderBy(group => group.Key)
+                .Select(group => new ReactionCount { Reaction = group.Key, Count = group.Count(), Mine = group.Any(row => row.UserId == reader) })
+                .ToList();
+            return counts.Count == 0 ? null : counts;
+        }
+
+        private ShelfFile ToShelfFile(FileNode file, ListedFields? pluginFields, IReadOnlyList<ReactionCount>? reactions = null)
         {
             return new ShelfFile
             {
@@ -397,6 +414,7 @@ namespace ByteShelfClient.InMemory
                 Description = file.Description,
                 Encrypted = file.Encrypted,
                 PluginFields = pluginFields,
+                Reactions = reactions,
             };
         }
 
@@ -477,12 +495,18 @@ namespace ByteShelfClient.InMemory
             /// <summary>What plugins keep about the file, by plugin id; a removed document stays with its version and no document.</summary>
             public Dictionary<string, PluginRow> Plugins { get; init; } = new Dictionary<string, PluginRow>(StringComparer.Ordinal);
 
+            /// <summary>The reactions given to the file, each kind at most once a user; they stay with it in the trash.</summary>
+            public List<ReactionRow> Reactions { get; init; } = new List<ReactionRow>();
+
             /// <summary>The value of a field a plugin declares; none of one in the document about the contents, which nothing here reads.</summary>
             public PluginFieldValue? ValueOf(PluginDeclaration plugin, PluginField field)
             {
                 return field.Document == PluginDocumentSubject.File ? PluginFieldValue.Of(field, Plugins.GetValueOrDefault(plugin.Id)?.Element) : null;
             }
         }
+
+        /// <summary>A reaction a user gave a file, as the server's row holds it; here only users give them.</summary>
+        internal sealed record ReactionRow(Guid UserId, FileReaction Reaction, DateTimeOffset GivenAt);
 
         /// <summary>A plugin's document about a file, as the server's row holds it.</summary>
         internal sealed record PluginRow(int Version, PluginDocument? Document)

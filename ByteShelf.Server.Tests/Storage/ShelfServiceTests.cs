@@ -13,7 +13,7 @@ namespace ByteShelf.Server.Tests.Storage
         {
             Shelf shelf = await ShelfService.CreateAsync("backups", 1024);
 
-            DirectoryListing root = await DirectoryService.ListAsync(shelf, EntryReference.ForPath("/"));
+            DirectoryListing root = await DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForPath("/"));
 
             Assert.Equal("backups", shelf.Name);
             Assert.Equal(1024, shelf.QuotaBytes);

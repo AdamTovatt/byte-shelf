@@ -43,7 +43,7 @@ namespace ByteShelf.Server.Tests.Metadata
             ShelfFile file = await StoreTextAsync(shelf, "/a.txt", "a");
             await Services.RecordContentDocumentAsync(file.Sha256, "{\"words\":\"Ett ÄPPLE\"}");
 
-            FileSearchResults found = await FileService.SearchAsync(shelf, new FileSearch { Text = "äpple" });
+            FileSearchResults found = await FileService.SearchAsync(AsAdmin(shelf), new FileSearch { Text = "äpple" });
 
             Assert.Equal("/a.txt", Assert.Single(found.Files).Path);
         }
@@ -57,9 +57,9 @@ namespace ByteShelf.Server.Tests.Metadata
 
             Assert.Equal(["/plain.txt"], await FindAsync(shelf, $"{Plugin}.width"));
             Assert.Equal(["/secret.txt"], await FindAsync(shelf, $"!{Plugin}.width"));
-            FileSearchResults byText = await FileService.SearchAsync(shelf, new FileSearch { Text = "apple" });
+            FileSearchResults byText = await FileService.SearchAsync(AsAdmin(shelf), new FileSearch { Text = "apple" });
             Assert.Equal("/plain.txt", Assert.Single(byText.Files).Path);
-            DirectoryListing listing = await DirectoryService.ListAsync(shelf, EntryReference.ForPath("/"));
+            DirectoryListing listing = await DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForPath("/"));
             Assert.Equal([true, false], listing.Files.Select(file => file.PluginFields != null));
         }
 
@@ -126,7 +126,7 @@ namespace ByteShelf.Server.Tests.Metadata
             await Services.RecordContentDocumentAsync(first.Sha256, "{\"width\":10}");
             await Services.RecordContentDocumentAsync(other.Sha256, "{\"width\":20}");
 
-            DuplicateSearchResults found = await FileService.FindDuplicatesAsync(shelf, new DuplicateSearch { PluginFields = TestMetadataPlugins.Filters($"{Plugin}.width=10") });
+            DuplicateSearchResults found = await FileService.FindDuplicatesAsync(AsAdmin(shelf), new DuplicateSearch { PluginFields = TestMetadataPlugins.Filters($"{Plugin}.width=10") });
 
             Assert.Equal(first.Sha256, Assert.Single(found.Groups).Sha256);
         }
@@ -142,14 +142,14 @@ namespace ByteShelf.Server.Tests.Metadata
             InstallPlugins();
             await Services.StartPluginFieldIndexAsync();
             Assert.Empty((await MetadataAsync(shelf, file)).Plugins);
-            Assert.Empty((await FileService.SearchAsync(shelf, new FileSearch { Text = "apple" })).Files);
-            Assert.Null(Assert.Single((await DirectoryService.ListAsync(shelf, EntryReference.ForPath("/"))).Files).PluginFields);
+            Assert.Empty((await FileService.SearchAsync(AsAdmin(shelf), new FileSearch { Text = "apple" })).Files);
+            Assert.Null(Assert.Single((await DirectoryService.ListAsync(AsAdmin(shelf), EntryReference.ForPath("/"))).Files).PluginFields);
             await Assert.ThrowsAsync<ArgumentException>(() => FindAsync(shelf, $"{Plugin}.caption"));
 
             InstallPlugins(TestPlugin);
             await Services.StartPluginFieldIndexAsync();
             Assert.Equal("{\"caption\":\"apple\"}", (await MetadataAsync(shelf, file)).Plugins[Plugin].FileDocument?.Json);
-            Assert.Equal("/a.txt", Assert.Single((await FileService.SearchAsync(shelf, new FileSearch { Text = "apple" })).Files).Path);
+            Assert.Equal("/a.txt", Assert.Single((await FileService.SearchAsync(AsAdmin(shelf), new FileSearch { Text = "apple" })).Files).Path);
         }
 
         [Fact]
@@ -190,7 +190,7 @@ namespace ByteShelf.Server.Tests.Metadata
             await Services.RecordContentDocumentAsync(file.Sha256, "{\"words\":\"apple\"}");
             TrashEntry deleted = await FileService.DeleteFileAsync(shelf, EntryReference.ForId(file.Id));
 
-            DeletionTree tree = await TrashService.ListDeletionAsync(shelf, deleted.DeletionId, new TreeQuery());
+            DeletionTree tree = await TrashService.ListDeletionAsync(AsAdmin(shelf), deleted.DeletionId, new TreeQuery());
 
             Assert.Equal("apple", Assert.Single(tree.Tree.Files).PluginFields![Plugin]["words"].Text);
         }
@@ -202,7 +202,7 @@ namespace ByteShelf.Server.Tests.Metadata
 
         private async Task<IEnumerable<string>> FindAsync(Shelf shelf, string filter)
         {
-            FileSearchResults found = await FileService.SearchAsync(shelf, new FileSearch { PluginFields = TestMetadataPlugins.Filters(filter) });
+            FileSearchResults found = await FileService.SearchAsync(AsAdmin(shelf), new FileSearch { PluginFields = TestMetadataPlugins.Filters(filter) });
             return found.Files.Select(file => file.Path);
         }
     }

@@ -38,7 +38,8 @@ it: `GetReplicationAsync` (the replicas and how far behind each is, or the prima
 list a directory or its whole tree, search, find duplicates (`FindDuplicatesAsync`), read what the
 server read from a file's contents and what plugins keep (`GetFileMetadataAsync`, `SetPluginDocumentAsync`), upload, open (part of a file with
 `OpenReadRangeAsync`), describe (many files in
-one request with `SetDescriptionsAsync`), share by a link, make an upload
+one request with `SetDescriptionsAsync`), react to files as the caller (`SetReactionsAsync`, a batch, and
+`GetReactionsAsync`, who gave which), share by a link, make an upload
 link, encrypt directories and swap a file's contents in place (`SwapContentAsync`), create
 directories, move (many entries in one request with `MoveAsync`; a batch applies each item on its
 own, in order, and answers each one's result), delete, the trash (`ListDeletionAsync`, `OpenDeletedReadAsync` and `OpenDeletedDerivedAsync` read what a
@@ -185,7 +186,9 @@ comes through the returned task; only an argument the rules refuse may throw fro
 The admin is `CurrentUser`; pass `email` and
 `password` to choose who it is (a test of `ChangePasswordAsync` needs the password), a
 `TimeProvider` to control timestamps and when the trash is purged, and `restoreWindow` to change
-the 30 days.
+the 30 days. `AsUser` answers a client acting as another of its users on the same store, for what
+differs between users, such as whose reactions are whose; it is still not refused anything. Reactions are
+given only by users there, as it has no key to act as.
 
 Replication is modelled by its rules and state only: an in-memory client can follow another in the
 same process with its pairing code, after which it refuses writes until promoted, but a follower

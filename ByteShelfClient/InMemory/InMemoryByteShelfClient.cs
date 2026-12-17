@@ -18,7 +18,7 @@ namespace ByteShelfClient.InMemory
         private static readonly string PackageVersion = ReleaseVersion.Of(typeof(InMemoryByteShelfClient).Assembly);
 
         private readonly InMemoryStore _store;
-        private readonly string _versionId = Guid.NewGuid().ToString("N");
+        private readonly string _versionId;
 
         /// <param name="email">The email of the admin the client acts as.</param>
         /// <param name="password">That admin's password, for <see cref="ChangePasswordAsync"/>.</param>
@@ -34,7 +34,26 @@ namespace ByteShelfClient.InMemory
             IReadOnlyList<PluginDeclaration>? plugins = null)
         {
             _store = new InMemoryStore(timeProvider ?? TimeProvider.System, restoreWindow ?? DefaultRestoreWindow, new InstalledPlugins(plugins ?? []));
+            _versionId = Guid.NewGuid().ToString("N");
             CurrentUser = AddUser(new CreateUserRequest { Email = email, DisplayName = "Admin", Password = password, Roles = new[] { UserRoles.Admin } });
+        }
+
+        private InMemoryByteShelfClient(InMemoryStore store, string versionId, UserInfo currentUser)
+        {
+            _store = store;
+            _versionId = versionId;
+            CurrentUser = currentUser;
+        }
+
+        /// <summary>
+        /// A client over the same data that acts as another of its users, as a second person signed in to the same server
+        /// would: what it does is that user's own, such as the reactions it gives. It does not model access either, so
+        /// nothing is refused it for lack of permission.
+        /// </summary>
+        /// <exception cref="ByteShelfException">There is no such user (<see cref="ErrorCodes.NotFound"/>).</exception>
+        public InMemoryByteShelfClient AsUser(Guid userId)
+        {
+            return new InMemoryByteShelfClient(_store, _versionId, _store.GetUser(userId).ToInfo());
         }
 
         /// <summary>The admin the client acts as.</summary>
@@ -174,6 +193,10 @@ namespace ByteShelfClient.InMemory
                     foreach (InMemoryShelf shelf in _store.Shelves)
                     {
                         shelf.Grants.RemoveAll(grant => grant.UserId == userId);
+                        foreach (InMemoryShelf.FileNode file in shelf.Files)
+                        {
+                            file.Reactions.RemoveAll(reaction => reaction.UserId == userId);
+                        }
                     }
 
                     _store.Users.Remove(user);

@@ -1,3 +1,4 @@
+using ByteShelf.Server.Access.Models;
 using System.Data.Common;
 using ByteShelf.Server.Storage.Models;
 using EasyReasy.Database;
@@ -58,7 +59,7 @@ namespace ByteShelf.Server.Storage.Repositories
                 {
                     upload.Id,
                     upload.ShelfId,
-                    upload.StartedBy,
+                    StartedBy = upload.StartedBy.Format(),
                     store?.Path,
                     upload.ContentType,
                     upload.SizeBytes,
@@ -165,7 +166,7 @@ namespace ByteShelf.Server.Storage.Repositories
                 {
                     Id = Id,
                     ShelfId = ShelfId,
-                    StartedBy = StartedBy,
+                    StartedBy = ShelfCallerReference.Parse(StartedBy),
                     // The table's check holds each kind to its own columns.
                     Target = SwapFileId is Guid fileId
                         ? new ContentSwap(fileId, SwapSha256!)

@@ -219,6 +219,21 @@ namespace ByteShelfClient
         Task<IReadOnlyList<DescriptionResult>> SetDescriptionsAsync(SetDescriptionsRequest request, CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Gives files the caller's own reactions, or takes them back, as <paramref name="request"/> lists them, each on
+        /// its own, in order (<see cref="EntryBatch"/>); one given already, or not given, is done. Answers one result per
+        /// file, in order, each with the file and its reactions or refused with its code. A request
+        /// <see cref="SetReactionsRequest.Normalize"/> refuses throws <see cref="ArgumentException"/> before anything is
+        /// sent. Any access to the shelf allows it, read-only included; it moves no file's <see cref="ShelfFile.UpdatedAt"/>.
+        /// </summary>
+        Task<IReadOnlyList<ReactionResult>> SetReactionsAsync(SetReactionsRequest request, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// A live file's reactions with who gave each, by kind in <see cref="FileReaction"/>'s order, then oldest first: a
+        /// user by display name, a key by its name to an admin only.
+        /// </summary>
+        Task<IReadOnlyList<GivenReaction>> GetReactionsAsync(EntryReference file, CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// One page of the live files that match <paramref name="search"/>, by path. A criterion
         /// <see cref="FileSearch.Normalize"/> refuses throws <see cref="ArgumentException"/> before anything is sent.
         /// </summary>

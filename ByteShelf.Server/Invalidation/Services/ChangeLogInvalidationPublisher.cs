@@ -74,7 +74,10 @@ namespace ByteShelf.Server.Invalidation.Services
                     return published;
                 }
 
-                List<(ChangeLogEntry Entry, Guid? File)> changes = entries.Select(entry => (entry, ChangeLogInvalidations.FileOf(entry))).ToList();
+                IReadOnlyDictionary<(string, Guid), string> before = await ReadStatesBeforeAsync(entries.Where(ChangeLogInvalidations.NeedsStateBefore).ToList());
+                List<(ChangeLogEntry Entry, Guid? File)> changes = entries
+                    .Select(entry => (entry, ChangeLogInvalidations.FileOf(entry.EntityType, entry.Payload ?? before.GetValueOrDefault((entry.EntityType, entry.EntityId)))))
+                    .ToList();
                 IReadOnlyDictionary<Guid, Guid> shelves = await ReadShelvesAsync(changes.Select(change => change.File).OfType<Guid>().Distinct().ToList());
                 IEnumerable<InvalidationEvent> invalidations = changes.SelectMany(change =>
                     ChangeLogInvalidations.For(change.Entry, change.File is Guid file && shelves.TryGetValue(file, out Guid shelf) ? shelf : null));
@@ -85,6 +88,23 @@ namespace ByteShelf.Server.Invalidation.Services
 
                 published = entries[^1].Sequence;
             }
+        }
+
+        /// <summary>The last state the log holds of each removal's row in <paramref name="removals"/>, by type and id; most polls have none to ask about.</summary>
+        private async Task<IReadOnlyDictionary<(string, Guid), string>> ReadStatesBeforeAsync(IReadOnlyList<ChangeLogEntry> removals)
+        {
+            Dictionary<(string, Guid), string> states = new Dictionary<(string, Guid), string>();
+            foreach (IGrouping<string, ChangeLogEntry> ofType in removals.GroupBy(entry => entry.EntityType))
+            {
+                List<Guid> ids = ofType.Select(entry => entry.EntityId).Distinct().ToList();
+                IReadOnlyDictionary<Guid, string> found = await ReadAsync<IChangeLogRepository, IReadOnlyDictionary<Guid, string>>(repository => repository.GetLastStatesAsync(ofType.Key, ids));
+                foreach ((Guid id, string state) in found)
+                {
+                    states[(ofType.Key, id)] = state;
+                }
+            }
+
+            return states;
         }
 
         /// <summary>The shelf of each of <paramref name="files"/> there is; most polls have none to ask about.</summary>

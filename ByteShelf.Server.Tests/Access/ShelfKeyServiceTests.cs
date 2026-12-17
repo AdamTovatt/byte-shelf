@@ -1,11 +1,13 @@
 using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Access.Services;
 using ByteShelf.Server.ChangeLog.Models;
+using ByteShelf.Server.Reactions.Services;
 using ByteShelf.Server.Shared.Auth;
 using ByteShelf.Server.Shared.Errors;
 using ByteShelf.Server.Storage.Models;
 using ByteShelf.Server.Tests.TestUtilities;
 using ByteShelfCommon;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ByteShelf.Server.Tests.Access
 {
@@ -143,13 +145,19 @@ namespace ByteShelf.Server.Tests.Access
         {
             Shelf shelf = await CreateShelfAsync();
             CreatedShelfKey created = await KeyService.CreateAsync(shelf, "app", ShelfPermission.Read);
+            await ReactAsKeyAsync(shelf, created, FileReaction.Good);
             long before = await ChangeLog.GetLatestSequenceAsync();
 
             await KeyService.RemoveGrantAsync(shelf, created.Key.Id);
 
             Assert.Null(await KeyService.FindBySecretAsync(created.Secret));
             Assert.Equal(
-                new[] { (ChangeEntityType.ShelfKeyGrant, ChangeAction.Purged), (ChangeEntityType.ShelfKey, ChangeAction.Purged) },
+                new[]
+                {
+                    (ChangeEntityType.ShelfKeyGrant, ChangeAction.Purged),
+                    (ChangeEntityType.FileReaction, ChangeAction.Purged),
+                    (ChangeEntityType.ShelfKey, ChangeAction.Purged),
+                },
                 (await ChangeLog.GetAfterAsync(before, 100)).Select(entry => (entry.EntityType, entry.Action)));
         }
 
@@ -183,11 +191,18 @@ namespace ByteShelf.Server.Tests.Access
             CreatedShelfKey both = await KeyService.CreateAsync(docs, "both", ShelfPermission.Read);
             await KeyService.SetGrantAsync(photos, both.Key.Id, ShelfPermission.Read);
 
+            // A reaction outlives the grant it was given under, and goes with its key.
+            await KeyService.SetGrantAsync(photos, only.Key.Id, ShelfPermission.Read);
+            await ReactAsKeyAsync(photos, only, FileReaction.Done);
+            await KeyService.RemoveGrantAsync(photos, only.Key.Id);
+            long before = await ChangeLog.GetLatestSequenceAsync();
+
             await ShelfService.DeleteAsync(docs);
 
             Assert.Null(await KeyService.FindBySecretAsync(only.Secret));
             Assert.Equal(both.Key.Id, (await KeyService.FindBySecretAsync(both.Secret))?.Id);
             Assert.Equal("photos", Assert.Single(await KeyService.GetGrantsAsync(both.Key.Id)).ShelfName);
+            Assert.Single(await ChangeLog.GetAfterAsync(before, 100), entry => entry.EntityType == ChangeEntityType.FileReaction && entry.Action == ChangeAction.Purged);
         }
 
         [Fact]
@@ -242,6 +257,15 @@ namespace ByteShelf.Server.Tests.Access
             Shelf shelf = await CreateShelfAsync();
 
             await Assert.ThrowsAsync<ArgumentException>(() => KeyService.CreateAsync(shelf, new string('k', ShelfKeys.MaxNameLength + 1), ShelfPermission.Read));
+        }
+
+        /// <summary>Gives a file stored on <paramref name="shelf"/> <paramref name="reaction"/> as the key <paramref name="created"/>.</summary>
+        private async Task ReactAsKeyAsync(Shelf shelf, CreatedShelfKey created, FileReaction reaction)
+        {
+            await StoreTextAsync(shelf, "/reacted.txt", "a");
+            ShelfKey key = (await KeyService.FindBySecretAsync(created.Secret))!;
+            ShelfAccess access = ShelfAccess.ForKey(shelf, ShelfCaller.ForKey(key), ShelfPermission.Read);
+            await Services.GetRequiredService<FileReactionService>().SetAsync(access, new ReactionChange { Path = "/reacted.txt", Reaction = reaction, Given = true });
         }
     }
 }

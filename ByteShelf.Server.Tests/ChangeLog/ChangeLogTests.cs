@@ -135,7 +135,7 @@ namespace ByteShelf.Server.Tests.ChangeLog
             Shelf shelf = await CreateShelfAsync();
             ShelfFile a = await StoreTextAsync(shelf, "/a.txt", "a");
             ShelfFile b = await StoreTextAsync(shelf, "/b.txt", "b");
-            EntryBatches batches = new EntryBatches(FileService, DirectoryService);
+            EntryBatches batches = Services.GetRequiredService<EntryBatches>();
             long before = await ChangeLog.GetLatestSequenceAsync();
 
             await batches.MoveAsync(
