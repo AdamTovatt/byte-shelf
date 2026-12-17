@@ -161,7 +161,7 @@ namespace ByteShelf.Server.Tests.Invalidation
         [Fact]
         public void For_ReactionToAFile_MakesItsShelfsContentsStale()
         {
-            FileReactionRecord reaction = FileReactionRecord.Of(Guid.NewGuid(), new ShelfCallerReference(ShelfCallerKind.Key, Guid.NewGuid()), FileReaction.Good, TestInstants.Now);
+            FileReactionRecord reaction = FileReactionRecord.Of(Guid.NewGuid(), new ReactorReference(ReactorKind.Key, Guid.NewGuid()), FileReaction.Good, TestInstants.Now);
             ChangeLogEntry entry = Entry(ChangeEntityType.FileReaction, ChangePayload.Serialize(reaction), action: ChangeAction.Added, ownerId: reaction.FileId);
 
             Assert.Equal(reaction.FileId, ChangeLogInvalidations.FileOf(entry));

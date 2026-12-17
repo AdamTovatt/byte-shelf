@@ -11,9 +11,10 @@ namespace ByteShelf.Server.Tests.Access
     {
         /// <summary>
         /// Tables of this server's own that no change log holds, so the database removes their rows with their caller by
-        /// the foreign key: a replica never hears of them and has no need to.
+        /// the foreign key: a replica never hears of them and has no need to. A user's connections are each server's own
+        /// too, and go with the user by the cascade, taking their shelves, codes, tokens and links with them.
         /// </summary>
-        private static readonly IReadOnlyList<string> Unlogged = ["password_reset_token", "shelf_link"];
+        private static readonly IReadOnlyList<string> Unlogged = ["connection", "password_reset_token", "shelf_link"];
 
         private ServerTestHost _host = null!;
 

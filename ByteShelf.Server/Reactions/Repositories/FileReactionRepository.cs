@@ -41,7 +41,7 @@ namespace ByteShelf.Server.Reactions.Repositories
         public string EntityType => ChangeEntityType.FileReaction;
 
         /// <inheritdoc />
-        public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<ReactionCount>>> GetCountsAsync(IReadOnlyCollection<Guid> fileIds, ShelfCallerReference reader, IDbSession? session = null)
+        public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<ReactionCount>>> GetCountsAsync(IReadOnlyCollection<Guid> fileIds, ReactorReference reader, IDbSession? session = null)
         {
             if (fileIds.Count == 0)
             {
@@ -200,7 +200,7 @@ namespace ByteShelf.Server.Reactions.Repositories
                 {
                     Id = Id,
                     FileId = FileId,
-                    Reactor = new CallerColumns(UserId, ShelfKeyId, null).ToReference(),
+                    Reactor = new CallerColumns(UserId, ShelfKeyId, null).ToReactor(),
                     Reaction = FileReactions.Parse(Reaction),
                     CreatedAt = CreatedAt,
                 };

@@ -1,11 +1,12 @@
 using ByteShelf.Server.Access.Models;
+using ByteShelfCommon;
 
 namespace ByteShelf.Server.Access.Repositories
 {
     /// <summary>
     /// A caller as a row that refers to it holds it: a column for each kind the table can name, each a foreign key that
     /// cascades, of which exactly one is set (the table's own check says so). The one place a
-    /// <see cref="ShelfCallerReference"/> becomes columns and back, for every table that names who made or gave something,
+    /// <see cref="ShelfCallerReference"/> or a <see cref="ReactorReference"/> becomes columns and back, for every table that names who made or gave something,
     /// and the SQL that asks about them.
     /// </summary>
     /// <param name="UserId">The user's id, in a column such as <c>user_id</c>; null for another kind.</param>
@@ -24,10 +25,16 @@ namespace ByteShelf.Server.Access.Repositories
             };
         }
 
+        /// <summary>A reactor as a table of reactions holds it, which has no connection column.</summary>
+        public static CallerColumns Of(ReactorReference reactor)
+        {
+            return Of(reactor.ToCaller());
+        }
+
         /// <summary>
         /// Whether a row's caller, in <paramref name="userColumn"/> and <paramref name="keyColumn"/> of a table that names
         /// only users and keys, is the one in the parameters <paramref name="userParameter"/> and
-        /// <paramref name="keyParameter"/>, as <see cref="Of"/> fills them.
+        /// <paramref name="keyParameter"/>, as <see cref="Of(ReactorReference)"/> fills them.
         /// </summary>
         public static string MatchSql(string userColumn, string keyColumn, string userParameter, string keyParameter)
         {
@@ -53,6 +60,14 @@ namespace ByteShelf.Server.Access.Repositories
                 $"COALESCE({prefix}_user.display_name, {prefix}_key.name, {prefix}_connection.client_name)",
                 $@"{joins}
                 LEFT JOIN connection {prefix}_connection ON {prefix}_connection.id = {connectionColumn}");
+        }
+
+        /// <exception cref="InvalidOperationException">Neither a user nor a key is set, which a table of reactions' check rules out.</exception>
+        public ReactorReference ToReactor()
+        {
+            return UserId is Guid userId ? new ReactorReference(ReactorKind.User, userId)
+                : KeyId is Guid keyId ? new ReactorReference(ReactorKind.Key, keyId)
+                : throw new InvalidOperationException("The row names no reactor.");
         }
 
         /// <exception cref="InvalidOperationException">None is set, which the table's check rules out.</exception>

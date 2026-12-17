@@ -109,9 +109,10 @@ not one of the listed values, answers 400.
 
 Deleting a shelf removes its grants, users' and keys', and every key that was its last shelf;
 deleting a user removes their grants and their connections. Deleting a key or a user removes the
-reactions it gave, each logged (`CallerOwnedTables`, [Change log](../ChangeLog/ChangeLog.md)), and
-deleting a key or a user, or ending a connection, removes the links it made, and deleting a shelf
-every link on it and takes it from every connection. A key that loses one shelf of several keeps its links there, which
+reactions it gave, each logged (`CallerOwnedTables`, [Change log](../ChangeLog/ChangeLog.md)). Deleting a
+key or a user, or ending a connection, removes the links it made, but not a connection's reactions, which
+are its user's; deleting a shelf removes every link on it and takes it from every connection. A key that
+loses one shelf of several keeps its links there, which
 stop working until it is given the shelf again, since a link rechecks its maker's access on each use.
 
 ## Change log

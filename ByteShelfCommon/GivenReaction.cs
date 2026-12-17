@@ -7,7 +7,7 @@ namespace ByteShelfCommon
         public required FileReaction Reaction { get; init; }
 
         /// <summary>Whether a user or a key gave it.</summary>
-        public required CallerKind ReactorKind { get; init; }
+        public required ReactorKind ReactorKind { get; init; }
 
         /// <summary>
         /// Who gave it: a user's display name, or a key's name, which only admins are told; null for a key to anyone

@@ -22,7 +22,7 @@ namespace ByteShelfCommon.Serialization
         private static readonly (string Property, HashSet<string> Known)[] Kinds =
         [
             (nameof(IReactionItem.Reaction), NamesOf<FileReaction>()),
-            (nameof(GivenReaction.ReactorKind), NamesOf<CallerKind>()),
+            (nameof(GivenReaction.ReactorKind), NamesOf<ReactorKind>()),
         ];
 
         /// <inheritdoc />

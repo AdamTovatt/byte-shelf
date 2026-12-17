@@ -6198,8 +6198,6 @@ export interface components {
         BeginAddingPasskeyRequest: {
             currentPassword: string;
         };
-        /** @enum {string} */
-        CallerKind: "user" | "key";
         CompletePasswordResetRequest: {
             token: string;
             newPassword: string;
@@ -6335,7 +6333,7 @@ export interface components {
         };
         GivenReaction: {
             reaction: components["schemas"]["FileReaction"];
-            reactorKind: components["schemas"]["CallerKind"];
+            reactorKind: components["schemas"]["ReactorKind"];
             reactorName?: string | null;
             mine: boolean;
             /** Format: date-time */
@@ -6492,6 +6490,8 @@ export interface components {
             file?: components["schemas"]["ShelfFile"];
             error?: components["schemas"]["ErrorResponse"];
         };
+        /** @enum {string} */
+        ReactorKind: "user" | "key";
         RefreshRequest: {
             refreshToken?: string;
         };

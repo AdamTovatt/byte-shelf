@@ -38,8 +38,8 @@ namespace ByteShelf.Server.Tests.Reactions
             IReadOnlyList<GivenReaction> toAdmin = await GetReactionsAsync(_host.AdminClient);
             IReadOnlyList<GivenReaction> toMember = await GetReactionsAsync(member);
 
-            Assert.Equal([(CallerKind.Key, "test program"), (CallerKind.User, "Admin")], toAdmin.Select(given => (given.ReactorKind, given.ReactorName)));
-            Assert.Equal([(CallerKind.Key, (string?)null), (CallerKind.User, "Admin")], toMember.Select(given => (given.ReactorKind, given.ReactorName)));
+            Assert.Equal([(ReactorKind.Key, "test program"), (ReactorKind.User, "Admin")], toAdmin.Select(given => (given.ReactorKind, given.ReactorName)));
+            Assert.Equal([(ReactorKind.Key, (string?)null), (ReactorKind.User, "Admin")], toMember.Select(given => (given.ReactorKind, given.ReactorName)));
         }
 
         [Fact]
@@ -94,7 +94,7 @@ namespace ByteShelf.Server.Tests.Reactions
 
             (await _host.AdminClient.DeleteAsync($"/api/users/{_host.MemberId}")).EnsureSuccessStatusCode();
 
-            Assert.Equal([CallerKind.User], (await GetReactionsAsync(_host.AdminClient)).Select(given => given.ReactorKind));
+            Assert.Equal([ReactorKind.User], (await GetReactionsAsync(_host.AdminClient)).Select(given => given.ReactorKind));
             Assert.Equal(1, await CountReactionRemovalsOfTheFileAsync());
         }
 

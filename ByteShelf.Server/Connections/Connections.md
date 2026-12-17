@@ -95,7 +95,7 @@ The signed-in user's own connections, for their account settings. A connection's
 | Method and route | What it does |
 |---|---|
 | `GET /api/users/me/connections` | The user's connections that work, newest first: the app's name and client id, when it was approved and last got tokens, and its shelves with their ceilings. |
-| `DELETE /api/users/me/connections/{id}` | Ends one at once by deleting it: its codes, refresh tokens and the links it made go with its row, and its access token is refused from the next request, which finds no connection. 404 when the user has no such connection. |
+| `DELETE /api/users/me/connections/{id}` | Ends one at once by deleting it: its codes, refresh tokens and the links it made go with its row, and its access token is refused from the next request, which finds no connection. The reactions it gave stay, as they are its user's ([Reactions](../Reactions/Reactions.md)). 404 when the user has no such connection. |
 
 A connection is listed from its first refresh token until its newest one expires, read from when it last
 got tokens, so one lapsed is gone from the list before the sweep deletes it. One approved under an earlier

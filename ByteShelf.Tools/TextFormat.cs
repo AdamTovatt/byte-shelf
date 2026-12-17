@@ -252,7 +252,7 @@ namespace ByteShelf.Tools
 
         private static string Reactor(GivenReaction given)
         {
-            string name = given.ReactorName ?? (given.ReactorKind == CallerKind.Key ? "a key" : "a user");
+            string name = given.ReactorName ?? (given.ReactorKind == ReactorKind.Key ? "a key" : "a user");
             return given.Mine ? $"{name} (you)" : name;
         }
 

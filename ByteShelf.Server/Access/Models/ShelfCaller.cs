@@ -17,10 +17,16 @@ namespace ByteShelf.Server.Access.Models
             Reference = reference;
         }
 
-        /// <summary>The caller, as stored with what it starts or gives (an upload, a link, a reaction), to find again later with <c>ShelfCallers.FindAsync</c>.</summary>
+        /// <summary>The caller, as stored with what it starts or gives (an upload, a link), to find again later with <c>ShelfCallers.FindAsync</c>.</summary>
         public ShelfCallerReference Reference { get; }
 
         public ShelfCallerKind Kind => Reference.Kind;
+
+        /// <summary>
+        /// Who a reaction the caller gives names, and whose reactions are the caller's own: the caller itself, but a
+        /// connection's user, as a connection reacts as its user.
+        /// </summary>
+        public abstract ReactorReference Reactor { get; }
 
         /// <summary>Whether the caller is a user with the admin role; never a key or a connection, whatever its user is.</summary>
         public virtual bool IsAdmin => false;
@@ -66,6 +72,8 @@ namespace ByteShelf.Server.Access.Models
         }
 
         public override bool IsAdmin => _isAdmin;
+
+        public override ReactorReference Reactor => new ReactorReference(ReactorKind.User, Reference.Id);
     }
 
     /// <summary>A program holding a shelf key.</summary>
@@ -79,6 +87,8 @@ namespace ByteShelf.Server.Access.Models
 
         /// <summary>The key the request presented.</summary>
         public ShelfKey Key { get; }
+
+        public override ReactorReference Reactor => new ReactorReference(ReactorKind.Key, Key.Id);
     }
 
     /// <summary>A user's connection: an MCP client they approved through OAuth, acting as them.</summary>
@@ -96,5 +106,7 @@ namespace ByteShelf.Server.Access.Models
 
         /// <summary>The user it acts as, as a caller of their own: what the connection may do is never more than they may.</summary>
         public UserCaller User { get; }
+
+        public override ReactorReference Reactor => User.Reactor;
     }
 }

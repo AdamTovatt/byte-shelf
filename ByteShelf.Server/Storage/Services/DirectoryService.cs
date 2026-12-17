@@ -56,7 +56,7 @@ namespace ByteShelf.Server.Storage.Services
                     Directories = directories
                         .Select(child => StorageContracts.ToListedDirectory(child, ShelfPath.Combine(path, child.Directory.Name)))
                         .ToList(),
-                    Files = await _listedFiles.OfAsync(files.Select(file => (file, ShelfPath.Combine(path, file.Name))).ToList(), access.Caller.Reference, session),
+                    Files = await _listedFiles.OfAsync(files.Select(file => (file, ShelfPath.Combine(path, file.Name))).ToList(), access.Caller.Reactor, session),
                     EncryptedBy = await _encryption.DescribeFolderOfAsync(directory.Id, session),
                 };
             }
@@ -121,7 +121,7 @@ namespace ByteShelf.Server.Storage.Services
                 return DirectoryTree.Page(
                     StorageContracts.ToShelfDirectory(directory, under),
                     directories.Select(row => StorageContracts.ToShelfDirectory(row.Directory, row.Path)),
-                    await _listedFiles.OfAsync(files, access.Caller.Reference, session),
+                    await _listedFiles.OfAsync(files, access.Caller.Reactor, session),
                     limit);
             }
         }

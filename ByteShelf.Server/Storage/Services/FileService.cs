@@ -50,7 +50,7 @@ namespace ByteShelf.Server.Storage.Services
         public async Task<ShelfFile> GetFileAsync(ShelfAccess access, EntryReference reference)
         {
             FileRecord file = await _shelfTree.GetFileAsync(access.Shelf.Id, reference);
-            return await _listedFiles.RecordOfAsync(file, await _shelfTree.GetDirectoryPathAsync(file.DirectoryId), access.Caller.Reference);
+            return await _listedFiles.RecordOfAsync(file, await _shelfTree.GetDirectoryPathAsync(file.DirectoryId), access.Caller.Reactor);
         }
 
         /// <inheritdoc />
@@ -142,8 +142,8 @@ namespace ByteShelf.Server.Storage.Services
 
             // One more than a page, to tell whether another page follows without a count.
             int limit = normalized.Limit!.Value;
-            IReadOnlyList<(FileRecord File, string Path)> found = await _fileRepository.SearchAsync(directory.Id, normalized.Under!, normalized, access.Caller.Reference, limit + 1);
-            IReadOnlyList<ShelfFile> files = await _listedFiles.OfAsync(found.Take(limit).ToList(), access.Caller.Reference);
+            IReadOnlyList<(FileRecord File, string Path)> found = await _fileRepository.SearchAsync(directory.Id, normalized.Under!, normalized, access.Caller.Reactor, limit + 1);
+            IReadOnlyList<ShelfFile> files = await _listedFiles.OfAsync(found.Take(limit).ToList(), access.Caller.Reactor);
 
             return new FileSearchResults
             {
@@ -161,7 +161,7 @@ namespace ByteShelf.Server.Storage.Services
 
             // One group more than a page, to tell whether another page follows without a count.
             int limit = normalized.Limit!.Value;
-            IReadOnlyList<(FileRecord File, string Path)> found = await _fileRepository.FindDuplicatesAsync(directory.Id, normalized.Under!, normalized, access.Caller.Reference, limit + 1);
+            IReadOnlyList<(FileRecord File, string Path)> found = await _fileRepository.FindDuplicatesAsync(directory.Id, normalized.Under!, normalized, access.Caller.Reactor, limit + 1);
             return DuplicateSearchResults.Page(found.Select(row => StorageContracts.ToShelfFile(row.File, ShelfPath.GetParent(row.Path))), normalized.After, limit);
         }
     }

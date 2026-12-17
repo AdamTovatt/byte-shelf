@@ -91,7 +91,7 @@ namespace ByteShelf.Server.Storage.Repositories
                   AND {CallerColumns.MatchSql("mine.user_id", "mine.shelf_key_id", nameof(SearcherUserId), nameof(SearcherKeyId))}))";
 
         /// <summary>The criteria of a normalized search, by <paramref name="searcher"/>.</summary>
-        public static SearchCriteria Of(FileCriteria search, ShelfCallerReference searcher)
+        public static SearchCriteria Of(FileCriteria search, ReactorReference searcher)
         {
             CallerColumns searcherColumns = CallerColumns.Of(searcher);
             return new SearchCriteria(

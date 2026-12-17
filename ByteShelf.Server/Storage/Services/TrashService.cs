@@ -149,7 +149,7 @@ namespace ByteShelf.Server.Storage.Services
                     Tree = DirectoryTree.Page(
                         StorageContracts.ToShelfDirectory(container, containerPath),
                         directories.Select(row => StorageContracts.ToShelfDirectory(row.Directory, row.Path)),
-                        await _listedFiles.OfAsync(files, access.Caller.Reference, session),
+                        await _listedFiles.OfAsync(files, access.Caller.Reactor, session),
                         limit),
                 };
             }

@@ -212,7 +212,7 @@ namespace ByteShelfClient.InMemory
                 .Select(row => new GivenReaction
                 {
                     Reaction = row.Reaction,
-                    ReactorKind = CallerKind.User,
+                    ReactorKind = ReactorKind.User,
                     ReactorName = _store.GetUser(row.UserId).DisplayName,
                     Mine = row.UserId == _currentUserId,
                     GivenAt = row.GivenAt,

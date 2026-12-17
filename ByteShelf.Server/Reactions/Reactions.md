@@ -6,8 +6,10 @@ file at most once, so a reaction is the file, the reactor and the kind.
 
 ## Who reacts
 
-A reactor is a user or a shelf key: the caller's `ShelfCallerReference`, stored as the typed columns `user_id`
-and `shelf_key_id` (`CallerColumns`), exactly one of them set, each a foreign key that cascades. Reading the
+A reactor is a user or a shelf key (`ReactorKind`): the caller's `ShelfCaller.Reactor`, a `ReactorReference`,
+which no connection can be, stored as the typed columns `user_id` and `shelf_key_id` (`CallerColumns`), exactly
+one of them set, each a foreign key that cascades. A connection reacts as its user, so what it gives and sees as
+its own are its user's. Reading the
 shelf is enough to react (`ShelfOperation.Read`), so every caller with access may, an add-only key included.
 A replica refuses every change, reactions included ([Replication](../Replication/Replication.md)).
 

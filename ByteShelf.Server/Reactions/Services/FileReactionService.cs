@@ -49,7 +49,7 @@ namespace ByteShelf.Server.Reactions.Services
         /// <exception cref="Shared.Errors.NotFoundException">There is no such live file.</exception>
         public async Task<ShelfFile> SetAsync(ShelfAccess access, ReactionChange change)
         {
-            ShelfCallerReference reactor = access.Caller.Reference;
+            ReactorReference reactor = access.Caller.Reactor;
 
             await using (IDbTransactionSession session = await _sessionFactory.CreateSessionWithTransactionAsync())
             {
@@ -80,14 +80,14 @@ namespace ByteShelf.Server.Reactions.Services
             await using (IDbSession session = await _sessionFactory.CreateSessionAsync())
             {
                 FileRecord file = await _shelfTree.GetFileAsync(access.Shelf.Id, reference, session);
-                ShelfCallerReference reader = access.Caller.Reference;
+                ReactorReference reader = access.Caller.Reactor;
 
                 return (await _repository.GetOfFileAsync(file.Id, session))
                     .Select(named => new GivenReaction
                     {
                         Reaction = named.Reaction.Reaction,
-                        ReactorKind = named.Reaction.Reactor.ToCallerKind(),
-                        ReactorName = named.Reaction.Reactor.Kind == ShelfCallerKind.Key && !access.Caller.IsAdmin ? null : named.ReactorName,
+                        ReactorKind = named.Reaction.Reactor.Kind,
+                        ReactorName = named.Reaction.Reactor.Kind == ReactorKind.Key && !access.Caller.IsAdmin ? null : named.ReactorName,
                         Mine = named.Reaction.Reactor == reader,
                         GivenAt = named.Reaction.CreatedAt,
                     })

@@ -274,6 +274,24 @@ namespace ByteShelf.Server.Tests.Connections
         }
 
         [Fact]
+        public async Task Connect_ReactionItGives_IsItsUsersOwn()
+        {
+            Connected connected = await ConnectMemberAsync(ShelfPermission.Read);
+            using HttpClient client = _host.CreateClient(connected.Tokens.AccessToken);
+            await TestReactions.ReactAsync(client, "docs", "/a.txt", FileReaction.Love);
+
+            GivenReaction toMember = Assert.Single((await _host.MemberClient.GetFromJsonAsync<IReadOnlyList<GivenReaction>>("/api/shelves/docs/files/reactions?path=/a.txt"))!);
+            ShelfFile record = (await client.GetFromJsonAsync<ShelfFile>("/api/shelves/docs/files?path=/a.txt"))!;
+            DirectoryListing listing = (await client.GetFromJsonAsync<DirectoryListing>("/api/shelves/docs/entries?path=/"))!;
+            FileSearchResults found = (await client.GetFromJsonAsync<FileSearchResults>("/api/shelves/docs/search?myReaction=love"))!;
+
+            Assert.Equal((ReactorKind.User, ServerTestHost.MemberName, true), (toMember.ReactorKind, toMember.ReactorName, toMember.Mine));
+            Assert.Equal(["love 1 mine"], TestReactions.CountsOf(record));
+            Assert.Equal(["love 1 mine"], TestReactions.CountsOf(Assert.Single(listing.Files, file => file.Name == "a.txt")));
+            Assert.Equal(["a.txt"], found.Files.Select(file => file.Name));
+        }
+
+        [Fact]
         public async Task Connect_AdminsConnection_CannotAdminister()
         {
             Connected connected = await ConnectAsync(TokenOf(_host.AdminClient), Approval((_docs.Id, ShelfPermission.ReadWrite)));

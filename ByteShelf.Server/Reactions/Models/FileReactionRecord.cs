@@ -16,7 +16,7 @@ namespace ByteShelf.Server.Reactions.Models
         public required Guid FileId { get; init; }
 
         /// <summary>Who gave it.</summary>
-        public required ShelfCallerReference Reactor { get; init; }
+        public required ReactorReference Reactor { get; init; }
 
         public required FileReaction Reaction { get; init; }
 
@@ -25,12 +25,12 @@ namespace ByteShelf.Server.Reactions.Models
         /// <summary>The scope of a reaction's id (<see cref="StableEntityId"/>), which no plugin's id can be, as it holds an underscore.</summary>
         private const string IdScope = "file_reaction";
 
-        public static Guid IdFor(Guid fileId, ShelfCallerReference reactor, FileReaction reaction)
+        public static Guid IdFor(Guid fileId, ReactorReference reactor, FileReaction reaction)
         {
-            return StableEntityId.For(IdScope, $"{fileId:D}:{reactor.Format()}:{FileReactions.NameOf(reaction)}");
+            return StableEntityId.For(IdScope, $"{fileId:D}:{reactor.ToCaller().Format()}:{FileReactions.NameOf(reaction)}");
         }
 
-        public static FileReactionRecord Of(Guid fileId, ShelfCallerReference reactor, FileReaction reaction, DateTimeOffset createdAt)
+        public static FileReactionRecord Of(Guid fileId, ReactorReference reactor, FileReaction reaction, DateTimeOffset createdAt)
         {
             return new FileReactionRecord { Id = IdFor(fileId, reactor, reaction), FileId = fileId, Reactor = reactor, Reaction = reaction, CreatedAt = createdAt };
         }

@@ -39,7 +39,7 @@ namespace ByteShelfCommon.Tests
                 """;
 
             GivenReaction funny = Assert.Single(ReadGiven(Given));
-            Assert.Equal((FileReaction.Funny, CallerKind.Key, null, true), (funny.Reaction, funny.ReactorKind, funny.ReactorName, funny.Mine));
+            Assert.Equal((FileReaction.Funny, ReactorKind.Key, null, true), (funny.Reaction, funny.ReactorKind, funny.ReactorName, funny.Mine));
         }
 
         [Fact]
@@ -51,7 +51,7 @@ namespace ByteShelfCommon.Tests
                 """;
 
             GivenReaction bea = Assert.Single(ReadGiven(Given));
-            Assert.Equal((CallerKind.User, "Bea"), (bea.ReactorKind, bea.ReactorName));
+            Assert.Equal((ReactorKind.User, "Bea"), (bea.ReactorKind, bea.ReactorName));
         }
 
         /// <summary>Read by camelCase names alone (<see cref="FileReactions_AKindThisClientDoesNotKnow_IsLeftOutAndTheRestRead"/>), so written by them too.</summary>

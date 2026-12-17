@@ -16,7 +16,7 @@ namespace ByteShelf.Server.Reactions.Repositories
     public interface IFileReactionRepository : IFileOwnedRows, ICallerOwnedRows
     {
         /// <summary>Each of the files' reactions, a kind at a time in the enum's order, with whether <paramref name="reader"/> gave it; a file with none is left out.</summary>
-        Task<IReadOnlyDictionary<Guid, IReadOnlyList<ReactionCount>>> GetCountsAsync(IReadOnlyCollection<Guid> fileIds, ShelfCallerReference reader, IDbSession? session = null);
+        Task<IReadOnlyDictionary<Guid, IReadOnlyList<ReactionCount>>> GetCountsAsync(IReadOnlyCollection<Guid> fileIds, ReactorReference reader, IDbSession? session = null);
 
         /// <summary>A file's reactions with who gave them, by kind in the enum's order, then oldest first.</summary>
         Task<IReadOnlyList<NamedFileReaction>> GetOfFileAsync(Guid fileId, IDbSession? session = null);

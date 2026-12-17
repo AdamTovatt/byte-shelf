@@ -75,8 +75,8 @@ namespace ByteShelf.Cli.Tests
         {
             GivenReaction[] reactions =
             [
-                new GivenReaction { Reaction = FileReaction.Good, ReactorKind = CallerKind.Key, Mine = false, GivenAt = DateTimeOffset.UnixEpoch },
-                new GivenReaction { Reaction = FileReaction.Good, ReactorKind = CallerKind.User, Mine = true, GivenAt = DateTimeOffset.UnixEpoch },
+                new GivenReaction { Reaction = FileReaction.Good, ReactorKind = ReactorKind.Key, Mine = false, GivenAt = DateTimeOffset.UnixEpoch },
+                new GivenReaction { Reaction = FileReaction.Good, ReactorKind = ReactorKind.User, Mine = true, GivenAt = DateTimeOffset.UnixEpoch },
             ];
 
             string info = TextFormat.Info(Entry.Of(Video), new FileMetadata { Readable = true, ReadAt = DateTimeOffset.UnixEpoch }, reactions);

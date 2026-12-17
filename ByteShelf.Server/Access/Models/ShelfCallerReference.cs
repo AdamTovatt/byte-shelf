@@ -3,7 +3,12 @@ using ByteShelfCommon;
 namespace ByteShelf.Server.Access.Models
 {
     /// <summary>What kind of caller a request is: a user, a key, or a user's connection.</summary>
-    /// <remarks>Who can call the server, which is not who a record can name: <see cref="CallerKind"/> says why the two stay apart.</remarks>
+    /// <remarks>
+    /// Who can call the server, which is not who a record can name, however many values they share: a link's
+    /// <see cref="LinkMakerKind"/> and a reaction's <see cref="ReactorKind"/> each hold only the kinds that record can
+    /// name. A connection calls and makes links, but reacts as its user, so <see cref="ReactorKind"/> has no connection,
+    /// and the three stay apart.
+    /// </remarks>
     public enum ShelfCallerKind
     {
         User = 0,
@@ -40,17 +45,6 @@ namespace ByteShelf.Server.Access.Models
                 ShelfCallerKind.Key => LinkMakerKind.Key,
                 ShelfCallerKind.Connection => LinkMakerKind.Connection,
                 _ => throw new InvalidOperationException($"No link maker is defined for a {Kind} caller."),
-            };
-        }
-
-        /// <summary>The kind as the API tells a reactor.</summary>
-        public CallerKind ToCallerKind()
-        {
-            return Kind switch
-            {
-                ShelfCallerKind.User => CallerKind.User,
-                ShelfCallerKind.Key => CallerKind.Key,
-                _ => throw new InvalidOperationException($"The API tells no {Kind} caller."),
             };
         }
 

@@ -245,7 +245,7 @@ namespace ByteShelf.Server.Tests.Client
             IReadOnlyList<GivenReaction> given = await reader.GetReactionsAsync("/a.txt");
 
             Assert.Equal(
-                [(FileReaction.Love, CallerKind.User, "Reader", true), (FileReaction.Done, CallerKind.User, "Admin", false)],
+                [(FileReaction.Love, ReactorKind.User, "Reader", true), (FileReaction.Done, ReactorKind.User, "Admin", false)],
                 given.Select(reaction => (reaction.Reaction, reaction.ReactorKind, reaction.ReactorName, reaction.Mine)));
         }
 

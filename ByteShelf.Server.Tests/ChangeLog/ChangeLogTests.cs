@@ -454,7 +454,7 @@ namespace ByteShelf.Server.Tests.ChangeLog
         private async Task<FileReactionRecord> GiveReactionAsync(Guid fileId)
         {
             User user = await CreateUserAsync($"{Guid.NewGuid():N}@example.com");
-            FileReactionRecord reaction = FileReactionRecord.Of(fileId, new ShelfCallerReference(ShelfCallerKind.User, user.Id), FileReaction.Good, TestInstants.Now);
+            FileReactionRecord reaction = FileReactionRecord.Of(fileId, new ReactorReference(ReactorKind.User, user.Id), FileReaction.Good, TestInstants.Now);
             await Services.InTransactionAsync((provider, session) => provider.GetRequiredService<IFileReactionRepository>().AddAsync(reaction, session));
             return reaction;
         }

@@ -26,7 +26,7 @@ namespace ByteShelf.Server.Storage.Services
 
         /// <summary>One file's own record: as listings give it, but for the fields.</summary>
         /// <param name="reader">Who reads it, whose own reactions are marked.</param>
-        public async Task<ShelfFile> RecordOfAsync(FileRecord file, string directoryPath, ShelfCallerReference reader, IDbSession? session = null)
+        public async Task<ShelfFile> RecordOfAsync(FileRecord file, string directoryPath, ReactorReference reader, IDbSession? session = null)
         {
             IReadOnlyDictionary<Guid, IReadOnlyList<ReactionCount>> reactions = await _reactions.GetCountsAsync([file.Id], reader, session);
             return StorageContracts.ToShelfFile(file, directoryPath, derived: _derived.Of(file), reactions: reactions.GetValueOrDefault(file.Id));
@@ -34,7 +34,7 @@ namespace ByteShelf.Server.Storage.Services
 
         /// <param name="rows">Each file with its full path.</param>
         /// <param name="reader">Who reads them, whose own reactions are marked.</param>
-        public async Task<IReadOnlyList<ShelfFile>> OfAsync(IReadOnlyList<(FileRecord File, string Path)> rows, ShelfCallerReference reader, IDbSession? session = null)
+        public async Task<IReadOnlyList<ShelfFile>> OfAsync(IReadOnlyList<(FileRecord File, string Path)> rows, ReactorReference reader, IDbSession? session = null)
         {
             IReadOnlyList<FileRecord> files = rows.Select(row => row.File).ToList();
             IReadOnlyDictionary<Guid, ListedFields> fields = await _fieldValues.GetListedAsync(files, session);

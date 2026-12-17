@@ -313,7 +313,7 @@ namespace ByteShelf.Server.Storage.Repositories
         }
 
         /// <inheritdoc />
-        public async Task<IReadOnlyList<(FileRecord File, string Path)>> SearchAsync(Guid directoryId, string directoryPath, FileSearch search, ShelfCallerReference searcher, int maxRows, IDbSession? session = null)
+        public async Task<IReadOnlyList<(FileRecord File, string Path)>> SearchAsync(Guid directoryId, string directoryPath, FileSearch search, ReactorReference searcher, int maxRows, IDbSession? session = null)
         {
             string? after = search.After;
             (string foundSql, DynamicParameters parameters) = Found(directoryId, directoryPath, search, searcher);
@@ -334,7 +334,7 @@ namespace ByteShelf.Server.Storage.Repositories
         }
 
         /// <inheritdoc />
-        public async Task<IReadOnlyList<(FileRecord File, string Path)>> FindDuplicatesAsync(Guid directoryId, string directoryPath, DuplicateSearch search, ShelfCallerReference searcher, int maxGroups, IDbSession? session = null)
+        public async Task<IReadOnlyList<(FileRecord File, string Path)>> FindDuplicatesAsync(Guid directoryId, string directoryPath, DuplicateSearch search, ReactorReference searcher, int maxGroups, IDbSession? session = null)
         {
             long? afterBytes = search.After?.RepeatedBytes;
             string? afterSha256 = search.After?.Sha256;
@@ -381,7 +381,7 @@ namespace ByteShelf.Server.Storage.Repositories
         /// criteria (normalized) as <paramref name="searcher"/> asks them, each with its full path. The SQL ends in its
         /// WHERE clause so a query can add conditions, and the parameters are those it and the walk read.
         /// </summary>
-        private static (string Sql, DynamicParameters Parameters) Found(Guid directoryId, string directoryPath, FileCriteria criteria, ShelfCallerReference searcher)
+        private static (string Sql, DynamicParameters Parameters) Found(Guid directoryId, string directoryPath, FileCriteria criteria, ReactorReference searcher)
         {
             DynamicParameters parameters = SubtreeWalk.ForFiles(directoryId, directoryPath, depth: null).Parameters();
             string sql = $@"
