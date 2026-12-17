@@ -45,48 +45,67 @@ namespace ByteShelf.Server.Access.Services
         /// <summary>The caller's access to one shelf, with the one lookup its grant there needs; null for none.</summary>
         private async Task<ShelfAccess?> GetAccessOnOneAsync(ShelfCaller caller, Shelf shelf)
         {
-            if (caller.Key != null)
+            switch (caller)
             {
-                return ForKey(caller, shelf, await _keyGrantRepository.GetAsync(shelf.Id, caller.Key.Id));
+                case KeyCaller key:
+                    return ForKey(key, shelf, await _keyGrantRepository.GetAsync(shelf.Id, key.Key.Id));
+                case UserCaller user:
+                    return user.IsAdmin
+                        ? ShelfAccess.ForAdmin(shelf, user)
+                        : ForUser(user, shelf, await _grantRepository.GetAsync(shelf.Id, user.Reference.Id));
+                case ConnectionCaller connection:
+                    // The shelf's ceiling is on the connection itself; its user's access is looked up only where it has one.
+                    return connection.Connection.CeilingOn(shelf.Id) is ShelfPermission ceiling
+                        ? ForConnection(connection, shelf, await GetAccessOnOneAsync(connection.User, shelf), ceiling)
+                        : null;
+                default:
+                    throw new InvalidOperationException($"No access is defined for a {caller.Kind} caller.");
             }
-
-            if (caller.IsAdmin)
-            {
-                return ShelfAccess.ForAdmin(shelf, caller);
-            }
-
-            return ForUser(caller, shelf, await _grantRepository.GetAsync(shelf.Id, caller.UserId!.Value));
         }
 
         /// <summary>The caller's access to each shelf, with every grant it holds read at once.</summary>
         private async Task<Func<Shelf, ShelfAccess?>> GetAccessOnEveryAsync(ShelfCaller caller)
         {
-            if (caller.Key != null)
+            switch (caller)
             {
-                Dictionary<Guid, ShelfKeyGrant> keyGrants = (await _keyGrantRepository.GetForKeyAsync(caller.Key.Id))
-                    .ToDictionary(held => held.Grant.ShelfId, held => held.Grant);
-                return shelf => ForKey(caller, shelf, keyGrants.GetValueOrDefault(shelf.Id));
-            }
+                case KeyCaller key:
+                    Dictionary<Guid, ShelfKeyGrant> keyGrants = (await _keyGrantRepository.GetForKeyAsync(key.Key.Id))
+                        .ToDictionary(held => held.Grant.ShelfId, held => held.Grant);
+                    return shelf => ForKey(key, shelf, keyGrants.GetValueOrDefault(shelf.Id));
+                case UserCaller user:
+                    if (user.IsAdmin)
+                    {
+                        return shelf => ShelfAccess.ForAdmin(shelf, user);
+                    }
 
-            if (caller.IsAdmin)
-            {
-                return shelf => ShelfAccess.ForAdmin(shelf, caller);
+                    Dictionary<Guid, ShelfGrant> grants = (await _grantRepository.GetForUserAsync(user.Reference.Id)).ToDictionary(grant => grant.ShelfId);
+                    return shelf => ForUser(user, shelf, grants.GetValueOrDefault(shelf.Id));
+                case ConnectionCaller connection:
+                    Func<Shelf, ShelfAccess?> userAccessOn = await GetAccessOnEveryAsync(connection.User);
+                    return shelf => connection.Connection.CeilingOn(shelf.Id) is ShelfPermission ceiling
+                        ? ForConnection(connection, shelf, userAccessOn(shelf), ceiling)
+                        : null;
+                default:
+                    throw new InvalidOperationException($"No access is defined for a {caller.Kind} caller.");
             }
-
-            Dictionary<Guid, ShelfGrant> grants = (await _grantRepository.GetForUserAsync(caller.UserId!.Value)).ToDictionary(grant => grant.ShelfId);
-            return shelf => ForUser(caller, shelf, grants.GetValueOrDefault(shelf.Id));
         }
 
         /// <summary>A key's access to a shelf given its grant there; none without one.</summary>
-        private static ShelfAccess? ForKey(ShelfCaller caller, Shelf shelf, ShelfKeyGrant? grant)
+        private static ShelfAccess? ForKey(KeyCaller caller, Shelf shelf, ShelfKeyGrant? grant)
         {
             return grant == null ? null : ShelfAccess.ForKey(shelf, caller, grant.Permission);
         }
 
         /// <summary>A user's (not an admin's) access to a shelf given their grant there; none without one.</summary>
-        private static ShelfAccess? ForUser(ShelfCaller caller, Shelf shelf, ShelfGrant? grant)
+        private static ShelfAccess? ForUser(UserCaller caller, Shelf shelf, ShelfGrant? grant)
         {
             return grant == null ? null : ShelfAccess.ForUser(shelf, caller, grant.Permission);
+        }
+
+        /// <summary>A connection's access to a shelf it was given, under <paramref name="ceiling"/>; none while its user has none there.</summary>
+        private static ShelfAccess? ForConnection(ConnectionCaller caller, Shelf shelf, ShelfAccess? userAccess, ShelfPermission ceiling)
+        {
+            return userAccess == null ? null : ShelfAccess.ForConnection(shelf, caller, userAccess, ceiling);
         }
     }
 }

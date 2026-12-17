@@ -15,6 +15,9 @@ namespace ByteShelf.Server.Tests.Users
 {
     public class AuthRequestValidationServiceTests : ServiceTestBase
     {
+        // The refresh token family the resolver is told of; it judges a session by its claims, never its family.
+        private const string FamilyId = "a-refresh-token-family";
+
         private IAuthRequestValidationService Validation => Services.GetRequiredService<IAuthRequestValidationService>();
         private IJwtTokenService Jwt => Services.GetRequiredService<IJwtTokenService>();
         private IUserService UserService => Services.GetRequiredService<IUserService>();
@@ -140,7 +143,7 @@ namespace ByteShelf.Server.Tests.Users
         private async Task<RefreshClaimsDecision> ResolveRefreshAsync(Guid userId, IReadOnlyList<Claim> storedClaims)
         {
             return await Services.GetRequiredService<IRefreshClaimsResolver>().ResolveAsync(
-                new RefreshClaimsContext(userId.ToString("D"), SessionIssuer.AuthType, storedClaims, new[] { UserRoles.Admin }, null),
+                new RefreshClaimsContext(userId.ToString("D"), SessionIssuer.AuthType, FamilyId, storedClaims, new[] { UserRoles.Admin }, null),
                 CancellationToken.None);
         }
 
@@ -180,7 +183,7 @@ namespace ByteShelf.Server.Tests.Users
         public async Task CurrentRolesRefreshResolver_UserGone_DeniesTheRefresh()
         {
             RefreshClaimsDecision decision = await Services.GetRequiredService<IRefreshClaimsResolver>().ResolveAsync(
-                new RefreshClaimsContext(Guid.NewGuid().ToString("D"), SessionIssuer.AuthType, Array.Empty<Claim>(), new[] { UserRoles.Admin }, null),
+                new RefreshClaimsContext(Guid.NewGuid().ToString("D"), SessionIssuer.AuthType, FamilyId, Array.Empty<Claim>(), new[] { UserRoles.Admin }, null),
                 CancellationToken.None);
 
             Assert.True(decision.IsDenied);

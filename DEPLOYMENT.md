@@ -122,7 +122,7 @@ contents again ([Metadata](ByteShelf.Server/Metadata/Metadata.md)).
 | Variable | Required | Meaning |
 |---|---|---|
 | `BYTESHELF_ROOT` | yes | The root folder. Created on first start, or by `--create-user` or `--follow` run before it, with `objects/`, `staging/` and `keys/` inside (and `derived/`, which may be emptied while the server is stopped), owned by whoever created it. The server makes it reachable by its owner only on every start, so it must be owned by the user the server runs as. |
-| `APP_BASE_URL` | outside Development | The public URL, e.g. `https://shelf.example.com`. Password-reset links, the share links the API answers (the web UI's Share dialog, the CLI's and MCP's `share`) and upload links point at it. Passkeys are made for its host, and are off without it or when it is plain http to anything but this machine. |
+| `APP_BASE_URL` | outside Development | The public URL, e.g. `https://shelf.example.com`. Password-reset links, the share links the API answers (the web UI's Share dialog, the CLI's and MCP's `share`) and upload links point at it. Passkeys are made for its host, and are off without it or when it is plain http to anything but this machine; so is connecting MCP clients through OAuth, whose issuer it is ([MCP](#mcp)). |
 | `POSTMARK_API_KEY` | to send email | A Postmark server token. Without it no email is sent (see [Email](#email)). |
 | `EMAIL_FROM_ADDRESS` | with `POSTMARK_API_KEY` | The address mail is from, a sender confirmed in Postmark. The server refuses to start with a token and no address. |
 | `EMAIL_FROM_NAME` | no | The name mail is from. `ByteShelf` by default. |
@@ -176,12 +176,12 @@ links carry their secret code or token in the URL.
 ## Rate limits
 
 Every request counts against limits per caller and per minute. The caller is the signed-in user, or
-the shelf key, or else the client's address, which behind a proxy needs `BYTESHELF_TRUSTED_PROXIES`.
+the shelf key, or the connection (an MCP client signed in through OAuth), or else the client's address, which behind a proxy needs `BYTESHELF_TRUSTED_PROXIES`.
 
 | Tier | Requests per minute | Applies to |
 |---|---|---|
 | Global | 1,200 | every request, beside any tier below |
-| Strict | 60 | signing in, with a password or a passkey, and renewing a session together (`/api/auth/login`, `/api/auth/passkey/ceremony`, `/api/auth/passkey`, `/api/auth/refresh`); changing your own password |
+| Strict | 60 | signing in, with a password or a passkey, and renewing a session together (`/api/auth/login`, `/api/auth/passkey/ceremony`, `/api/auth/passkey`, `/api/auth/refresh`); changing your own password; an MCP client registering and asking to connect (`/oauth/register`, `/oauth/authorize`) |
 | Very strict | 10 | asking for a password reset and completing one; a replica accepting a pairing code |
 
 A request past a limit gets 429 with an error message, and the window starts over each minute.
@@ -198,7 +198,9 @@ credential, are outside the limits.
   open. For nginx: `proxy_request_buffering off; proxy_buffering off;`. The live-update stream also
   sends `X-Accel-Buffering: no`.
 - Pass `Authorization` through for `/mcp` and `/api` (nginx does by default): MCP clients send their
-  shelf key there.
+  shelf key or their connection's token there.
+- Pass what is under `/.well-known/oauth-` and `/oauth/` to the server: an MCP client finds where to
+  sign in, and signs in, there.
 - Serve over HTTPS, at the server's own paths (no path prefix the proxy strips): the web UI opens,
   previews and saves files under `/api/open` with the session's token in a `Secure` cookie scoped to
   that path, which a browser keeps only over HTTPS. Over plain HTTP it falls back to reading each
@@ -220,7 +222,11 @@ credential, are outside the limits.
 
 ## MCP
 
-`/mcp` serves agents with a shelf key and needs no setting. Its tools call the server's own API at
+`/mcp` serves agents with a shelf key, and MCP clients a user connects through OAuth. Connecting
+needs `APP_BASE_URL` to be an address an OAuth issuer may have: HTTPS, or plain HTTP to this machine.
+With any other the server starts with connecting off and says so in its log, and keys work as
+before. Each server, a replica too, connects clients itself: a connection made on one is unknown to
+another. Its tools call the server's own API at
 the first plain-HTTP address Kestrel is bound to (from `ASPNETCORE_URLS`, `--urls` or Kestrel's own
 settings), as bound: a server bound to a single interface's address calls itself there, and one on
 all interfaces, such as `http://+:5000`, at `127.0.0.1`. So the server must listen on plain HTTP

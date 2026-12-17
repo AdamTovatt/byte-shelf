@@ -1,10 +1,11 @@
 namespace ByteShelf.Server.Access.Models
 {
-    /// <summary>Whether a caller is a user or a key.</summary>
+    /// <summary>What kind of caller a request is: a user, a key, or a user's connection.</summary>
     public enum ShelfCallerKind
     {
         User = 0,
         Key = 1,
+        Connection = 2,
     }
 
     /// <summary>

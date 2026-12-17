@@ -43,6 +43,12 @@ export const queryKeys = {
     root: ['links'] as const,
     list: (shelf: string) => ['links', shelf] as const,
   },
+  // Not an invalidation resource: connections are each server's own and not in the change log, so this app's own
+  // changes refresh the list; a request to connect is read once, while its user decides.
+  connections: {
+    list: ['connections'] as const,
+    request: (requestId: string) => ['connections', 'request', requestId] as const,
+  },
   // Not an invalidation resource: replication state is not in the change log, so it is polled.
   replication: {
     status: ['replication', 'status'] as const,

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import toast from 'react-hot-toast';
 import { Button, ButtonGroup, Icon, PageLayout, iconMap, useTheme } from '../ui';
+import { ConnectedAppsSection } from '../components/ConnectedAppsSection';
 import { PasskeysSection } from '../components/PasskeysSection';
 import { PasswordInput } from '../components/PasswordInput';
 import { PluginsSection } from '../components/PluginsSection';
@@ -9,7 +10,7 @@ import { useChangeOwnPassword, useIsAdmin } from '../hooks/useUserQueries';
 import { useSubmit } from '../hooks/useSubmit';
 import { validateNewPassword } from '../lib/passwordValidation';
 
-/** The signed-in user's own settings: the theme, their password and their passkeys, and for an admin the server's plugins. Signing out is in the account menu. */
+/** The signed-in user's own settings: the theme, their password, their passkeys and their connected apps, and for an admin the server's plugins. Signing out is in the account menu. */
 export function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const isAdmin = useIsAdmin();
@@ -34,6 +35,7 @@ export function SettingsPage() {
 
       <ChangePasswordSection />
       <PasskeysSection />
+      <ConnectedAppsSection />
       {isAdmin && <PluginsSection />}
     </PageLayout>
   );

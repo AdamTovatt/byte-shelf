@@ -12,9 +12,9 @@ happened, not which release it was).
 
 Release: `GET /api/version/release` returns the release the server runs, the csproj's `Version` that
 a release's tag must name (`ReleaseVersion.Of`, the assembly's informational version without the
-commit the build appends), with the same deploy id. It is open to any signed-in user or shelf key
-(`ShelfCallerPolicy`) and answers 401 otherwise. The release is not public because an anonymous
+commit the build appends), with the same deploy id. It is open to any signed-in user, shelf key or
+connection (`ShelfCallerPolicy`) and answers 401 otherwise. The release is not public because an anonymous
 caller who learned it could match the server against the known bugs of that release. `/mcp` names
-it in its instructions, since every caller there holds a key.
+it in its instructions, since every caller there holds a key or is a user's connection.
 
 Neither endpoint has a repository.

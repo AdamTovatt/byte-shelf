@@ -11,22 +11,22 @@ namespace ByteShelf.Server.Mcp
         /// <summary>The route the MCP endpoint answers at.</summary>
         public const string Route = "/mcp";
 
-        /// <summary>The policy <see cref="Route"/> requires: a shelf key, and nothing else.</summary>
+        /// <summary>The policy <see cref="Route"/> requires: a program (a shelf key or a connection), and nothing else.</summary>
         public const string McpCallerPolicy = "McpCaller";
 
         /// <summary>
-        /// The MCP tools over Streamable HTTP, statelessly, for shelf keys: the same tools as
-        /// <c>byteshelf --mcp</c>, acting through this server's own API with the caller's key.
+        /// The MCP tools over Streamable HTTP, statelessly, for programs: the same tools as
+        /// <c>byteshelf --mcp</c>, acting through this server's own API with the caller's credential.
         /// </summary>
         public static IServiceCollection AddMcpServices(this IServiceCollection services)
         {
             services.AddHttpContextAccessor();
             services.AddHttpClient(SelfApi.HttpClientName);
             services.AddSingleton<SelfApi>();
-            services.AddScoped<IShelfClientSource, CallerKeyClientSource>();
+            services.AddScoped<IShelfClientSource, CallerClientSource>();
 
             services.AddAuthorization(options => options.AddPolicy(McpCallerPolicy, policy => policy
-                .AddAuthenticationSchemes(ShelfKeyAuthentication.Scheme)
+                .AddAuthenticationSchemes(ProgramCallerAuthentication.Scheme)
                 .RequireAuthenticatedUser()));
 
             services.AddMcpServer()
@@ -41,7 +41,7 @@ namespace ByteShelf.Server.Mcp
         }
 
         /// <summary>
-        /// Maps <see cref="Route"/>, open to shelf keys only, and <c>/llms.txt</c>, open to anyone: what
+        /// Maps <see cref="Route"/>, open to programs only (shelf keys and connections), and <c>/llms.txt</c>, open to anyone: what
         /// an agent reads to learn how to use this server (Mcp/llms.txt, built in).
         /// </summary>
         public static void MapAgentEndpoints(this IEndpointRouteBuilder endpoints)

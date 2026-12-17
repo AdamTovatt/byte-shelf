@@ -10,6 +10,8 @@ details with what the server read from its contents (`FileDetailsDialog`: when a
 taken, the camera, a video's length, a PDF's title and pages) and the fields plugins declare, describes,
 shares by a link, moves, renames and deletes them, encrypts files and folders with a password, and restores them from the
 trash or previews or downloads a deleted file from it without restoring it (a replica's trash too).
+Everyone also approves apps (MCP clients) that ask to reach their shelves, and sees and disconnects them in
+Settings.
 Admins also create shelves and users, set quotas, give access from a shelf or from a user, make keys
 and give a key other shelves (a key row's Shelves control in shelf settings), and on the Replication
 page pair replicas, see how far behind each is, remove one, and promote a replica; their Settings list
@@ -32,7 +34,7 @@ folder's as it opens, or a viewer's. All close as the shelf or page they were sh
 
 ```bash
 npm ci
-npm run dev        # Vite on port 44903, forwarding /api, /plugins, /mcp, /llms.txt and /swagger to the server (ASPNETCORE_URLS, else :5190)
+npm run dev        # Vite on port 44903, forwarding /api, /plugins, /mcp, /oauth, /.well-known/oauth-*, /llms.txt and /swagger to the server (ASPNETCORE_URLS, else :5190)
 npm run lint
 npm test           # Vitest
 npm run test:e2e   # Playwright: builds the UI and the plugins its config names, adds e2e/albumPlugin, starts the server on a root of its own, runs e2e/
@@ -76,6 +78,15 @@ npm run codegen    # in a second terminal
   (`components/PasskeysSection.tsx`); a new one is named after the browser and device
   (`lib/deviceName.ts`). The ceremonies go through the browser's own WebAuthn JSON helpers
   (`lib/webauthn.ts`); a browser without them gets no passkeys.
+- **Connecting apps:** an MCP client that signs in through OAuth sends its user's browser to
+  `/connect?request=<id>` (`pages/ConnectPage.tsx`), outside the app's shell; someone not signed in signs in
+  first and is brought back (`afterSignIn` in `lib/routes.ts`, by router state, which no link can set). The
+  page shows what asks (the name it gives itself, as its own claim, the host it sends the browser back to, and
+  its ID) and the user's shelves, each offering up to what the user may do there (`permissionWithin` in
+  `lib/access.ts`), and approves or denies through the server's OAuth endpoints, then goes back to the app.
+  Those endpoints are the auth library's, outside the API description, so `services/connectionService.ts`
+  writes their types out, and a server test holds them to the server's answers. Settings lists the connected
+  apps, with the shelves each reaches, and disconnects one (`components/ConnectedAppsSection.tsx`).
 - **Files:** uploads up to 8 MiB go in one request, larger ones as a resumable upload in 8 MiB chunks
   (`services/uploadService.ts`), each body through XMLHttpRequest (`authorizedUpload` in `services/apiClient.ts`),
   which tells of its bytes as they go out. They go through one queue (`services/uploadQueue.ts`), which goes on

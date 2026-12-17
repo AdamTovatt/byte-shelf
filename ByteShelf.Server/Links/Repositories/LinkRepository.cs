@@ -20,14 +20,16 @@ namespace ByteShelf.Server.Links.Repositories
             link.description,
             link.created_by_user_id AS {nameof(LinkEntity.CreatedByUserId)},
             link.created_by_key_id AS {nameof(LinkEntity.CreatedByKeyId)},
+            link.created_by_connection_id AS {nameof(LinkEntity.CreatedByConnectionId)},
             link.created_at AS {nameof(LinkEntity.CreatedAt)},
             link.expires_at AS {nameof(LinkEntity.ExpiresAt)}";
 
-        // Matches every row when both are null, else the rows of the one maker given: a row names exactly
+        // Matches every row when all are null, else the rows of the one maker given: a row names exactly
         // one. Unqualified, for the DELETE too; no table it is joined with has these columns.
         private const string MadeByFilter = $@"
             (@{nameof(MakerFilter.MakerUserId)} IS NULL OR created_by_user_id = @{nameof(MakerFilter.MakerUserId)})
-            AND (@{nameof(MakerFilter.MakerKeyId)} IS NULL OR created_by_key_id = @{nameof(MakerFilter.MakerKeyId)})";
+            AND (@{nameof(MakerFilter.MakerKeyId)} IS NULL OR created_by_key_id = @{nameof(MakerFilter.MakerKeyId)})
+            AND (@{nameof(MakerFilter.MakerConnectionId)} IS NULL OR created_by_connection_id = @{nameof(MakerFilter.MakerConnectionId)})";
 
         public LinkRepository(DbDataSource dataSource, IDbSessionFactory sessionFactory)
             : base(dataSource, sessionFactory)
@@ -41,8 +43,8 @@ namespace ByteShelf.Server.Links.Repositories
             await UseSessionAsync(async (dbSession) =>
             {
                 string query = @"
-                    INSERT INTO shelf_link (id, shelf_id, kind, code_hash, opens, file_id, directory_id, path, overwrite, description, created_by_user_id, created_by_key_id, created_at, expires_at)
-                    VALUES (@Id, @ShelfId, @Kind, @CodeHash, @Opens, @FileId, @DirectoryId, @Path, @Overwrite, @Description, @CreatedByUserId, @CreatedByKeyId, @CreatedAt, @ExpiresAt)";
+                    INSERT INTO shelf_link (id, shelf_id, kind, code_hash, opens, file_id, directory_id, path, overwrite, description, created_by_user_id, created_by_key_id, created_by_connection_id, created_at, expires_at)
+                    VALUES (@Id, @ShelfId, @Kind, @CodeHash, @Opens, @FileId, @DirectoryId, @Path, @Overwrite, @Description, @CreatedByUserId, @CreatedByKeyId, @CreatedByConnectionId, @CreatedAt, @ExpiresAt)";
 
                 return await dbSession.Connection.ExecuteAsync(query, entity, transaction: dbSession.Transaction);
             }, session);
@@ -92,11 +94,12 @@ namespace ByteShelf.Server.Links.Repositories
                         WHERE d.parent_id IS NOT NULL
                     )
                     SELECT {SelectColumns},
-                        COALESCE(maker_user.display_name, maker_key.name) AS {nameof(LinkEntity.MakerName)},
+                        COALESCE(maker_user.display_name, maker_key.name, maker_connection.client_name) AS {nameof(LinkEntity.MakerName)},
                         live_entry.path AS {nameof(LinkEntity.LiveEntryPath)}
                     FROM shelf_link link
                     LEFT JOIN user_account maker_user ON maker_user.id = link.created_by_user_id
                     LEFT JOIN shelf_key maker_key ON maker_key.id = link.created_by_key_id
+                    LEFT JOIN connection maker_connection ON maker_connection.id = link.created_by_connection_id
                     LEFT JOIN entry_path live_entry ON live_entry.link_id = link.id
                         AND live_entry.directory_id = (SELECT id FROM directory WHERE shelf_id = @{nameof(shelfId)} AND parent_id IS NULL)
                     WHERE link.shelf_id = @{nameof(shelfId)} AND link.expires_at > @{nameof(now)} AND {MadeByFilter}
@@ -104,7 +107,7 @@ namespace ByteShelf.Server.Links.Repositories
 
                 MakerFilter filter = MakerFilter.For(madeBy);
                 IEnumerable<LinkEntity> entities = await dbSession.Connection.QueryAsync<LinkEntity>(
-                    query, new { shelfId, now, filter.MakerUserId, filter.MakerKeyId }, transaction: dbSession.Transaction);
+                    query, new { shelfId, now, filter.MakerUserId, filter.MakerKeyId, filter.MakerConnectionId }, transaction: dbSession.Transaction);
 
                 return (IReadOnlyList<ListedLink>)entities
                     .Select(entity => new ListedLink(entity.ToDomain(), entity.MakerName, entity.LiveEntryPath))
@@ -123,7 +126,7 @@ namespace ByteShelf.Server.Links.Repositories
 
                 MakerFilter filter = MakerFilter.For(madeBy);
                 return await dbSession.Connection.ExecuteAsync(
-                    query, new { id, shelfId, filter.MakerUserId, filter.MakerKeyId }, transaction: dbSession.Transaction) > 0;
+                    query, new { id, shelfId, filter.MakerUserId, filter.MakerKeyId, filter.MakerConnectionId }, transaction: dbSession.Transaction) > 0;
             }, session);
         }
 
@@ -138,14 +141,18 @@ namespace ByteShelf.Server.Links.Repositories
         }
 
         /// <summary><see cref="MadeByFilter"/>'s parameters: one maker's id in its column, or neither for every maker.</summary>
-        private sealed record MakerFilter(Guid? MakerUserId, Guid? MakerKeyId)
+        private sealed record MakerFilter(Guid? MakerUserId, Guid? MakerKeyId, Guid? MakerConnectionId)
         {
             public static MakerFilter For(ShelfCallerReference? madeBy)
             {
-                return new MakerFilter(
-                    madeBy is { Kind: ShelfCallerKind.User } ? madeBy.Id : null,
-                    madeBy is { Kind: ShelfCallerKind.Key } ? madeBy.Id : null);
+                return new MakerFilter(IdOf(madeBy, ShelfCallerKind.User), IdOf(madeBy, ShelfCallerKind.Key), IdOf(madeBy, ShelfCallerKind.Connection));
             }
+        }
+
+        /// <summary>The reference's id when it is of <paramref name="kind"/>, the value of that kind's maker column; else null.</summary>
+        private static Guid? IdOf(ShelfCallerReference? reference, ShelfCallerKind kind)
+        {
+            return reference?.Kind == kind ? reference.Id : null;
         }
 
         internal class LinkEntity
@@ -162,6 +169,7 @@ namespace ByteShelf.Server.Links.Repositories
             public string? Description { get; set; }
             public Guid? CreatedByUserId { get; set; }
             public Guid? CreatedByKeyId { get; set; }
+            public Guid? CreatedByConnectionId { get; set; }
             public DateTimeOffset CreatedAt { get; set; }
             public DateTimeOffset ExpiresAt { get; set; }
             public string MakerName { get; set; } = string.Empty;
@@ -182,8 +190,9 @@ namespace ByteShelf.Server.Links.Repositories
                     Path = stored.Target.Path,
                     Overwrite = stored.Target.Overwrite,
                     Description = stored.Target.Description,
-                    CreatedByUserId = link.CreatedBy.Kind == ShelfCallerKind.User ? link.CreatedBy.Id : null,
-                    CreatedByKeyId = link.CreatedBy.Kind == ShelfCallerKind.Key ? link.CreatedBy.Id : null,
+                    CreatedByUserId = IdOf(link.CreatedBy, ShelfCallerKind.User),
+                    CreatedByKeyId = IdOf(link.CreatedBy, ShelfCallerKind.Key),
+                    CreatedByConnectionId = IdOf(link.CreatedBy, ShelfCallerKind.Connection),
                     CreatedAt = link.CreatedAt,
                     ExpiresAt = link.ExpiresAt,
                 };
@@ -191,9 +200,10 @@ namespace ByteShelf.Server.Links.Repositories
 
             public StoredLink ToDomain()
             {
-                ShelfCallerReference createdBy = CreatedByUserId is Guid userId
-                    ? new ShelfCallerReference(ShelfCallerKind.User, userId)
-                    : new ShelfCallerReference(ShelfCallerKind.Key, CreatedByKeyId!.Value);
+                // The table's CHECK holds exactly one maker.
+                ShelfCallerReference createdBy = CreatedByUserId is Guid userId ? new ShelfCallerReference(ShelfCallerKind.User, userId)
+                    : CreatedByKeyId is Guid keyId ? new ShelfCallerReference(ShelfCallerKind.Key, keyId)
+                    : new ShelfCallerReference(ShelfCallerKind.Connection, CreatedByConnectionId!.Value);
 
                 LinkRecord link = new LinkRecord
                 {

@@ -631,7 +631,11 @@ namespace ByteShelf.Server.Tests.Mcp
 
             HttpResponseMessage response = await _host.AnonymousClient.SendAsync(request);
 
+            // invalid_token, as for any bearer token refused (RFC 6750), with where the resource's metadata is.
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            string challenge = Assert.Single(response.Headers.WwwAuthenticate).ToString();
+            Assert.Contains("error=\"invalid_token\"", challenge, StringComparison.Ordinal);
+            Assert.Contains("resource_metadata=", challenge, StringComparison.Ordinal);
         }
 
         [Fact]

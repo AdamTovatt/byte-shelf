@@ -31,7 +31,7 @@ namespace ByteShelf.Server.Storage.Controllers
 
         /// <summary>Every shelf the caller can use, with its usage and what the caller may do there, by name: all of them for an admin, the ones it holds a grant on for a user or a key.</summary>
         [HttpGet]
-        [Authorize(Policy = ShelfKeyAuthentication.ShelfCallerPolicy)]
+        [Authorize(Policy = ProgramCallerAuthentication.ShelfCallerPolicy)]
         [ProducesResponseType(typeof(IReadOnlyList<ShelfInfo>), 200)]
         public async Task<IActionResult> List()
         {

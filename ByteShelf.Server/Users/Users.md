@@ -35,18 +35,19 @@ server refuses. The HTTP client sends them unchecked and reports the server's an
 | `POST /api/auth/login` | anyone | Signs in with `username` (the email) and `password`; answers a 1-hour JWT and a refresh token. |
 | `POST /api/auth/refresh`, `/api/auth/logout` | anyone | Rotates a refresh token; ends a session. |
 | `GET /api/users/me` | signed in | The signed-in user. |
-| `PUT /api/users/me/password` | signed in | Changes the password and ends the user's other sessions; the one making the change carries on. A wrong current one is 401 `invalid_credentials` without a `WWW-Authenticate` challenge, which tells a client its token is fine and must not be renewed and resent. |
+| `PUT /api/users/me/password` | signed in | Changes the password and ends the user's other sessions and their connected apps; the one making the change carries on. A wrong current one is 401 `invalid_credentials` without a `WWW-Authenticate` challenge, which tells a client its token is fine and must not be renewed and resent. |
 | `GET /api/users` | admin | Every user. |
 | `POST /api/users` | admin | Creates a user. |
 | `PUT /api/users/{id}/roles` | admin | Replaces a user's roles; 409 for the last admin. |
-| `DELETE /api/users/{id}` | admin | Deletes a user with their logins, passkeys, reset tokens, shelf access and sessions; 409 for the last admin. The access token they still hold is refused from then on. |
+| `DELETE /api/users/{id}` | admin | Deletes a user with their logins, passkeys, reset tokens, shelf access, connections and sessions; 409 for the last admin. The access token they still hold is refused from then on, and so are their connections'. |
 | `GET /api/users/me/passkeys` | signed in | The user's passkeys (name, added, last used here), whether passkeys are on, and whether one can be added here (not on a replica). |
 | `POST /api/users/me/passkeys/ceremony` | signed in | Begins adding a passkey with the user's `currentPassword`; a wrong one is 401 `invalid_credentials` without a challenge, as for `PUT /api/users/me/password`. 404 while passkeys are off. |
 | `POST /api/users/me/passkeys` | signed in | Finishes adding a passkey; 400 for a bad name, a ceremony that is not open, or a passkey that does not verify; 409 for one already added. |
 | `PUT /api/users/me/passkeys/{id}/name`, `DELETE /api/users/me/passkeys/{id}` | signed in | Renames or removes one of the user's passkeys; 400 for a bad name, 404 for anyone else's. |
+| `GET /api/users/me/connections`, `DELETE /api/users/me/connections/{id}` | signed in | Lists the user's connected apps, or ends one ([Connections](../Connections/Connections.md#connected-apps-connectionscontroller-connectionservice)). |
 | `POST /api/auth/passkey/ceremony`, `POST /api/auth/passkey` | anyone | Begins and finishes signing in with a passkey; answers what `/api/auth/login` answers, or 401. 404 while passkeys are off; 400 for a credential that is not an assertion. |
 | `POST /api/password-reset/request` | anyone | Queues a reset link; 204 whether or not the email has an account. |
-| `POST /api/password-reset/complete` | anyone | Sets a new password with a link's token and ends every session; 400 for a bad token. |
+| `POST /api/password-reset/complete` | anyone | Sets a new password with a link's token and ends every session and connected app; 400 for a bad token. |
 
 ## Sign-in
 
@@ -69,6 +70,8 @@ ends at its next refresh. A passkey session is stamped with the password too, so
 reset ends it as well, and it also names its passkey: once the passkey is gone, the session's refresh
 and every request with its access token are refused (`CurrentRolesRefreshResolver`,
 `CurrentUserTokenValidation`), so removing a passkey ends the sessions signed in with it at once.
+A connected app records the stamp of the session that approved it, so a password change or reset ends
+it too, its access token at once ([Connections](../Connections/Connections.md#a-connection-as-a-caller)).
 
 A reset, by a link or by the server's `--reset-password`, also refuses at once every access token the
 user holds: it sets the user's `sessions_ended_at`, and `CurrentUserTokenValidation` refuses a token

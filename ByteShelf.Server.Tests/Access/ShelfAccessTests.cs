@@ -13,7 +13,7 @@ namespace ByteShelf.Server.Tests.Access
     public class ShelfAccessTests
     {
         private static readonly Shelf Shelf = new Shelf { Id = Guid.NewGuid(), Name = "docs", CreatedAt = TestInstants.Now, UpdatedAt = TestInstants.Now };
-        private static readonly ShelfCaller Starter = ShelfCaller.ForKey(new ShelfKey { Id = Guid.NewGuid(), Name = "job", SecretSha256 = new string('0', 64), CreatedAt = TestInstants.Now });
+        private static readonly KeyCaller Starter = ShelfCaller.ForKey(new ShelfKey { Id = Guid.NewGuid(), Name = "job", SecretSha256 = new string('0', 64), CreatedAt = TestInstants.Now });
 
         private static readonly StoreAtPath NewFile = new StoreAtPath("/a.txt", Overwrite: false, Description: null);
         private static readonly StoreAtPath Overwrite = new StoreAtPath("/a.txt", Overwrite: true, Description: null);

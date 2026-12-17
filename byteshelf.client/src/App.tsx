@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { DialogHost } from './contexts/DialogHost';
@@ -14,6 +14,7 @@ import { UsersPage } from './pages/UsersPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { ReplicationPage } from './pages/ReplicationPage';
 import { SharePage } from './pages/SharePage';
+import { ConnectPage } from './pages/ConnectPage';
 import { CleanupBoundary } from './components/CleanupBoundary';
 import { NewVersionBanner } from './components/NewVersionBanner';
 import { StartupToast } from './components/StartupToast';
@@ -21,7 +22,7 @@ import { AppShell } from './components/layout/AppShell';
 import { useInvalidationStream } from './hooks/useInvalidationStream';
 import { useLoadPlugins } from './hooks/usePluginHost';
 import { SHELF_ROUTE_PATTERNS } from './lib/shelfPaths';
-import { ROUTES } from './lib/routes';
+import { ROUTES, type SignInReturn } from './lib/routes';
 import { KnownRole } from './components/KnownRole';
 
 function ProtectedRoute() {
@@ -33,7 +34,7 @@ function ProtectedRoute() {
   useLoadPlugins(isAuthenticated);
 
   if (!isAuthenticated) {
-    return <Navigate to={ROUTES.LOGIN} replace />;
+    return <SignInFirst />;
   }
 
   return (
@@ -53,6 +54,22 @@ function AdminRoute() {
   return <KnownRole>{(isAdmin) => (isAdmin ? <Outlet /> : <Navigate to={ROUTES.HOME} replace />)}</KnownRole>;
 }
 
+/**
+ * The consent page, signed in but outside the app's shell: someone not signed in signs in first and comes back to it,
+ * the request to connect still in its address.
+ */
+function ConnectRoute() {
+  const { isAuthenticated } = useAuth();
+  return isAuthenticated ? <ConnectPage /> : <SignInFirst />;
+}
+
+/** Sends someone not signed in to the sign-in page, and back to the page they asked for once signed in. */
+function SignInFirst() {
+  const location = useLocation();
+  const state: SignInReturn = { returnTo: `${location.pathname}${location.search}` };
+  return <Navigate to={ROUTES.LOGIN} replace state={state} />;
+}
+
 function AppRoutes() {
   const { isAuthenticated } = useAuth();
 
@@ -63,6 +80,7 @@ function AppRoutes() {
       <Route path={ROUTES.RESET_PASSWORD} element={<ResetPasswordPage />} />
       {/* Anyone's who holds the link, signed in or not, and nothing of the signed-in app's around it. */}
       <Route path={ROUTES.SHARE} element={<SharePage />} />
+      <Route path={ROUTES.CONNECT} element={<ConnectRoute />} />
       <Route element={<ProtectedRoute />}>
         <Route path={ROUTES.HOME} element={<ShelvesPage />} />
         <Route path={SHELF_ROUTE_PATTERNS.shelf} element={<ShelfPage />} />

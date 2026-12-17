@@ -133,6 +133,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/me/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ConnectedApp"][];
+                        "application/json": components["schemas"]["ConnectedApp"][];
+                        "text/json": components["schemas"]["ConnectedApp"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/me/connections/{connectionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    connectionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorResponse"];
+                        "application/json": components["schemas"]["ErrorResponse"];
+                        "text/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/shelves/{shelf}/files/derived": {
         parameters: {
             query?: never;
@@ -6022,6 +6105,21 @@ export interface components {
             token: string;
             newPassword: string;
         };
+        ConnectedApp: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            clientId: string;
+            /** Format: date-time */
+            approvedAt: string;
+            /** Format: date-time */
+            lastUsedAt: string;
+            shelves: components["schemas"]["ConnectedAppShelf"][];
+        };
+        ConnectedAppShelf: {
+            shelf: string;
+            permission: components["schemas"]["ShelfPermission"];
+        };
         CreateDirectoryRequest: {
             path: string;
         };
@@ -6155,7 +6253,7 @@ export interface components {
             isCaller: boolean;
         };
         /** @enum {string} */
-        LinkMakerKind: "user" | "key";
+        LinkMakerKind: "user" | "key" | "connection";
         ListedDirectory: {
             directory: components["schemas"]["ShelfDirectory"];
             /** Format: int64 */

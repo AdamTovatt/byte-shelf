@@ -52,8 +52,19 @@ namespace ByteShelf.Server.Users.Services
         /// <summary>Whether <paramref name="storedClaims"/> were stored for <paramref name="credential"/>; never for claims without a stamp.</summary>
         public static bool Matches(IEnumerable<Claim> storedClaims, string credential)
         {
-            string? stamp = storedClaims.FirstOrDefault(claim => claim.Type == ClaimType)?.Value;
+            return Matches(StampOf(storedClaims), credential);
+        }
+
+        /// <summary>Whether <paramref name="stamp"/> is <paramref name="credential"/>'s; never for no stamp.</summary>
+        public static bool Matches(string? stamp, string credential)
+        {
             return string.Equals(stamp, Of(credential), StringComparison.Ordinal);
+        }
+
+        /// <summary>The stamp <paramref name="claims"/> carry; null when they carry none.</summary>
+        public static string? StampOf(IEnumerable<Claim> claims)
+        {
+            return claims.FirstOrDefault(claim => claim.Type == ClaimType)?.Value;
         }
 
         /// <summary>The passkey <paramref name="claims"/> say the session was signed in with; null for a password session.</summary>
@@ -73,7 +84,8 @@ namespace ByteShelf.Server.Users.Services
             return PasskeyOf(claims) is Guid passkeyId && !await passkeys.ExistsAsync(userId, passkeyId);
         }
 
-        private static string Of(string credential)
+        /// <summary>The stamp of <paramref name="credential"/>, a stored password hash.</summary>
+        public static string Of(string credential)
         {
             return SecretHash.Sha256Hex(credential);
         }

@@ -83,10 +83,18 @@ dotnet run --project ByteShelf.Cli -- shelves
 
 ## For agents
 
-- **MCP on the server**: `https://<server>/mcp`, Streamable HTTP, with a shelf key as the bearer
-  token. It names the key's shelves and offers only the tools their permissions allow
-  ([Mcp](ByteShelf.Server/Mcp/Mcp.md)). For example, `claude mcp add --transport http byteshelf
-  https://files.example.com/mcp --header "Authorization: Bearer bsk_..."`.
+- **MCP on the server**: `https://<server>/mcp`, Streamable HTTP. It names the shelves the client
+  reaches and offers only the tools its permissions there allow ([Mcp](ByteShelf.Server/Mcp/Mcp.md)).
+  A client connects one of two ways:
+  - **By signing in**: give it the address alone, for example `claude mcp add --transport http
+    byteshelf https://files.example.com/mcp`. It sends you to the server to sign in, pick the shelves
+    it may reach and what it may do on each, and approve it; it then acts as you there, never with
+    more than you may do, and renews its own tokens. Settings lists the apps connected this way and
+    disconnects them ([Connections](ByteShelf.Server/Connections/Connections.md)). This needs the
+    server's `APP_BASE_URL` to be HTTPS, or plain HTTP to its own machine
+    ([DEPLOYMENT.md](DEPLOYMENT.md#mcp)).
+  - **With a shelf key** as the bearer token, for a program no one signs in for: `claude mcp add
+    --transport http byteshelf https://files.example.com/mcp --header "Authorization: Bearer bsk_..."`.
 - **MCP on the agent's machine**: `byteshelf --mcp`, the same tools over stdio, plus local files and
   folders ([the CLI](ByteShelf.Cli/README.md)).
 - **`/llms.txt`** on every server says what ByteShelf is and how to reach it.
@@ -103,7 +111,7 @@ dotnet run --project ByteShelf.Cli -- shelves
   [Jobs](ByteShelf.Server/Jobs/Jobs.md), [Email](ByteShelf.Server/Email/Email.md),
   [Invalidation](ByteShelf.Server/Invalidation/Invalidation.md), [Version](ByteShelf.Server/Version/Version.md),
   [Replication](ByteShelf.Server/Replication/Replication.md), [Backup](ByteShelf.Server/Backup/Backup.md),
-  [Mcp](ByteShelf.Server/Mcp/Mcp.md), [Metadata](ByteShelf.Server/Metadata/Metadata.md),
+  [Mcp](ByteShelf.Server/Mcp/Mcp.md), [Connections](ByteShelf.Server/Connections/Connections.md), [Metadata](ByteShelf.Server/Metadata/Metadata.md),
   [Plugins](ByteShelf.Server/Plugins/Plugins.md),
   [Plugins' processes](ByteShelf.Server/Plugins/Processes/Processes.md), [Derived files](ByteShelf.Server/Derived/Derived.md).
 - [ByteShelfCommon](ByteShelfCommon/README.md), [ByteShelfClient](ByteShelfClient/README.md),

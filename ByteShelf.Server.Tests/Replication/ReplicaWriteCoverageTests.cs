@@ -33,6 +33,15 @@ namespace ByteShelf.Server.Tests.Replication
             "POST api/auth/passkey/ceremony",
             "POST api/auth/passkey",
 
+            // Connecting an MCP client through OAuth, and ending a connection: connections and the authorization
+            // server's rows are each server's own, which replication never carries, as its links are.
+            "POST oauth/register",
+            "POST oauth/token",
+            "POST oauth/revoke",
+            "POST oauth/authorize/requests/{request}/approve",
+            "POST oauth/authorize/requests/{request}/deny",
+            "DELETE api/users/me/connections/{connectionId:guid}",
+
             // The MCP tools write through the server's own API, which the filter guards.
             "POST mcp/",
 

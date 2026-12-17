@@ -12,19 +12,21 @@ namespace ByteShelf.Server.Access
         private static readonly object AccessItem = new object();
 
         /// <summary>
-        /// The key the request presented, or else the signed-in user. A request that presents a key
-        /// which did not authenticate is refused even when it also carries a user's token, so a bad key
-        /// never silently acts as someone else.
+        /// The program the request was authenticated as (a key or a connection), or else the signed-in
+        /// user. A request that presents a key which did not authenticate is refused even when it also
+        /// carries a user's token, so a bad key never silently acts as someone else.
         /// </summary>
         /// <exception cref="AuthenticatedUserException">There is no valid caller.</exception>
         public static ShelfCaller GetShelfCaller(this HttpContext httpContext)
         {
-            if (ShelfKeyAuthenticationHandler.PresentsKey(httpContext))
+            if (ProgramCallerAuthenticationHandler.GetCaller(httpContext) is ShelfCaller program)
             {
-                ShelfKey key = ShelfKeyAuthenticationHandler.GetKey(httpContext)
-                    ?? throw new AuthenticatedUserException($"The {ShelfKeys.HeaderName} header does not hold a valid shelf key.");
+                return program;
+            }
 
-                return ShelfCaller.ForKey(key);
+            if (ProgramCallerAuthenticationHandler.PresentsKey(httpContext))
+            {
+                throw new AuthenticatedUserException($"The {ShelfKeys.HeaderName} header does not hold a valid shelf key.");
             }
 
             return ShelfCaller.ForUser(httpContext.GetUserGuid(), httpContext.User.IsInRole(UserRoles.Admin));
