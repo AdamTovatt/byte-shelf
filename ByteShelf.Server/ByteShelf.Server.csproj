@@ -17,7 +17,7 @@
 
 **Security**
 
-- EasyReasy.Auth 5.22.0 pins Microsoft.Bcl.Cryptography 10.0.16 for CVE-2026-128145. The fix also needs a .NET runtime of 10.0.16 or later where the server runs.
+- EasyReasy.Auth 5.22.0 pins Microsoft.Bcl.Cryptography 10.0.16 for CVE-2026-128145. The release's self-contained builds carry .NET runtime 10.0.16, which has the rest of the fix, so the host needs no .NET of its own.
     </PackageReleaseNotes>
     <SpaRoot>..\byteshelf.client</SpaRoot>
     <SpaProxyLaunchCommand>npm run dev</SpaProxyLaunchCommand>
