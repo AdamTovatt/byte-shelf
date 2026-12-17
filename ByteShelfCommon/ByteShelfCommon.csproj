@@ -17,12 +17,12 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Description>Shared contract of ByteShelf, a self-hosted file store: the request and response types the server and ByteShelfClient exchange, path rules, and source-generated JSON.</Description>
     <Copyright>MIT</Copyright>
-    <Version>5.0.0</Version>
+    <Version>6.0.0</Version>
     <!-- Major and minor alone: a server loads a plugin built against an earlier or the same one (ByteShelf.Server/Plugins/Plugins.md), and a patch adds nothing it could miss. -->
     <AssemblyVersion>$([System.Version]::Parse('$(Version)').ToString(2)).0.0</AssemblyVersion>
     <!-- The whole version, patch included, which the file version would otherwise take from the assembly version. -->
     <FileVersion>$([System.Version]::Parse('$(Version)').ToString(3)).0</FileVersion>
-    <PackageReleaseNotes>Breaking: DownloadLink is replaced by ShareLink, a link to a file or a folder that says which (Entry, SharedEntryKind) and what it opens as (Opens, ShareOpens: Page or File), with the same lifetime bounds. ShelfLink is abstract, a ShareLinkListing (Entry, EntryId, Opens, Path) or an UploadLinkListing (Path, Overwrite, Description), told apart by kind in JSON (share or upload), and ShelfLinkKind is gone. These are the links of a ByteShelf server 4.0.0 or later, and a plugin built against this version loads only there. See https://github.com/AdamTovatt/byte-shelf/blob/client-v$(Version)/ByteShelfCommon/README.md</PackageReleaseNotes>
+    <PackageReleaseNotes>Released as a pair with ByteShelfClient 6.0.0, whose interface changed. Nothing in this package that existed before has changed. New: file reactions, with FileReaction and FileReactions, SetReactionsRequest, ReactionChange and ReactionResult to give or take them back, ShelfFile.Reactions (each kind's count, and whether the caller gave it), GivenReaction and ReactorKind for who gave them, and Reaction and MyReaction for search. LinkMakerKind gains Connection, for links an app connected through OAuth made. These need a ByteShelf server 4.1.0 or later, and a plugin built against this version loads only there. See https://github.com/AdamTovatt/byte-shelf/blob/client-v$(Version)/ByteShelfCommon/README.md</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

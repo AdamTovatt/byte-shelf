@@ -18,8 +18,8 @@
     <PackageTags>storage, api, client, byteshelf, byte shelf, file storage</PackageTags>
     <Description>Client for ByteShelf, a self-hosted file store: an interface over shelves, files and directories, an HTTP implementation, and an in-memory one for tests.</Description>
     <Copyright>MIT</Copyright>
-    <Version>5.0.0</Version>
-    <PackageReleaseNotes>Breaking: built on ByteShelfCommon 5.0.0, where DownloadLink is ShareLink and ShelfLink is a ShareLinkListing or an UploadLinkListing. IShelfClient.CreateDownloadLinkAsync is CreateShareLinkAsync(entry, opens, lifetime), which shares a file or a folder: a file's link opens as its contents unless ShareOpens.Page asks for a page that shows it, and a folder's as a page to browse it, encrypted files and folders left out. An implementation of its own must follow; the HTTP and in-memory clients have it. CreateShareLinkAsync and GetLinksAsync need a ByteShelf server 4.0.0 or later; the rest works with 3.0.0 or later. See https://github.com/AdamTovatt/byte-shelf/blob/client-v$(Version)/ByteShelfClient/README.md</PackageReleaseNotes>
+    <Version>6.0.0</Version>
+    <PackageReleaseNotes>Breaking: IShelfClient gains SetReactionsAsync, which gives files the caller's reactions or takes them back, and GetReactionsAsync, which lists who gave a file's reactions. An implementation of its own must add both; the HTTP and in-memory clients have them. New: built on ByteShelfCommon 6.0.0, with file reactions on ShelfFile and reaction filters in search, and BearerTokenCredentials, to call with an access token from an app connected through OAuth. Reactions need a ByteShelf server 4.1.0 or later; the rest works with 4.0.0 or later. See https://github.com/AdamTovatt/byte-shelf/blob/client-v$(Version)/ByteShelfClient/README.md</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

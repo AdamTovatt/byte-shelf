@@ -2,12 +2,22 @@
 
   <PropertyGroup>
     <AssemblyName>ByteShelf.Server</AssemblyName>
-    <Version>4.0.1</Version>
+    <Version>4.1.0</Version>
     <!-- The GitHub release's notes (release-server.yml), above the list of pull requests it generates. -->
     <PackageReleaseNotes>
-**Fixed**
+**Upgrading**
 
-- A shared folder's page steps between its files in the preview as a shelf's preview does: the arrow keys, the previous and next buttons and a swipe left or right go through the files a viewer shows, and the next one loads ahead. A file no viewer shows opens in a new tab instead of the preview.
+- Migrations v0019 to v0021 run when the server starts. v0021 records, on each existing change log entry for a file's own rows, which file it belongs to. Upgrade a replica with its primary, as always.
+- Reactions need the CLI 4.1.0 and ByteShelfClient 6.0.0. Older versions keep working for everything else.
+
+**New**
+
+- Reactions: give files any of six reactions (Love, Good, Bad, Funny, To look at, Done), at most one of each kind per person. The web UI shows them as chips on files and in a file's details, with a picker in the file menu and a search filter for anyone's or only your own. The API, the CLI (`react`, `unreact`, `find --reaction`, `find --my-reaction`) and MCP (`react` and reaction filters on search) have them too. Reacting needs only read access and does not change a file's modified time.
+- Connected apps: an MCP client such as Claude can connect to `/mcp` by signing in through the browser (OAuth 2.1, as the MCP authorization spec of 2026-07-28 describes) instead of with a shelf key. The person approving picks the shelves it reaches and the most it may do on each. It never gets more than they have, and an admin's connection never administers. Settings lists connected apps, to disconnect them, and changing the password disconnects them all. Shelf keys work as before.
+
+**Security**
+
+- EasyReasy.Auth 5.22.0 pins Microsoft.Bcl.Cryptography 10.0.16 for CVE-2026-128145. The fix also needs a .NET runtime of 10.0.16 or later where the server runs.
     </PackageReleaseNotes>
     <SpaRoot>..\byteshelf.client</SpaRoot>
     <SpaProxyLaunchCommand>npm run dev</SpaProxyLaunchCommand>

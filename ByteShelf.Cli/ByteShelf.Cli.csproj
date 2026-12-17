@@ -20,10 +20,10 @@
     <!-- Every format, parse and compare the CLI makes is invariant or ordinal, so it needs no ICU: a
          self-contained build then starts on a Linux machine without libicu. -->
     <InvariantGlobalization>true</InvariantGlobalization>
-    <Version>4.0.1</Version>
+    <Version>4.1.0</Version>
     <!-- The release notes on nuget.org, and the GitHub release's notes (release-cli.yml), which GitHub renders as
          Markdown: a placeholder such as `<key-id>` goes in backticks, or it is taken as an HTML tag and dropped. -->
-    <PackageReleaseNotes>New: each version is also a GitHub release with a self-contained build for Linux x64, Linux arm64 and macOS arm64, which needs no .NET: updaemon 1.2 or later installs it with `updaemon install byteshelf-cli --from github:AdamTovatt/byte-shelf@cli-v` and keeps it updated. Changed: the CLI no longer needs ICU, so it starts on a Linux machine without libicu. The commands and the MCP tools are those of 4.0.0. See https://github.com/AdamTovatt/byte-shelf/blob/cli-v$(Version)/ByteShelf.Cli/README.md</PackageReleaseNotes>
+    <PackageReleaseNotes>New: file reactions. `react` gives files your reaction (`love`, `good`, `bad`, `funny`, `toLookAt` or `done`) and `unreact` takes it back. `find --reaction` finds the files anyone gave a reaction, `find --my-reaction` those you did, and `ls` and `stat` show a file's reactions. The MCP server's `react` tool and its search filters do the same. Reactions need a ByteShelf server 4.1.0 or later; everything else works as in 4.0.1. See https://github.com/AdamTovatt/byte-shelf/blob/cli-v$(Version)/ByteShelf.Cli/README.md</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>
