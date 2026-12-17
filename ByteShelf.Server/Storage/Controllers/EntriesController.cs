@@ -57,7 +57,7 @@ namespace ByteShelf.Server.Storage.Controllers
         public async Task<IActionResult> List([FromQuery] string? path, [FromQuery] Guid? id)
         {
             EntryReference reference = path == null && id == null ? EntryReference.ForPath(ShelfPath.Root) : EntryReference.From(path, id);
-            return Ok(await _directoryService.ListAsync(Shelf, reference));
+            return Ok(await _directoryService.ListAsync(Access, reference));
         }
 
         /// <summary>
@@ -71,7 +71,7 @@ namespace ByteShelf.Server.Storage.Controllers
         [ProducesResponseType(typeof(ErrorResponse), 404)]
         public async Task<IActionResult> ListTree([FromQuery] TreeQuery query)
         {
-            return Ok(await _directoryService.ListTreeAsync(Shelf, query));
+            return Ok(await _directoryService.ListTreeAsync(Access, query));
         }
 
         /// <summary>A file's record.</summary>
@@ -81,7 +81,7 @@ namespace ByteShelf.Server.Storage.Controllers
         [ProducesResponseType(typeof(ErrorResponse), 404)]
         public async Task<IActionResult> GetFile([FromQuery] string? path, [FromQuery] Guid? id)
         {
-            return Ok(await _fileService.GetFileAsync(Shelf, EntryReference.From(path, id)));
+            return Ok(await _fileService.GetFileAsync(Access, EntryReference.From(path, id)));
         }
 
         /// <summary>What a file's contents say about it, as read in the background after it was stored, and what installed plugins keep about it.</summary>
@@ -187,7 +187,7 @@ namespace ByteShelf.Server.Storage.Controllers
         [ProducesResponseType(typeof(ErrorResponse), 404)]
         public async Task<IActionResult> Search([FromQuery] FileSearch search)
         {
-            return Ok(await _fileService.SearchAsync(Shelf, search));
+            return Ok(await _fileService.SearchAsync(Access, search));
         }
 
         /// <summary>
@@ -203,7 +203,7 @@ namespace ByteShelf.Server.Storage.Controllers
         [ProducesResponseType(typeof(ErrorResponse), 404)]
         public async Task<IActionResult> FindDuplicates([FromQuery] DuplicateSearch search)
         {
-            return Ok(await _fileService.FindDuplicatesAsync(Shelf, search));
+            return Ok(await _fileService.FindDuplicatesAsync(Access, search));
         }
 
         /// <summary>
@@ -269,7 +269,7 @@ namespace ByteShelf.Server.Storage.Controllers
             // The request's body is the contents, so it carries no description.
             StartUploadRequest request = SingleUpload.Of(
                 Request, path, overwrite, description: null, encrypted, "A single upload needs Content-Length. Send content of unknown length as a resumable upload.");
-            return Ok(await _uploadService.StoreAsync(Shelf, request, Access.Caller.Id, Request.Body, cancellationToken));
+            return Ok(await _uploadService.StoreAsync(Shelf, request, Access.Caller.Reference, Request.Body, cancellationToken));
         }
 
         /// <summary>
@@ -294,7 +294,7 @@ namespace ByteShelf.Server.Storage.Controllers
         {
             long length = SingleUpload.LengthOf(Request, "A single swap needs Content-Length. Send content of unknown length as a resumable swap.");
             StartContentSwapRequest request = new StartContentSwapRequest { FileId = id, Sha256 = sha256, SizeBytes = length, Encrypted = encrypted };
-            return Ok(await _uploadService.SwapAsync(Shelf, request, Access.Caller.Id, Request.Body, cancellationToken));
+            return Ok(await _uploadService.SwapAsync(Shelf, request, Access.Caller.Reference, Request.Body, cancellationToken));
         }
     }
 }

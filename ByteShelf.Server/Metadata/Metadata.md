@@ -202,7 +202,7 @@ Uploads never wait for them. Contents that vanish between being listed and read 
 ## Replicas
 
 Rows are change-log entities, each named by an id made from what it is about (`ObjectMetadata.IdFor`, the
-first 128 bits of the SHA-256; `PluginMetadataId` for plugins' documents), so no two rows on any server are
+first 128 bits of the SHA-256; `StableEntityId` for plugins' documents), so no two rows on any server are
 about the same, and reach replicas through the log and whole copies like any other
 ([Replication](../Replication/Replication.md)). A replica never reads: its
 jobs do nothing while it follows a primary, and start reading once it is promoted.

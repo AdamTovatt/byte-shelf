@@ -21,9 +21,6 @@ namespace ByteShelf.Server.Access.Repositories
 
         Task InsertAsync(ShelfKey key, IDbSession session);
 
-        /// <summary>Deletes the key when it holds no grant any more. True when it was deleted.</summary>
-        Task<bool> DeleteIfUngrantedAsync(Guid id, DateTimeOffset deletedAt, IDbSession session);
-
         /// <summary>Writes a key by id as a primary's change log holds it, logged as <paramref name="action"/>.</summary>
         Task UpsertReplicatedAsync(ShelfKey key, string action, DateTimeOffset at, IDbSession session);
 

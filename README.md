@@ -112,6 +112,7 @@ dotnet run --project ByteShelf.Cli -- shelves
   [Invalidation](ByteShelf.Server/Invalidation/Invalidation.md), [Version](ByteShelf.Server/Version/Version.md),
   [Replication](ByteShelf.Server/Replication/Replication.md), [Backup](ByteShelf.Server/Backup/Backup.md),
   [Mcp](ByteShelf.Server/Mcp/Mcp.md), [Connections](ByteShelf.Server/Connections/Connections.md), [Metadata](ByteShelf.Server/Metadata/Metadata.md),
+  [Reactions](ByteShelf.Server/Reactions/Reactions.md),
   [Plugins](ByteShelf.Server/Plugins/Plugins.md),
   [Plugins' processes](ByteShelf.Server/Plugins/Processes/Processes.md), [Derived files](ByteShelf.Server/Derived/Derived.md).
 - [ByteShelfCommon](ByteShelfCommon/README.md), [ByteShelfClient](ByteShelfClient/README.md),

@@ -52,6 +52,7 @@ it('promises plugins this of a file, and changing what a release holds of it, bu
       "name: string",
       "path: string",
       "pluginFields?: { [key: string]: { [key: string]: { readonly text?: string | null | undefined; readonly number?: number | null | undefined; readonly date?: string | null | undefined; readonly flag?: boolean | null | undefined; }; }; } | null | undefined",
+      "reactions?: { reaction: "love" | "good" | "bad" | "funny" | "toLookAt" | "done"; count: number; mine: boolean; }[] | null | undefined",
       "sha256: string",
       "shelfId: string",
       "sizeBytes: number",

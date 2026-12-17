@@ -16,6 +16,9 @@ namespace ByteShelf.Server.Access
             services.AddScoped<IShelfKeyRepository, ShelfKeyRepository>();
             services.AddScoped<IShelfKeyGrantRepository, ShelfKeyGrantRepository>();
             services.AddScoped<IConnectionRepository, ConnectionRepository>();
+            services.AddScoped<ICallerOwnedRows>(provider => provider.GetRequiredService<IShelfGrantRepository>());
+            services.AddScoped<ICallerOwnedRows>(provider => provider.GetRequiredService<IShelfKeyGrantRepository>());
+            services.AddScoped<CallerOwnedTables>();
             services.AddScoped<IShelfGrantService, ShelfGrantService>();
             services.AddScoped<IShelfKeyService, ShelfKeyService>();
             services.AddScoped<IShelfAccessResolver, ShelfAccessResolver>();

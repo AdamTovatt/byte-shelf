@@ -35,6 +35,8 @@ interface EntryRowParts {
   onPrefetch?: () => void;
   /** What is said of it at the end of its main part, as a file's size; nothing when null. */
   facts: ReactNode;
+  /** Controls of its own between its main part and its actions, as a file's reactions; none when not given. */
+  reactions?: ReactNode;
   /** Its actions after its main part: a menu of them, or a button. */
   actions: ReactNode;
 }
@@ -48,9 +50,9 @@ type EntryRowProps = EntryRowParts & EntryRowOpening;
 
 /**
  * One row of a listing, wherever it lists from: a file's thumbnail or a folder's icon, its name, whether it is
- * encrypted, what is said of it, and its actions, which its listing gives.
+ * encrypted, what is said of it, its reactions, and its actions, which its listing gives.
  */
-export function EntryRow({ source, entry, label, selection, opensIn = 'preview', type = null, onOpen, href, onPrefetch, facts, actions }: EntryRowProps) {
+export function EntryRow({ source, entry, label, selection, opensIn = 'preview', type = null, onOpen, href, onPrefetch, facts, reactions, actions }: EntryRowProps) {
   const isFile = entry.kind === 'file';
   const name = entry.value.name;
   const selected = selection?.selected ?? false;
@@ -105,6 +107,7 @@ export function EntryRow({ source, entry, label, selection, opensIn = 'preview',
           {main}
         </button>
       )}
+      {reactions}
       {actions}
     </div>
   );

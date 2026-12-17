@@ -234,12 +234,13 @@ describe('the shelf page\'s rows', () => {
   }
 
   /** Opens the search options and flips the filter labelled `label`; answers its row. */
+  /** Turns a search filter on or off by its text, or by its name for a reaction's, such as "Reaction Funny". */
   async function toggleFilter(label: string): Promise<HTMLButtonElement> {
     if (!document.querySelector('[role="group"][aria-label="Search options"]')) {
       click(container.querySelector('button[aria-label="Search options"]')!);
     }
     const toggle = await vi.waitFor(() => {
-      const found = Array.from(document.querySelectorAll<HTMLButtonElement>('[aria-label="Search options"] button')).find((button) => button.textContent === label);
+      const found = Array.from(document.querySelectorAll<HTMLButtonElement>('[aria-label="Search options"] button')).find((button) => button.textContent === label || button.getAttribute('aria-label') === label);
       expect(found).toBeDefined();
       return found!;
     });
@@ -351,6 +352,12 @@ describe('the shelf page\'s rows', () => {
     [['Duplicates only'], 'notes', 'No files here or below with “notes” in their name, description, title or camera have the same contents.'],
     [['Duplicates only', 'No description'], '', 'No two files here or below without a description have the same contents.'],
     [['Duplicates only', 'No description'], 'notes', 'No files here or below without a description with “notes” in their name, title or camera have the same contents.'],
+    [['Reaction Funny'], 'notes', 'No file here or below marked 😂 Funny has “notes” in its name, description, title or camera.'],
+    [['Reaction Funny', 'Only mine'], 'notes', 'No file here or below you marked 😂 Funny has “notes” in its name, description, title or camera.'],
+    [['Reaction Funny', 'No description'], '', 'No file here or below marked 😂 Funny without a description.'],
+    [['Reaction Funny', 'No description'], 'notes', 'No file here or below marked 😂 Funny without a description has “notes” in its name, title or camera.'],
+    [['Duplicates only', 'Reaction Funny'], '', 'No two files here or below marked 😂 Funny have the same contents.'],
+    [['Duplicates only', 'Reaction Funny'], 'notes', 'No files here or below marked 😂 Funny with “notes” in their name, description, title or camera have the same contents.'],
   ])('says what it looked for when %j with “%s” finds nothing', async (filters, text, said) => {
     findNothing = true;
     for (const label of filters) await toggleFilter(label);

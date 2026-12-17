@@ -6,6 +6,7 @@ using ByteShelf.Server.ChangeLog.Repositories;
 using ByteShelf.Server.Derived.Repositories;
 using ByteShelf.Server.Metadata.Repositories;
 using ByteShelf.Server.Metadata.Services;
+using ByteShelf.Server.Reactions.Repositories;
 using ByteShelf.Server.Shared.Database;
 using ByteShelf.Server.Shared.IO;
 using ByteShelf.Server.Shared.Root;
@@ -343,11 +344,12 @@ namespace ByteShelf.Server.Backup.Services
                 Sessions = new DbSessionFactory(database);
                 ChangeLogRepository changeLog = new ChangeLogRepository(database, Sessions);
                 PluginFieldValueRepository fieldValues = new PluginFieldValueRepository(database, Sessions, KnownPlugins.NotKnown);
+                FilePluginMetadataRepository filePluginMetadata = new FilePluginMetadataRepository(database, Sessions, changeLog, fieldValues);
                 MetadataUpkeep = new MetadataUpkeep(
                     new ObjectMetadataRepository(database, Sessions, changeLog),
                     new ContentPluginMetadataRepository(database, Sessions, changeLog, fieldValues),
-                    new FilePluginMetadataRepository(database, Sessions, changeLog, fieldValues));
-                Files = new FileRepository(database, Sessions, changeLog, MetadataUpkeep);
+                    filePluginMetadata);
+                Files = new FileRepository(database, Sessions, changeLog, MetadataUpkeep, FileOwnedTables.Create(filePluginMetadata, new FileReactionRepository(database, Sessions, changeLog)));
                 Uploads = new UploadRepository(database, Sessions);
                 DerivedSizes = new DerivedSizeRepository(database, Sessions);
             }

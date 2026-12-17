@@ -1,4 +1,5 @@
 using System.Data.Common;
+using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Access.Repositories;
 using ByteShelf.Server.Shared.Auth;
 using ByteShelf.Server.Shared.Database;
@@ -20,8 +21,7 @@ namespace ByteShelf.Server.Users.Services
     {
         private readonly IUserRepository _userRepository;
         private readonly IUserLoginRepository _userLoginRepository;
-        private readonly IPasskeyRepository _passkeyRepository;
-        private readonly IShelfGrantRepository _grantRepository;
+        private readonly CallerOwnedTables _callerOwnedTables;
         private readonly IRefreshTokenStore _refreshTokenStore;
         private readonly ISessionStampStore _sessionStamps;
         private readonly IPasswordHasher _passwordHasher;
@@ -32,8 +32,7 @@ namespace ByteShelf.Server.Users.Services
         public UserService(
             IUserRepository userRepository,
             IUserLoginRepository userLoginRepository,
-            IPasskeyRepository passkeyRepository,
-            IShelfGrantRepository grantRepository,
+            CallerOwnedTables callerOwnedTables,
             IRefreshTokenStore refreshTokenStore,
             ISessionStampStore sessionStamps,
             IPasswordHasher passwordHasher,
@@ -42,8 +41,7 @@ namespace ByteShelf.Server.Users.Services
         {
             _userRepository = userRepository;
             _userLoginRepository = userLoginRepository;
-            _passkeyRepository = passkeyRepository;
-            _grantRepository = grantRepository;
+            _callerOwnedTables = callerOwnedTables;
             _refreshTokenStore = refreshTokenStore;
             _sessionStamps = sessionStamps;
             _passwordHasher = passwordHasher;
@@ -211,9 +209,7 @@ namespace ByteShelf.Server.Users.Services
         /// <inheritdoc />
         public async Task<bool> RemoveUserAsync(Guid userId, DateTimeOffset at, IDbSession session)
         {
-            await _grantRepository.DeleteForUserAsync(userId, at, session);
-            await _passkeyRepository.DeleteForUserAsync(userId, at, session);
-            await _userLoginRepository.DeleteForUserAsync(userId, at, session);
+            await _callerOwnedTables.DeleteOfCallerAsync(new ShelfCallerReference(ShelfCallerKind.User, userId), at, session);
             return await _userRepository.DeleteAsync(userId, at, session);
         }
 

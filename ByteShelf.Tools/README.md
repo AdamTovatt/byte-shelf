@@ -32,7 +32,8 @@ the same words:
 `/mcp` over HTTP ([Mcp](../ByteShelf.Server/Mcp/Mcp.md)).
 
 - Each tool is marked with `ToolNeedsAttribute`: whether it reads, adds, writes or needs an admin,
-  and whether it works only on the agent's own files. The server offers a key only the tools its
+  whether it changes the shelf although reading is all it needs (`react`), and whether it works only
+  on the agent's own files. The server offers a key only the tools its
   access allows, and a tool without the mark to no one.
 - `ToolHost` says where the tools run. On the agent's machine a tool takes a local path; on the
   server it refuses one, since the server cannot reach the agent's files. The server's host also

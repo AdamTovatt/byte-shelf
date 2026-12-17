@@ -1,3 +1,5 @@
+using ByteShelf.Server.Access.Models;
+using ByteShelf.Server.Access.Repositories;
 using ByteShelf.Server.Metadata.Repositories;
 using ByteShelfCommon;
 using EasyReasy.Database.Mapping;
@@ -5,10 +7,10 @@ using EasyReasy.Database.Mapping;
 namespace ByteShelf.Server.Storage.Repositories
 {
     /// <summary>
-    /// The normalized <see cref="FileCriteria"/> but where a file is: <see cref="ToSql"/> answers the
-    /// condition a row of <c>file</c>, joined to what was read from its contents by <see cref="Join"/>,
-    /// meets when it matches every one, and adds the parameters it reads. Shared by search and the search for
-    /// duplicates.
+    /// The normalized <see cref="FileCriteria"/> but where a file is, with who searches (for the reactions they
+    /// gave): <see cref="ToSql"/> answers the condition a row of <c>file</c>, joined to what was read from its
+    /// contents by <see cref="Join"/>, meets when it matches every one, and adds the parameters it reads. Shared by
+    /// search and the search for duplicates.
     /// </summary>
     internal sealed record SearchCriteria(
         string? Text,
@@ -29,6 +31,10 @@ namespace ByteShelf.Server.Storage.Repositories
         double? MaxDuration,
         int? MinPages,
         int? MaxPages,
+        string? Reaction,
+        string? MyReaction,
+        Guid? SearcherUserId,
+        Guid? SearcherKeyId,
         IReadOnlyList<PluginFieldFilter> PluginFields)
     {
         /// <summary>
@@ -75,11 +81,19 @@ namespace ByteShelf.Server.Storage.Repositories
             AND (@{nameof(MinDuration)} IS NULL OR meta.duration_seconds >= @{nameof(MinDuration)})
             AND (@{nameof(MaxDuration)} IS NULL OR meta.duration_seconds <= @{nameof(MaxDuration)})
             AND (@{nameof(MinPages)} IS NULL OR meta.page_count >= @{nameof(MinPages)})
-            AND (@{nameof(MaxPages)} IS NULL OR meta.page_count <= @{nameof(MaxPages)})";
+            AND (@{nameof(MaxPages)} IS NULL OR meta.page_count <= @{nameof(MaxPages)})
+            AND (@{nameof(Reaction)} IS NULL OR EXISTS (
+                SELECT 1 FROM file_reaction AS reacted
+                WHERE reacted.file_id = file.id AND reacted.reaction = @{nameof(Reaction)}))
+            AND (@{nameof(MyReaction)} IS NULL OR EXISTS (
+                SELECT 1 FROM file_reaction AS mine
+                WHERE mine.file_id = file.id AND mine.reaction = @{nameof(MyReaction)}
+                  AND {CallerColumns.MatchSql("mine.user_id", "mine.shelf_key_id", nameof(SearcherUserId), nameof(SearcherKeyId))}))";
 
-        /// <summary>The criteria of a normalized search.</summary>
-        public static SearchCriteria Of(FileCriteria search)
+        /// <summary>The criteria of a normalized search, by <paramref name="searcher"/>.</summary>
+        public static SearchCriteria Of(FileCriteria search, ReactorReference searcher)
         {
+            CallerColumns searcherColumns = CallerColumns.Of(searcher);
             return new SearchCriteria(
                 search.Text,
                 search.ExactMediaType(),
@@ -99,6 +113,10 @@ namespace ByteShelf.Server.Storage.Repositories
                 search.MaxDurationSeconds,
                 search.MinPageCount,
                 search.MaxPageCount,
+                search.Reaction is FileReaction reaction ? FileReactions.NameOf(reaction) : null,
+                search.MyReaction is FileReaction myReaction ? FileReactions.NameOf(myReaction) : null,
+                searcherColumns.UserId,
+                searcherColumns.KeyId,
                 search.PluginFields);
         }
 
@@ -123,6 +141,10 @@ namespace ByteShelf.Server.Storage.Repositories
             parameters.Add(nameof(MaxDuration), MaxDuration);
             parameters.Add(nameof(MinPages), MinPages);
             parameters.Add(nameof(MaxPages), MaxPages);
+            parameters.Add(nameof(Reaction), Reaction);
+            parameters.Add(nameof(MyReaction), MyReaction);
+            parameters.Add(nameof(SearcherUserId), SearcherUserId);
+            parameters.Add(nameof(SearcherKeyId), SearcherKeyId);
             return string.Join(" AND ", PluginFields.Select((filter, index) => PluginFieldValues.Meets(filter, $"pluginField{index}", parameters)).Prepend(Sql));
         }
     }

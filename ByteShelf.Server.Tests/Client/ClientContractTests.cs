@@ -700,6 +700,9 @@ namespace ByteShelf.Server.Tests.Client
         /// <summary>A client acting as an admin whose password is <see cref="AdminPassword"/>.</summary>
         protected abstract Task<IByteShelfClient> CreateAdminClientAsync();
 
+        /// <summary>A client acting as <paramref name="user"/>, whose password is <paramref name="password"/>, on the same store.</summary>
+        protected abstract Task<IByteShelfClient> SignInAsAsync(UserInfo user, string password);
+
         /// <summary>
         /// The refusal <paramref name="call"/> ends in. It takes the task the call answered, so a client
         /// that threw from the call itself, rather than through its task, fails the test there.

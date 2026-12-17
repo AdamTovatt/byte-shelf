@@ -50,7 +50,8 @@ namespace ByteShelf.Server.Replication.Repositories
         /// <inheritdoc />
         public Task<ChangeLogPage> GetPageAsync(long afterSequence, ChangeLogPageLimit limit, IDbSession session)
         {
-            return ChangeLogPages.ReadAsync("replication_copy", "1", afterSequence, limit, session);
+            // No owners: the replica applies a copy's states through the rows' own repositories, which log their owners.
+            return ChangeLogPages.ReadAsync("replication_copy", "NULL", "1", afterSequence, limit, session);
         }
 
         /// <inheritdoc />

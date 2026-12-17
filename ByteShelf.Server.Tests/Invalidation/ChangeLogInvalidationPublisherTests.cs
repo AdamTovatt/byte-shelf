@@ -210,12 +210,12 @@ namespace ByteShelf.Server.Tests.Invalidation
                 throw new NotSupportedException();
             }
 
-            public Task<int> DeleteAndLogAsync(string entityType, string deleteReturningIds, object parameters, DateTimeOffset at, IDbSession session)
+            public Task<int> DeleteAndLogAsync(string entityType, string delete, object parameters, DateTimeOffset at, IDbSession session)
             {
                 throw new NotSupportedException();
             }
 
-            public Task<int> ReleaseAndLogAsync(string entityType, string deleteReturningIds, object parameters, DateTimeOffset at, IDbSession session)
+            public Task<int> ReleaseAndLogAsync(string entityType, string delete, object parameters, DateTimeOffset at, IDbSession session)
             {
                 throw new NotSupportedException();
             }

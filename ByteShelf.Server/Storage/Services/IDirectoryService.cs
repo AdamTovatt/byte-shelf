@@ -1,3 +1,4 @@
+using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Storage.Models;
 using ByteShelfCommon;
 
@@ -8,7 +9,7 @@ namespace ByteShelf.Server.Storage.Services
     {
         /// <summary>The live directories and files directly inside a directory.</summary>
         /// <exception cref="Shared.Errors.NotFoundException">There is no such live directory.</exception>
-        Task<DirectoryListing> ListAsync(Shelf shelf, EntryReference reference);
+        Task<DirectoryListing> ListAsync(ShelfAccess access, EntryReference reference);
 
         /// <summary>
         /// The encrypted directory a file stored at <paramref name="path"/> would be under: the path itself
@@ -25,7 +26,7 @@ namespace ByteShelf.Server.Storage.Services
         /// <summary>One page of the live directories and files under a directory, by path, as <paramref name="query"/> asks.</summary>
         /// <exception cref="ArgumentException">The query is not allowed.</exception>
         /// <exception cref="Shared.Errors.NotFoundException">There is no such live directory.</exception>
-        Task<DirectoryTree> ListTreeAsync(Shelf shelf, TreeQuery query);
+        Task<DirectoryTree> ListTreeAsync(ShelfAccess access, TreeQuery query);
 
         /// <summary>
         /// The directory at <paramref name="path"/>, creating it and any missing directory above it.

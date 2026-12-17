@@ -8,7 +8,7 @@ namespace ByteShelf.Server.Access.Repositories
     /// goes with its last grant: <see cref="Services.ShelfKeyRemoval"/> holds that rule, so removals go
     /// through it.
     /// </summary>
-    public interface IShelfKeyGrantRepository
+    public interface IShelfKeyGrantRepository : ICallerOwnedRows
     {
         /// <summary>The key's grant on the shelf, or null when it has none.</summary>
         Task<ShelfKeyGrant?> GetAsync(Guid shelfId, Guid keyId, IDbSession? session = null);
@@ -29,9 +29,6 @@ namespace ByteShelf.Server.Access.Repositories
 
         /// <summary>Removes every grant on the shelf; answers the keys that held one.</summary>
         Task<IReadOnlyList<Guid>> DeleteForShelfAsync(Guid shelfId, DateTimeOffset deletedAt, IDbSession session);
-
-        /// <summary>Removes every grant the key holds.</summary>
-        Task DeleteForKeyAsync(Guid keyId, DateTimeOffset deletedAt, IDbSession session);
 
         /// <summary>
         /// Writes a grant as a primary's change log holds it, logged as <paramref name="action"/>. A

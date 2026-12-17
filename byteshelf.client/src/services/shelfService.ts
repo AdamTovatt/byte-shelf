@@ -1,6 +1,7 @@
 import { apiClient, isNotFound, unwrapNoContentResponse, unwrapResponse } from './apiClient';
 import type { components } from '../types/api';
 import type { SearchCriteria } from '../lib/searchFilters';
+import type { FileReaction, GivenReaction } from '../lib/reactions';
 
 export type ShelfInfo = components['schemas']['ShelfInfo'];
 export type DirectoryListing = components['schemas']['DirectoryListing'];
@@ -145,9 +146,26 @@ export function setDescription(shelf: string, id: string, description: string | 
   return unwrapResponse(apiClient.PUT('/api/shelves/{shelf}/files/description', { params: { ...shelfPath(shelf), query: { id } }, body: { description } }));
 }
 
+/**
+ * Gives the file at `path` the caller's `reaction`, or takes it back when `given` is false, and answers the file
+ * with its reactions then; reading the shelf is enough. Giving one already given, or taking back one never
+ * given, changes nothing.
+ */
+export async function setReaction(shelf: string, path: string, reaction: FileReaction, given: boolean): Promise<ShelfFile> {
+  const [result] = await unwrapResponse(apiClient.PUT('/api/shelves/{shelf}/files/reactions', { params: shelfPath(shelf), body: { paths: [path], reaction, given } }));
+  if (result.error) throw new Error(result.error.message);
+  return result.file!;
+}
+
+/** Every reaction to a file: who gave each, by kind, then oldest first. */
+export function fetchReactions(shelf: string, id: string): Promise<GivenReaction[]> {
+  return unwrapResponse(apiClient.GET('/api/shelves/{shelf}/files/reactions', { params: { ...shelfPath(shelf), query: { id } } }));
+}
+
 /** The query a search sends for `criteria` under `under`, from the page after the cursor `after`. */
 function searchQuery(under: string, criteria: SearchCriteria, after: string | undefined) {
-  return { under, text: criteria.text || undefined, hasDescription: criteria.hasDescription, after };
+  const { text, hasDescription, reaction, myReaction } = criteria;
+  return { under, text: text || undefined, hasDescription, reaction, myReaction, after };
 }
 
 /** A page of the live files under `under` that meet `criteria`, by path: the first, or the one after the cursor `after`. */

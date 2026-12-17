@@ -70,12 +70,13 @@ What the primary read from files' contents arrives the same way, as `object_meta
 ([Derived files](../Derived/Derived.md)): a replica promoted has what it made by then, and makes the rest over
 time, its streams, of up to hours each, maybe over days.
 
-A plugin's document about a file (`file_plugin_metadata`) refers to the file and may come before it: a copy
-holds each entity's newest entry, and the file may have changed after the document. So only after the last
-entry of a transaction (`ReplicaApplier.SettleAsync`) is a document whose file is not here passed over. Its
-file was purged, or was itself passed over for contents the primary no longer held (below). Where the file
-comes later after all, the primary logs its documents again after it: as it swaps a file's contents, and as it
-restores a file, which the replica may have purged from its own trash, its documents with it.
+A row a file owns, a plugin's document about it (`file_plugin_metadata`) or a reaction to it (`file_reaction`),
+refers to the file and may come before it: a copy holds each entity's newest entry, and the file may have
+changed after the row. So only after the last entry of a transaction (`ReplicaApplier.SettleAsync`) is a row
+whose file is not here passed over. Its file was purged, or was itself passed over for contents the primary no
+longer held (below). Where the file comes later after all, the primary logs what it owns again after it
+(`IFileOwnedRows.LogAgainAsync`): as it swaps a file's contents, and as it restores a file, which the replica
+may have purged from its own trash, its rows with it.
 
 An entry naming contents the primary no longer holds for that file is passed over: the file was purged,
 or its contents swapped (encrypted or decrypted in place) before the replica fetched them. The primary
@@ -141,9 +142,9 @@ they arrive, only those not here already, so a copy fetches nothing the replica 
 transaction removes what the copy does not hold (files and directories only to
 the trash, as above) and writes everything it does. `ReplicaApplier` holds, for each entity type, its table
 and how to write and remove one, so the removal pass and applying entries cannot disagree on the types
-there are. What goes with its owner unlogged (`ChangeEntityType.Owned`: a plugin's document about a file) is
-removed only when the copy holds its owner: without the file, the copy says nothing of its documents, which
-stay while this server keeps the file in its trash. The copy cannot tell what was read from contents that a
+there are. What goes with its owner unlogged (`ChangeEntityType.Owned`: a plugin's document about a file, a reaction to it) is
+removed only when the copy holds its owner: without the file, the copy says nothing of what it owns, which
+stays while this server keeps the file in its trash. The copy cannot tell what was read from contents that a
 swap released from what was purged, so the removal pass logs what it removes of that as released, which this
 server's own compaction drops a day later, as the primary did.
 

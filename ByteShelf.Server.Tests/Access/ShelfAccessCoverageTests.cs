@@ -32,6 +32,8 @@ namespace ByteShelf.Server.Tests.Access
             ["EntriesController.SetPluginMetadata"] = ShelfOperation.Write,
             ["EntriesController.MoveEntries"] = ShelfOperation.Write,
             ["EntriesController.SetDescriptions"] = ShelfOperation.Write,
+            ["ReactionsController.SetReactions"] = ShelfOperation.Read,
+            ["ReactionsController.GetReactions"] = ShelfOperation.Read,
             ["EntriesController.Search"] = ShelfOperation.Read,
             ["EntriesController.FindDuplicates"] = ShelfOperation.Read,
             ["EntriesController.ListTree"] = ShelfOperation.Read,

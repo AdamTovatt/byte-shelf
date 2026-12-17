@@ -1,4 +1,5 @@
 using ByteShelf.Server.Metadata.Models;
+using ByteShelf.Server.Storage.Repositories;
 using ByteShelfCommon;
 using EasyReasy.Database;
 
@@ -10,7 +11,8 @@ namespace ByteShelf.Server.Metadata.Repositories
     /// (<see cref="ChangeLog.Models.ChangeEntityType.Owned"/>). Nothing read from a file's plaintext may be in
     /// one: it stays when the file is encrypted in place.
     /// </summary>
-    public interface IFilePluginMetadataRepository
+    /// <remarks>As <see cref="IFileOwnedRows"/>, it copies every plugin's document at the same version, a removed one's included.</remarks>
+    public interface IFilePluginMetadataRepository : IFileOwnedRows
     {
         /// <summary>What a plugin keeps about a file, or the version of what it removed; null when it never kept anything.</summary>
         Task<FilePluginMetadata?> GetAsync(string pluginId, Guid fileId, IDbSession? session = null);
@@ -28,15 +30,6 @@ namespace ByteShelf.Server.Metadata.Repositories
         /// </summary>
         /// <exception cref="System.Data.Common.DbException">There is no such file: the caller finds it in the same transaction.</exception>
         Task<FilePluginMetadata?> SetAsync(string pluginId, Guid fileId, int? expectedVersion, PluginDocument? document, DateTimeOffset at, IDbSession session);
-
-        /// <summary>
-        /// Gives the file <paramref name="toFileId"/>, which has none, every plugin's document about
-        /// <paramref name="fromFileId"/> at the same version, a removed one's included.
-        /// </summary>
-        Task CopyAsync(Guid fromFileId, Guid toFileId, DateTimeOffset at, IDbSession session);
-
-        /// <summary>Logs every document about the files <paramref name="fileIds"/> again, as it stands, so that they follow the files' newest entries.</summary>
-        Task LogAgainAsync(IReadOnlyCollection<Guid> fileIds, DateTimeOffset at, IDbSession session);
 
         /// <summary>
         /// Writes a row as a primary's change log holds it, logged as <paramref name="action"/>. Its file may

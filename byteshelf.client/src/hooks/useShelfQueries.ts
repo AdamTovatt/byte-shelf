@@ -3,6 +3,7 @@ import { keepPreviousData, notifyManager, useInfiniteQuery, useMutation, useQuer
 import { unlessNotThere } from '../lib/queryClient';
 import { listingsAt, queryKeys } from '../lib/queryKeys';
 import type { SearchCriteria } from '../lib/searchFilters';
+import type { FileReaction } from '../lib/reactions';
 import {
   createDirectory,
   createShelf,
@@ -14,6 +15,7 @@ import {
   fetchFile,
   fetchFileMetadata,
   fetchListing,
+  fetchReactions,
   fetchShelf,
   fetchShelves,
   fetchTrash,
@@ -23,6 +25,7 @@ import {
   restoreDeletion,
   searchFiles,
   setDescription,
+  setReaction,
   updateShelf,
   type DirectoryListing,
   type Entry,
@@ -147,6 +150,20 @@ export function useFileMetadata(shelf: string, id: string) {
     queryKey: queryKeys.shelfContents.metadata(shelf, id),
     queryFn: () => fetchFileMetadata(shelf, id),
     staleTime: 0,
+  });
+}
+
+/** Every reaction to a file, with who gave it; live updates refresh it, as a reaction makes its shelf's contents stale. */
+export function useReactions(shelf: string, id: string) {
+  return useQuery({ queryKey: queryKeys.shelfContents.reactions(shelf, id), queryFn: () => fetchReactions(shelf, id) });
+}
+
+/** Gives the caller's reaction to the file at `path`, or takes it back. */
+export function useSetReaction(shelf: string) {
+  const invalidate = useInvalidateShelf();
+  return useMutation({
+    mutationFn: ({ path, reaction, given }: { path: string; reaction: FileReaction; given: boolean }) => setReaction(shelf, path, reaction, given),
+    onSuccess: invalidate,
   });
 }
 

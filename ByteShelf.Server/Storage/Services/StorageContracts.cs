@@ -8,7 +8,7 @@ namespace ByteShelf.Server.Storage.Services
     public static class StorageContracts
     {
         /// <param name="pluginFields">The values of plugins' fields a listing carries; null for a file that is not listed, or has none.</param>
-        public static ShelfFile ToShelfFile(FileRecord file, string directoryPath, ListedFields? pluginFields = null, IReadOnlyDictionary<DerivedKind, string>? derived = null)
+        public static ShelfFile ToShelfFile(FileRecord file, string directoryPath, ListedFields? pluginFields = null, IReadOnlyDictionary<DerivedKind, string>? derived = null, IReadOnlyList<ReactionCount>? reactions = null)
         {
             return new ShelfFile
             {
@@ -26,6 +26,7 @@ namespace ByteShelf.Server.Storage.Services
                 Encrypted = file.Encrypted,
                 PluginFields = pluginFields,
                 Derived = derived,
+                Reactions = reactions,
             };
         }
 

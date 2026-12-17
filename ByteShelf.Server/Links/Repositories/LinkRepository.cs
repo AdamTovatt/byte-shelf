@@ -1,5 +1,6 @@
 using System.Data.Common;
 using ByteShelf.Server.Access.Models;
+using ByteShelf.Server.Access.Repositories;
 using ByteShelf.Server.Links.Models;
 using EasyReasy.Database;
 using EasyReasy.Database.Mapping;
@@ -23,6 +24,9 @@ namespace ByteShelf.Server.Links.Repositories
             link.created_by_connection_id AS {nameof(LinkEntity.CreatedByConnectionId)},
             link.created_at AS {nameof(LinkEntity.CreatedAt)},
             link.expires_at AS {nameof(LinkEntity.ExpiresAt)}";
+
+        private static readonly CallerNameSql MakerName = CallerColumns.NameSql(
+            "maker", "link.created_by_user_id", "link.created_by_key_id", "link.created_by_connection_id");
 
         // Matches every row when all are null, else the rows of the one maker given: a row names exactly
         // one. Unqualified, for the DELETE too; no table it is joined with has these columns.
@@ -94,12 +98,10 @@ namespace ByteShelf.Server.Links.Repositories
                         WHERE d.parent_id IS NOT NULL
                     )
                     SELECT {SelectColumns},
-                        COALESCE(maker_user.display_name, maker_key.name, maker_connection.client_name) AS {nameof(LinkEntity.MakerName)},
+                        {MakerName.Select} AS {nameof(LinkEntity.MakerName)},
                         live_entry.path AS {nameof(LinkEntity.LiveEntryPath)}
                     FROM shelf_link link
-                    LEFT JOIN user_account maker_user ON maker_user.id = link.created_by_user_id
-                    LEFT JOIN shelf_key maker_key ON maker_key.id = link.created_by_key_id
-                    LEFT JOIN connection maker_connection ON maker_connection.id = link.created_by_connection_id
+                    {MakerName.Joins}
                     LEFT JOIN entry_path live_entry ON live_entry.link_id = link.id
                         AND live_entry.directory_id = (SELECT id FROM directory WHERE shelf_id = @{nameof(shelfId)} AND parent_id IS NULL)
                     WHERE link.shelf_id = @{nameof(shelfId)} AND link.expires_at > @{nameof(now)} AND {MadeByFilter}
@@ -145,14 +147,9 @@ namespace ByteShelf.Server.Links.Repositories
         {
             public static MakerFilter For(ShelfCallerReference? madeBy)
             {
-                return new MakerFilter(IdOf(madeBy, ShelfCallerKind.User), IdOf(madeBy, ShelfCallerKind.Key), IdOf(madeBy, ShelfCallerKind.Connection));
+                CallerColumns? maker = madeBy == null ? null : CallerColumns.Of(madeBy);
+                return new MakerFilter(maker?.UserId, maker?.KeyId, maker?.ConnectionId);
             }
-        }
-
-        /// <summary>The reference's id when it is of <paramref name="kind"/>, the value of that kind's maker column; else null.</summary>
-        private static Guid? IdOf(ShelfCallerReference? reference, ShelfCallerKind kind)
-        {
-            return reference?.Kind == kind ? reference.Id : null;
         }
 
         internal class LinkEntity
@@ -178,6 +175,7 @@ namespace ByteShelf.Server.Links.Repositories
             public static LinkEntity From(StoredLink stored, byte[] codeHash)
             {
                 LinkRecord link = stored.Link;
+                CallerColumns maker = CallerColumns.Of(link.CreatedBy);
                 return new LinkEntity
                 {
                     Id = link.Id,
@@ -190,9 +188,9 @@ namespace ByteShelf.Server.Links.Repositories
                     Path = stored.Target.Path,
                     Overwrite = stored.Target.Overwrite,
                     Description = stored.Target.Description,
-                    CreatedByUserId = IdOf(link.CreatedBy, ShelfCallerKind.User),
-                    CreatedByKeyId = IdOf(link.CreatedBy, ShelfCallerKind.Key),
-                    CreatedByConnectionId = IdOf(link.CreatedBy, ShelfCallerKind.Connection),
+                    CreatedByUserId = maker.UserId,
+                    CreatedByKeyId = maker.KeyId,
+                    CreatedByConnectionId = maker.ConnectionId,
                     CreatedAt = link.CreatedAt,
                     ExpiresAt = link.ExpiresAt,
                 };
@@ -200,16 +198,12 @@ namespace ByteShelf.Server.Links.Repositories
 
             public StoredLink ToDomain()
             {
-                // The table's CHECK holds exactly one maker.
-                ShelfCallerReference createdBy = CreatedByUserId is Guid userId ? new ShelfCallerReference(ShelfCallerKind.User, userId)
-                    : CreatedByKeyId is Guid keyId ? new ShelfCallerReference(ShelfCallerKind.Key, keyId)
-                    : new ShelfCallerReference(ShelfCallerKind.Connection, CreatedByConnectionId!.Value);
 
                 LinkRecord link = new LinkRecord
                 {
                     Id = Id,
                     ShelfId = ShelfId,
-                    CreatedBy = createdBy,
+                    CreatedBy = new CallerColumns(CreatedByUserId, CreatedByKeyId, CreatedByConnectionId).ToReference(),
                     CreatedAt = CreatedAt,
                     ExpiresAt = ExpiresAt,
                 };

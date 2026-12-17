@@ -23,6 +23,7 @@ namespace ByteShelf.Server.Tests.TestUtilities
     {
         public const string AdminEmail = "admin@byteshelf.test";
         public const string MemberEmail = "member@byteshelf.test";
+        public const string MemberName = "Member";
         public const string Password = "password-for-tests";
 
         /// <summary>A public address for a host that makes passkeys: the in-memory server's own, a loopback origin browsers accept over http.</summary>
@@ -184,7 +185,7 @@ namespace ByteShelf.Server.Tests.TestUtilities
             {
                 IUserService users = scope.ServiceProvider.GetRequiredService<IUserService>();
                 await users.CreateUserAsync(AdminEmail, "Admin", Password, new[] { UserRoles.Admin });
-                host.MemberId = (await users.CreateUserAsync(MemberEmail, "Member", Password)).Id;
+                host.MemberId = (await users.CreateUserAsync(MemberEmail, MemberName, Password)).Id;
             }
 
             await host.SignInAsync(host.AdminClient, AdminEmail);

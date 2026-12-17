@@ -42,24 +42,23 @@ namespace ByteShelf.Server.Storage.Repositories
 
         /// <summary>
         /// Deletes the rows of <paramref name="table"/>, one of readings, whose contents no plain file holds,
-        /// live or in the trash (for a restore); answers their ids.
+        /// live or in the trash (for a restore), as <see cref="ChangeLog.Repositories.IChangeLogRepository.DeleteAndLogAsync"/>
+        /// takes it.
         /// </summary>
         public static string DeleteUnheldSql(string table)
         {
             return $@"
                 DELETE FROM {table}
-                WHERE NOT {HeldByFile($"{table}.sha256")}
-                RETURNING id";
+                WHERE NOT {HeldByFile($"{table}.sha256")}";
         }
 
-        /// <summary>Deletes the rows of <paramref name="table"/> of the contents <c>@sha256</c>, unless a plain file other than <c>@fileId</c> holds them; answers their ids.</summary>
+        /// <summary>Deletes the rows of <paramref name="table"/> of the contents <c>@sha256</c>, unless a plain file other than <c>@fileId</c> holds them, as <see cref="ChangeLog.Repositories.IChangeLogRepository.ReleaseAndLogAsync"/> takes it.</summary>
         public static string DeleteUnheldByOthersSql(string table)
         {
             return $@"
                 DELETE FROM {table}
                 WHERE {table}.sha256 = @sha256
-                  AND NOT {HeldByFile("@sha256", unless: "@fileId")}
-                RETURNING id";
+                  AND NOT {HeldByFile("@sha256", unless: "@fileId")}";
         }
 
         /// <summary>

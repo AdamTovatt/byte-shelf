@@ -22,7 +22,7 @@ namespace ByteShelf.Cli.Commands
             "--min-size", "--max-size", "--created-from", "--created-before", "--updated-from", "--updated-before",
             "--sha256", "--limit", "--after", "--expires", "--opens", "--depth", "--password-file", "--path",
             "--taken-from", "--taken-before", "--min-duration", "--max-duration", "--min-pages", "--max-pages",
-            "--plugin-field",
+            "--plugin-field", "--reaction", "--my-reaction",
         };
 
         /// <summary>Those of them that may be given several times.</summary>

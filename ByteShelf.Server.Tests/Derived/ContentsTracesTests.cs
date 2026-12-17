@@ -243,7 +243,7 @@ namespace ByteShelf.Server.Tests.Derived
                 File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
 
-            Assert.False((await FileService.GetFileAsync(shelf, EntryReference.ForId(file.Id))).Encrypted);
+            Assert.False((await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForId(file.Id))).Encrypted);
             await EncryptInPlaceAsync(shelf, file);
             Assert.Empty(AllDerivedFiles());
         }
@@ -345,7 +345,7 @@ namespace ByteShelf.Server.Tests.Derived
             using UndeletableFolder left = new UndeletableFolder(TestRoot, file.Sha256);
 
             Assert.IsType<PluginNotStoppedException>((await Assert.ThrowsAsync<TracesNotRemovedException>(() => EncryptInPlaceAsync(shelf, file))).InnerException);
-            Assert.False((await FileService.GetFileAsync(shelf, EntryReference.ForId(file.Id))).Encrypted);
+            Assert.False((await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForId(file.Id))).Encrypted);
 
             left.Release();
             await EncryptInPlaceAsync(shelf, file);

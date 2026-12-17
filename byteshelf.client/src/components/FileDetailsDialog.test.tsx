@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileDetailsDialog } from './FileDetailsDialog';
 import { saveTokens } from '../services/authService';
 import type { FileMetadata, ShelfFile } from '../services/shelfService';
+import type { GivenReaction } from '../lib/reactions';
 import { installFakeWebLocks } from '../test/fakeWebLocks';
 import { inAnHour, json, stubServer } from '../test/fakeServer';
 
@@ -21,6 +22,8 @@ describe('the file details dialog', () => {
   let sent: string[];
   let metadata: FileMetadata;
   let answerMetadata: () => Promise<Response>;
+  let given: GivenReaction[];
+  let asked: unknown[];
 
   async function show(file: ShelfFile): Promise<void> {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -37,8 +40,15 @@ describe('the file details dialog', () => {
     saveTokens({ token: 'first', expiresAt: inAnHour(), refreshToken: 'refresh-1' });
     metadata = {};
     answerMetadata = async () => json(metadata);
+    given = [];
+    asked = [];
     sent = stubServer(async (request) => {
       const { pathname } = new URL(request.url);
+      if (pathname === '/api/shelves/docs/files/reactions' && request.method === 'PUT') {
+        asked.push(await request.json());
+        return json([{ path: photo.path, file: photo }]);
+      }
+      if (pathname === '/api/shelves/docs/files/reactions') return json(given);
       return pathname === '/api/shelves/docs/files/metadata' ? answerMetadata() : json({ message: 'Not here.' }, 404);
     });
     root = createRoot(document.body.appendChild(document.createElement('div')));
@@ -64,6 +74,30 @@ describe('the file details dialog', () => {
     expect(text).toContain('Size2 KiB');
     expect(text).not.toContain('Length');
     expect(sent).toContain('GET /api/shelves/docs/files/metadata?id=file-1 Bearer first');
+  });
+
+  it('shows who gave each kind of reaction, the reader as you, and toggles the reader\'s own', async () => {
+    given = [
+      { reaction: 'love', reactorKind: 'user', reactorName: 'Bea', mine: false, givenAt: '2026-11-01T00:00:00Z' },
+      { reaction: 'love', reactorKind: 'user', reactorName: 'Adam', mine: true, givenAt: '2026-11-02T00:00:00Z' },
+      { reaction: 'toLookAt', reactorKind: 'key', reactorName: null, mine: false, givenAt: '2026-11-03T00:00:00Z' },
+    ];
+
+    await show(photo);
+
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Love: Bea, Adam (you)'));
+    expect(document.body.textContent).toContain('To look at: A key');
+    expect(sent).toContain('GET /api/shelves/docs/files/reactions?id=file-1 Bearer first');
+    const love = document.querySelector<HTMLButtonElement>('[aria-label="Reactions"] button[aria-label="Love: 2"]')!;
+    expect(love.getAttribute('aria-pressed')).toBe('true');
+
+    await act(async () => love.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="group"][aria-label="React"] button[aria-label="Funny"]')!.click());
+
+    await vi.waitFor(() => expect(asked).toEqual([
+      { paths: ['/photo.jpg'], reaction: 'love', given: false },
+      { paths: ['/photo.jpg'], reaction: 'funny', given: true },
+    ]));
   });
 
   it('says when the contents have not been read yet', async () => {

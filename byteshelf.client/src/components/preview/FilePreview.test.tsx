@@ -150,6 +150,11 @@ const source: ContentSource = {
   encryptedFolderOf: async () => null,
 };
 
+/** Answers what the Details dialog asks: nothing read from the contents, and no reactions. */
+function stubDetailsServer(): void {
+  stubServer(async (request) => json(new URL(request.url).pathname.endsWith('/files/reactions') ? [] : { readable: false, readAt: null }));
+}
+
 describe('the preview', () => {
   let root: Root;
   let read: FileReading['read'];
@@ -617,7 +622,7 @@ describe('the preview', () => {
   });
 
   it('hands its viewer the keys pressed in it, ahead of its own, those on a slider too, but those typed into a field, those taken already, those pressed while a dialog is over it, and none once the viewer is gone', async () => {
-    stubServer(async () => json({ readable: false, readAt: null }));
+    stubDetailsServer();
     const files = [shelfFile('o'), shelfFile('p', { contentType: 'x-test/controlling' }), shelfFile('q')];
     await show(files[1], files);
     await shows('a controlled picture');
@@ -664,7 +669,7 @@ describe('the preview', () => {
   });
 
   it('leaves the arrow keys to a dialog over it, which Escape closes first', async () => {
-    stubServer(async () => json({ readable: false, readAt: null }));
+    stubDetailsServer();
     await show(shelfFile('a'), [shelfFile('a'), shelfFile('b')]);
 
     await act(async () => labelled('Details')!.click());

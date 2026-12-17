@@ -15,7 +15,7 @@ namespace ByteShelf.Server.Tests.Storage
             Shelf other = await CreateShelfAsync("other");
             ShelfFile file = await StoreTextAsync(other, "/secret.txt", "x");
 
-            await Assert.ThrowsAsync<NotFoundException>(() => FileService.GetFileAsync(mine, EntryReference.ForId(file.Id)));
+            await Assert.ThrowsAsync<NotFoundException>(() => FileService.GetFileAsync(AsAdmin(mine), EntryReference.ForId(file.Id)));
         }
 
         [Fact]
@@ -30,7 +30,7 @@ namespace ByteShelf.Server.Tests.Storage
             Assert.Equal("/b.txt", renamed.Path);
             Assert.Equal(file.Sha256, renamed.Sha256);
             Assert.True(ObjectStore.Exists(file.Sha256));
-            await Assert.ThrowsAsync<NotFoundException>(() => FileService.GetFileAsync(shelf, EntryReference.ForPath("/a.txt")));
+            await Assert.ThrowsAsync<NotFoundException>(() => FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForPath("/a.txt")));
         }
 
         [Fact]

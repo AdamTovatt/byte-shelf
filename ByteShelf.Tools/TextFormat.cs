@@ -63,7 +63,7 @@ namespace ByteShelf.Tools
             foreach (ShelfFile file in listing.Files)
             {
                 text.AppendLine().Append("  ").Append(file.Name).Append("  ").Append(Size(file.SizeBytes)).Append("  ").Append(Time(file.UpdatedAt))
-                    .Append(EncryptedMark(file.Encrypted));
+                    .Append(EncryptedMark(file.Encrypted)).Append(ReactionsMark(file));
             }
 
             return text.ToString();
@@ -80,12 +80,16 @@ namespace ByteShelf.Tools
             return Lines(FileLines(file));
         }
 
-        /// <summary>The file or directory as get_info and stat show it: a file's record with what its contents say and the fields plugins declare.</summary>
+        /// <summary>
+        /// The file or directory as get_info and stat show it: a file's record with who gave each of its reactions, what
+        /// its contents say and the fields plugins declare.
+        /// </summary>
+        /// <param name="reactions">The file's reactions with who gave each; null to show only how many of each kind there are.</param>
         /// <param name="maxFieldText">The most characters a plugin's text is shown with, for a reader who pays for each; null for all.</param>
-        public static string Info(Entry entry, FileMetadata? metadata, int? maxFieldText = null)
+        public static string Info(Entry entry, FileMetadata? metadata, IReadOnlyList<GivenReaction>? reactions = null, int? maxFieldText = null)
         {
             return entry.File is ShelfFile file && metadata != null
-                ? Lines(FileLines(file).Concat(MetadataLines(file, metadata)).Concat(PluginLines(metadata, maxFieldText)))
+                ? Lines(FileLines(file, reactions).Concat(MetadataLines(file, metadata)).Concat(PluginLines(metadata, maxFieldText)))
                 : Entry(entry);
         }
 
@@ -181,7 +185,7 @@ namespace ByteShelf.Tools
                 : duration.ToString(@"m\:ss", CultureInfo.InvariantCulture);
         }
 
-        private static List<string> FileLines(ShelfFile file)
+        private static List<string> FileLines(ShelfFile file, IReadOnlyList<GivenReaction>? reactions = null)
         {
             List<string> lines = new List<string>
             {
@@ -204,7 +208,52 @@ namespace ByteShelf.Tools
                 lines.Add(Field("encrypted", "with a password, as an age file; size and sha256 are of the encrypted bytes"));
             }
 
+            if (reactions is { Count: > 0 })
+            {
+                lines.Add(Field("reactions", string.Join(Environment.NewLine, WhoReacted(reactions))));
+            }
+            else if (reactions == null && file.Reactions is { Count: > 0 } counts)
+            {
+                lines.Add(Field("reactions", ReactionCounts(counts)));
+            }
+
             return lines;
+        }
+
+        /// <summary>Every kind of reaction as it reads, in order, for a usage line or an error naming them.</summary>
+        public static string ReactionKinds => string.Join(", ", FileReactions.All.Select(Reaction));
+
+        /// <summary>A kind of reaction as it reads: its emoji and its name, such as <c>👀 toLookAt</c>.</summary>
+        public static string Reaction(FileReaction reaction)
+        {
+            return $"{FileReactions.EmojiOf(reaction)} {FileReactions.NameOf(reaction)}";
+        }
+
+        /// <summary>Each kind given, as its emoji and how many gave it, marked when the reader did: <c>❤️ 2 (yours)  👍 1</c>.</summary>
+        private static string ReactionCounts(IReadOnlyList<ReactionCount> counts)
+        {
+            return string.Join("  ", counts.Select(count => $"{FileReactions.EmojiOf(count.Reaction)} {count.Count}{(count.Mine ? " (yours)" : string.Empty)}"));
+        }
+
+        /// <summary>What follows a file on its line in a listing: its reactions' counts, or nothing for none.</summary>
+        private static string ReactionsMark(ShelfFile file)
+        {
+            return file.Reactions is { Count: > 0 } counts ? "  " + ReactionCounts(counts) : string.Empty;
+        }
+
+        /// <summary>A line per kind given: the kind, then who gave it, oldest first, "you" for the reader and "a key" for a key not named to them.</summary>
+        private static IEnumerable<string> WhoReacted(IReadOnlyList<GivenReaction> reactions)
+        {
+            return reactions
+                .GroupBy(given => given.Reaction)
+                .OrderBy(kind => kind.Key)
+                .Select(kind => $"{Reaction(kind.Key)}  {string.Join(", ", kind.Select(Reactor))}");
+        }
+
+        private static string Reactor(GivenReaction given)
+        {
+            string name = given.ReactorName ?? (given.ReactorKind == ReactorKind.Key ? "a key" : "a user");
+            return given.Mine ? $"{name} (you)" : name;
         }
 
         /// <summary>A labelled line of a record, its value starting in one column; a value's further lines start there too.</summary>
@@ -332,7 +381,7 @@ namespace ByteShelf.Tools
                 return "No files found.";
             }
 
-            IEnumerable<string> lines = results.Files.Select(file => $"{file.Path}  {Size(file.SizeBytes)}  {Time(file.UpdatedAt)}{EncryptedMark(file.Encrypted)}");
+            IEnumerable<string> lines = results.Files.Select(file => $"{file.Path}  {Size(file.SizeBytes)}  {Time(file.UpdatedAt)}{EncryptedMark(file.Encrypted)}{ReactionsMark(file)}");
             return Lines(results.NextCursor == null ? lines : lines.Append(more(results.NextCursor)));
         }
 
@@ -394,6 +443,15 @@ namespace ByteShelf.Tools
             return Lines(results.Select(result => result.Error != null
                 ? $"Did not describe {result.Path}: {Refusal(result.Error.Message, result.Error.Code)}"
                 : result.File!.Description == null ? $"Removed the description of {result.Path}" : $"Described {result.Path}"));
+        }
+
+        /// <summary>A line per file of a batch of one reaction given or taken back, in order: what changed, or why it did not.</summary>
+        public static string Reactions(IReadOnlyList<ReactionResult> results, FileReaction reaction, bool given)
+        {
+            string done = given ? $"Gave {Reaction(reaction)} to" : $"Took back {Reaction(reaction)} from";
+            return Lines(results.Select(result => result.Error != null
+                ? $"Did not {(given ? "react to" : "take back the reaction to")} {result.Path}: {Refusal(result.Error.Message, result.Error.Code)}"
+                : $"{done} {result.Path}{ReactionsMark(result.File!)}"));
         }
 
         /// <summary>How many items of a batch were refused, for a command that fails when any was.</summary>

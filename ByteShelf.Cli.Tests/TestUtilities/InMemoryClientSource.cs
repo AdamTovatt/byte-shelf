@@ -27,6 +27,13 @@ namespace ByteShelf.Cli.Tests.TestUtilities
 
         public InMemoryByteShelfClient Client { get; }
 
+        /// <summary>The shelf <paramref name="shelf"/> as another user, named <paramref name="name"/>, sees it.</summary>
+        public async Task<IShelfClient> OtherUserAsync(string name, string shelf)
+        {
+            UserInfo user = await Client.CreateUserAsync(new CreateUserRequest { Email = $"{name.ToLowerInvariant()}@byteshelf.test", DisplayName = name, Password = "password-for-tests" });
+            return Client.AsUser(user.Id).Shelf(shelf);
+        }
+
         public Task<IByteShelfClient> OpenAsync(CancellationToken cancellationToken)
         {
             return Task.FromResult<IByteShelfClient>(Client);

@@ -13,7 +13,10 @@ namespace ByteShelf.Server.Invalidation.Services
     public static class ChangeLogInvalidations
     {
         /// <param name="entry">The entry.</param>
-        /// <param name="shelfOfFile">The shelf of the file the entry names by its id alone (<see cref="FileOf"/>); null when it names none or the file is gone.</param>
+        /// <param name="shelfOfFile">
+        /// The shelf of the file the entry names by its id alone (<see cref="FileOf"/>); null when it names none or the
+        /// file is gone.
+        /// </param>
         public static IEnumerable<InvalidationEvent> For(ChangeLogEntry entry, Guid? shelfOfFile)
         {
             ArgumentNullException.ThrowIfNull(entry);
@@ -49,19 +52,10 @@ namespace ByteShelf.Server.Invalidation.Services
                     yield return new InvalidationEvent(InvalidationResources.ShelfAccess);
                     break;
 
-                case ChangeEntityType.FilePluginMetadata when entry.Payload == null:
-                    // One that is gone names no file, so no shelf either. One whose state the log forgot for a
-                    // newer says nothing: the newer follows.
-                    if (entry.Action == ChangeAction.Purged)
-                    {
-                        yield return new InvalidationEvent(InvalidationResources.ShelfContents);
-                    }
-
-                    break;
-
-                case ChangeEntityType.FilePluginMetadata:
-                    // Listings carry fields of it, and search finds the file by them. A file gone since has
-                    // made its shelf's contents stale itself.
+                case string type when ChangeEntityType.IsOwnedByFile(type):
+                    // Listings carry what a file's rows say (plugins' fields, the file's reactions), and search finds the
+                    // file by them, so its file's shelf is stale, whether the row came, changed or went: every entry of
+                    // one names its file as its owner. A file gone since has made its shelf's contents stale itself.
                     if (shelfOfFile is Guid shelfId)
                     {
                         yield return new InvalidationEvent(InvalidationResources.ShelfContents, shelfId.ToString("D"));
@@ -77,13 +71,14 @@ namespace ByteShelf.Server.Invalidation.Services
             }
         }
 
-        /// <summary>The file whose shelf <see cref="For"/> needs to know of for <paramref name="entry"/>; null for most, which name their own or none.</summary>
+        /// <summary>
+        /// The file whose shelf <see cref="For"/> needs to know of for <paramref name="entry"/>: the owner of a row a file
+        /// owns (<see cref="ChangeLogEntry.OwnerId"/>); null for the rest, which name their own or none.
+        /// </summary>
         public static Guid? FileOf(ChangeLogEntry entry)
         {
             ArgumentNullException.ThrowIfNull(entry);
-            return entry is { EntityType: ChangeEntityType.FilePluginMetadata, Payload: not null }
-                ? ChangePayload.Deserialize<DocumentOwner>(entry.Payload).FileId
-                : null;
+            return ChangeEntityType.IsOwnedByFile(entry.EntityType) ? entry.OwnerId : null;
         }
 
         /// <summary>The shelf in the entry's state, or null once the entity is gone.</summary>
@@ -104,8 +99,5 @@ namespace ByteShelf.Server.Invalidation.Services
 
             return shelfId.ToString("D");
         }
-
-        /// <summary>The one part read here of a <see cref="Metadata.Models.FilePluginMetadata"/>, whose document may be large.</summary>
-        private sealed record DocumentOwner(Guid FileId);
     }
 }

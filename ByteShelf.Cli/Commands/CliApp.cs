@@ -25,7 +25,7 @@ namespace ByteShelf.Cli.Commands
         private const string OrPasswordFile = " or in a file with --password-file";
 
         /// <summary>The usage of find and find-duplicates: the criteria <see cref="Criteria"/> reads, then the paging.</summary>
-        private const string CriteriaUsage = "<shelf>[:<path>] [<text>] [--type <content-type>|'<type>/*'] [--min-size <bytes>] [--max-size <bytes>] [--created-from <time>] [--created-before <time>] [--updated-from <time>] [--updated-before <time>] [--sha256 <hex>] [--has-description|--no-description] [--taken-from <time>] [--taken-before <time>] [--has-gps] [--min-duration <seconds>] [--max-duration <seconds>] [--min-pages <n>] [--max-pages <n>] [--plugin-field <filter>...] [--limit <n>] [--after <cursor>]";
+        private const string CriteriaUsage = "<shelf>[:<path>] [<text>] [--type <content-type>|'<type>/*'] [--min-size <bytes>] [--max-size <bytes>] [--created-from <time>] [--created-before <time>] [--updated-from <time>] [--updated-before <time>] [--sha256 <hex>] [--has-description|--no-description] [--taken-from <time>] [--taken-before <time>] [--has-gps] [--min-duration <seconds>] [--max-duration <seconds>] [--min-pages <n>] [--max-pages <n>] [--plugin-field <filter>...] [--reaction <reaction>] [--my-reaction <reaction>] [--limit <n>] [--after <cursor>]";
 
         private readonly IClientSource _clients;
         private readonly Terminal _terminal;
@@ -66,6 +66,8 @@ namespace ByteShelf.Cli.Commands
                 new Command(Section.Files, "encrypt", "<shelf>:<path> [--password-file <file>]", "encrypt a file, or a folder and every file under it, with a password that never leaves this machine; the unencrypted contents are deleted at once, and a lost password cannot be recovered", EncryptAsync),
                 new Command(Section.Files, "decrypt", "<shelf>:<path> [--password-file <file>]", "remove a file's or a folder's encryption", DecryptAsync),
                 new Command(Section.Files, "describe", "<shelf>:<path> [[<shelf>:]<path>...] <text> | --clear", "set one description on files, which find matches too, or remove theirs with --clear", DescribeAsync),
+                new Command(Section.Files, "react", "<shelf>:<path> [[<shelf>:]<path>...] <reaction>", $"give files a reaction as you, which find --reaction and --my-reaction find them by: {TextFormat.ReactionKinds}", (arguments, token) => ReactAsync(arguments, given: true, token)),
+                new Command(Section.Files, "unreact", "<shelf>:<path> [[<shelf>:]<path>...] <reaction>", "take your reaction back from files", (arguments, token) => ReactAsync(arguments, given: false, token)),
                 new Command(Section.Files, "share", "<shelf>:<path> [--opens <page|file>] [--expires <30m|12h|7d>]", string.Create(CultureInfo.InvariantCulture, $"a link to a file or folder that works without signing in; a file's opens as the file unless --opens page, a folder's as a page; {ShareLink.Lifetime.Default.TotalHours} hours by default, at most {ShareLink.Lifetime.Max.TotalDays} days, or until revoked"), ShareAsync),
                 new Command(Section.Files, "link list", "<shelf>", "the shelf's share and upload links that have not run out: yours, or every one if you may write there", ListLinksAsync),
                 new Command(Section.Files, "link revoke", "<shelf> <link-id>", "end a link, so nothing more is served through it: yours, or any if you may write there", RevokeLinkAsync),
@@ -73,7 +75,7 @@ namespace ByteShelf.Cli.Commands
                     Section.Files,
                     "find",
                     CriteriaUsage,
-                    "files under a directory whose name, description, the title or camera its contents carry, or a field a plugin declares to be searched holds <text>, ignoring case, and that meet every option; --no-description finds the files left to describe; the --taken, --has-gps, duration and page options ask what the server read from the contents; --plugin-field, which may be given several times, asks about a field a plugin declares: 'plugin.field' has it, '!plugin.field' has not, 'plugin.field~text', 'plugin.field=1..5', 'plugin.field=2026-01-01..2026-02-01' in UTC, 'plugin.field=true'; other times are ISO 8601, local without an offset",
+                    "files under a directory whose name, description, the title or camera its contents carry, or a field a plugin declares to be searched holds <text>, ignoring case, and that meet every option; --no-description finds the files left to describe; --reaction finds the files anyone gave a reaction, --my-reaction those you did; the --taken, --has-gps, duration and page options ask what the server read from the contents; --plugin-field, which may be given several times, asks about a field a plugin declares: 'plugin.field' has it, '!plugin.field' has not, 'plugin.field~text', 'plugin.field=1..5', 'plugin.field=2026-01-01..2026-02-01' in UTC, 'plugin.field=true'; other times are ISO 8601, local without an offset",
                     FindAsync),
                 new Command(
                     Section.Files,
@@ -360,8 +362,8 @@ namespace ByteShelf.Cli.Commands
                 return;
             }
 
-            (Entry entry, FileMetadata? metadata) = await Entries.GetWithMetadataAsync(shelf, location.Path, cancellationToken);
-            PrintEntry(entry, described => TextFormat.Info(described, metadata));
+            (Entry entry, FileMetadata? metadata, IReadOnlyList<GivenReaction>? reactions) = await Entries.GetInfoAsync(shelf, location.Path, cancellationToken);
+            PrintEntry(entry, described => TextFormat.Info(described, metadata, reactions));
         }
 
         private async Task PutAsync(ArgumentList arguments, CancellationToken cancellationToken)
@@ -581,6 +583,22 @@ namespace ByteShelf.Cli.Commands
             PrintBatch(results, ByteShelfJsonContext.Default.IReadOnlyListDescriptionResult, TextFormat.Descriptions);
         }
 
+        private async Task ReactAsync(ArgumentList arguments, bool given, CancellationToken cancellationToken)
+        {
+            IReadOnlyList<string> words = arguments.From(0);
+            arguments.EnsureAllUsed();
+            if (words.Count < 2)
+            {
+                throw new UsageException($"Give the files' <shelf>:<path> and the reaction, one of {TextFormat.ReactionKinds}.");
+            }
+
+            FileReaction reaction = ReactionNames.Parse(words[^1]);
+            (string shelf, IReadOnlyList<string> paths) = ShelfLocation.ParseAll(words.Take(words.Count - 1).ToList());
+
+            IReadOnlyList<ReactionResult> results = await (await ShelfAsync(shelf, cancellationToken)).SetReactionsAsync(SetReactionsRequest.ForPaths(paths, reaction, given), cancellationToken);
+            PrintBatch(results, ByteShelfJsonContext.Default.IReadOnlyListReactionResult, reacted => TextFormat.Reactions(reacted, reaction, given));
+        }
+
         private async Task ShareAsync(ArgumentList arguments, CancellationToken cancellationToken)
         {
             ShelfLocation location = ShelfLocation.Parse(arguments.Required(0, "shelf:path"));
@@ -661,6 +679,8 @@ namespace ByteShelf.Cli.Commands
                 MinPageCount = arguments.Count("--min-pages"),
                 MaxPageCount = arguments.Count("--max-pages"),
                 PluginFields = arguments.Values("--plugin-field").Select(PluginFieldFilter.Parse).ToList(),
+                Reaction = arguments.Value("--reaction") is string reaction ? ReactionNames.Parse(reaction) : null,
+                MyReaction = arguments.Value("--my-reaction") is string myReaction ? ReactionNames.Parse(myReaction) : null,
             };
         }
 

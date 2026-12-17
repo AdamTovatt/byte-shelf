@@ -35,7 +35,7 @@ namespace ByteShelf.Server.Storage.Controllers
         public async Task<IActionResult> Start([FromBody] StartUploadRequest request)
         {
             Access.RequireStore(request.Overwrite);
-            return Ok(await _uploadService.StartAsync(Shelf, request, Access.Caller.Id));
+            return Ok(await _uploadService.StartAsync(Shelf, request, Access.Caller.Reference));
         }
 
         /// <summary>
@@ -53,7 +53,7 @@ namespace ByteShelf.Server.Storage.Controllers
         [ProducesResponseType(typeof(ErrorResponse), 507)]
         public async Task<IActionResult> StartSwap([FromBody] StartContentSwapRequest request)
         {
-            return Ok(await _uploadService.StartSwapAsync(Shelf, request, Access.Caller.Id));
+            return Ok(await _uploadService.StartSwapAsync(Shelf, request, Access.Caller.Reference));
         }
 
         /// <summary>An upload's progress: <c>receivedBytes</c> is where the next chunk starts.</summary>

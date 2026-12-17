@@ -1,4 +1,5 @@
 using System.Text;
+using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Access.Services;
 using ByteShelf.Server.ChangeLog.Repositories;
 using ByteShelf.Server.ChangeLog.Services;
@@ -25,7 +26,7 @@ namespace ByteShelf.Server.Tests.TestUtilities
         public const string AppBaseUrl = "https://shelf.test";
 
         /// <summary>The caller the service tests start uploads as; who starts one matters only at the API.</summary>
-        protected const string Uploader = "user:00000000-0000-0000-0000-00000000000a";
+        protected static readonly ShelfCallerReference Uploader = new ShelfCallerReference(ShelfCallerKind.User, Guid.Parse("00000000-0000-0000-0000-00000000000a"));
 
         /// <summary>Contents the server takes as encrypted: it checks only that they start as an age file.</summary>
         protected static readonly byte[] AgeBytes = Encoding.ASCII.GetBytes("age-encryption.org/v1\nan encrypted file");
@@ -112,6 +113,12 @@ namespace ByteShelf.Server.Tests.TestUtilities
             return ShelfService.CreateAsync(name, quotaBytes);
         }
 
+        /// <summary>An admin's access to <paramref name="shelf"/>, as <see cref="Uploader"/>: for the reads that mark the reader's own reactions.</summary>
+        protected static ShelfAccess AsAdmin(Shelf shelf)
+        {
+            return ShelfAccess.ForAdmin(shelf, ShelfCaller.ForUser(Uploader.Id, isAdmin: true));
+        }
+
         /// <summary>Stores <paramref name="text"/> as UTF-8 through a single PUT.</summary>
         protected Task<ShelfFile> StoreTextAsync(Shelf shelf, string path, string text, bool overwrite = false)
         {
@@ -154,7 +161,7 @@ namespace ByteShelf.Server.Tests.TestUtilities
         protected async Task DecryptInPlaceAsync(Shelf shelf, Guid fileId, string text)
         {
             byte[] bytes = Encoding.UTF8.GetBytes(text);
-            ShelfFile file = await FileService.GetFileAsync(shelf, EntryReference.ForId(fileId));
+            ShelfFile file = await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForId(fileId));
             StartContentSwapRequest request = new StartContentSwapRequest { FileId = fileId, Sha256 = file.Sha256, SizeBytes = bytes.Length, Encrypted = false };
             using IServiceScope scope = Services.CreateScope();
             await scope.ServiceProvider.GetRequiredService<IUploadService>().SwapAsync(shelf, request, Uploader, new MemoryStream(bytes), CancellationToken.None).WaitAsync(SwapPatience);

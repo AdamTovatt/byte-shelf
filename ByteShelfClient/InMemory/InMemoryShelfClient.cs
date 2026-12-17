@@ -9,7 +9,7 @@ namespace ByteShelfClient.InMemory
     {
         private readonly InMemoryStore _store;
 
-        /// <summary>The admin every call acts as (<see cref="InMemoryByteShelfClient.CurrentUser"/>), who makes every link.</summary>
+        /// <summary>The user every call acts as (<see cref="InMemoryByteShelfClient.CurrentUser"/>), who makes every link and gives every reaction.</summary>
         private readonly Guid _currentUserId;
 
         public InMemoryShelfClient(InMemoryStore store, string name, Guid currentUserId)
@@ -65,7 +65,7 @@ namespace ByteShelfClient.InMemory
                 {
                     Directory = shelf.ToShelfDirectory(listed),
                     Directories = shelf.LiveChildDirectories(listed.Id).OrderBy(child => child.Name, StoredOrder.Instance).Select(shelf.ToListedDirectory).ToList(),
-                    Files = shelf.LiveFilesIn(listed.Id).OrderBy(file => file.Name, StoredOrder.Instance).Select(shelf.ToListedFile).ToList(),
+                    Files = shelf.LiveFilesIn(listed.Id).OrderBy(file => file.Name, StoredOrder.Instance).Select(file => shelf.ToListedFile(file, _currentUserId)).ToList(),
                     EncryptedBy = shelf.ToEncryptedFolder(shelf.EncryptedFolderOf(listed.Id)),
                 };
             });
@@ -85,7 +85,7 @@ namespace ByteShelfClient.InMemory
                 return DirectoryTree.Page(
                     shelf.ToShelfDirectory(under),
                     directories.Select(shelf.ToShelfDirectory).Where(entry => IsAfter(entry.Path, normalized.After)),
-                    files.Select(shelf.ToListedFile).Where(entry => IsAfter(entry.Path, normalized.After)),
+                    files.Select(file => shelf.ToListedFile(file, _currentUserId)).Where(entry => IsAfter(entry.Path, normalized.After)),
                     normalized.Limit!.Value);
             });
         }
@@ -93,7 +93,7 @@ namespace ByteShelfClient.InMemory
         public Task<ShelfFile> GetFileAsync(EntryReference file, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(file);
-            return Run(cancellationToken, shelf => shelf.ToShelfFile(shelf.GetFile(file)));
+            return Run(cancellationToken, shelf => shelf.ToRecord(shelf.GetFile(file), _currentUserId));
         }
 
         public Task<FileMetadata> GetFileMetadataAsync(EntryReference file, CancellationToken cancellationToken = default)
@@ -197,6 +197,46 @@ namespace ByteShelfClient.InMemory
                 cancellationToken);
         }
 
+        public Task<IReadOnlyList<ReactionResult>> SetReactionsAsync(SetReactionsRequest request, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            return WriteBatch(request.Normalize(), (shelf, change) => ReactionResult.Reacted(React(shelf, change)), ReactionResult.Refused, cancellationToken);
+        }
+
+        public Task<IReadOnlyList<GivenReaction>> GetReactionsAsync(EntryReference file, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(file);
+            return Run<IReadOnlyList<GivenReaction>>(cancellationToken, shelf => shelf.GetFile(file).Reactions
+                .OrderBy(row => row.Reaction)
+                .ThenBy(row => row.GivenAt)
+                .Select(row => new GivenReaction
+                {
+                    Reaction = row.Reaction,
+                    ReactorKind = ReactorKind.User,
+                    ReactorName = _store.GetUser(row.UserId).DisplayName,
+                    Mine = row.UserId == _currentUserId,
+                    GivenAt = row.GivenAt,
+                })
+                .ToList());
+        }
+
+        /// <summary>Gives or takes back the current user's reaction, as the server's FileReactionService does; the file's <c>updatedAt</c> stays.</summary>
+        private ShelfFile React(InMemoryShelf shelf, ReactionChange change)
+        {
+            FileNode file = shelf.GetFile(EntryReference.ForPath(change.Path));
+            bool given = file.Reactions.Any(row => row.UserId == _currentUserId && row.Reaction == change.Reaction);
+            if (change.Given && !given)
+            {
+                file.Reactions.Add(new ReactionRow(_currentUserId, change.Reaction, _store.Now));
+            }
+            else if (!change.Given && given)
+            {
+                file.Reactions.RemoveAll(row => row.UserId == _currentUserId && row.Reaction == change.Reaction);
+            }
+
+            return shelf.ToRecord(file, _currentUserId);
+        }
+
         private ShelfFile Describe(InMemoryShelf shelf, EntryReference file, string? normalizedDescription)
         {
             FileNode described = shelf.GetFile(file);
@@ -249,7 +289,7 @@ namespace ByteShelfClient.InMemory
                 // The one-more-than-a-page paging here is also in DirectoryTree.Page and the server's
                 // FileService; left as is, since sharing it would reshape working code for a few lines.
                 List<ShelfFile> found = Found(shelf, normalized)
-                    .Select(shelf.ToListedFile)
+                    .Select(file => shelf.ToListedFile(file, _currentUserId))
                     .Where(file => IsAfter(file.Path, normalized.After))
                     .OrderBy(file => file.Path, StoredOrder.Instance)
                     .Take(normalized.Limit!.Value + 1)
@@ -630,7 +670,7 @@ namespace ByteShelfClient.InMemory
                 }
 
                 List<ShelfDirectory> taken = shelf.Directories.Where(directory => directory.DeletionId == deletionId).Select(shelf.ToShelfDirectory).ToList();
-                List<ShelfFile> takenFiles = shelf.Files.Where(file => file.DeletionId == deletionId).Select(shelf.ToListedFile).ToList();
+                List<ShelfFile> takenFiles = shelf.Files.Where(file => file.DeletionId == deletionId).Select(file => shelf.ToListedFile(file, _currentUserId)).ToList();
 
                 // A directory's own encryption counts, as it was the folder its files were stored in.
                 TrashEntry deletion = ToTrashEntry(shelf, deletionId);
@@ -994,6 +1034,7 @@ namespace ByteShelfClient.InMemory
                 Plugins = replaced == null
                     ? new Dictionary<string, PluginRow>(StringComparer.Ordinal)
                     : new Dictionary<string, PluginRow>(replaced.Plugins, StringComparer.Ordinal),
+                Reactions = replaced == null ? new List<ReactionRow>() : new List<ReactionRow>(replaced.Reactions),
             };
 
             shelf.Files.Add(stored);
@@ -1027,7 +1068,9 @@ namespace ByteShelfClient.InMemory
                 && (search.UpdatedFrom == null || file.UpdatedAt >= search.UpdatedFrom)
                 && (search.UpdatedBefore == null || file.UpdatedAt < search.UpdatedBefore)
                 && (search.Sha256 == null || file.Sha256 == search.Sha256)
-                && (search.HasDescription == null || (file.Description != null) == search.HasDescription);
+                && (search.HasDescription == null || (file.Description != null) == search.HasDescription)
+                && (search.Reaction == null || file.Reactions.Any(row => row.Reaction == search.Reaction))
+                && (search.MyReaction == null || file.Reactions.Any(row => row.Reaction == search.MyReaction && row.UserId == _currentUserId));
         }
 
         private static void Trash(FileNode file, Guid deletionId, DateTimeOffset at)

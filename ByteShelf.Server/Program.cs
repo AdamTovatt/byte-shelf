@@ -16,6 +16,7 @@ using ByteShelf.Server.Metadata.Services;
 using ByteShelf.Server.Plugins;
 using ByteShelf.Server.Plugins.Processes;
 using ByteShelf.Server.Plugins.Services;
+using ByteShelf.Server.Reactions;
 using ByteShelf.Server.Replication;
 using ByteShelf.Server.Replication.Services;
 using ByteShelf.Server.Shared.Auth;
@@ -194,6 +195,7 @@ namespace ByteShelf.Server
             services.AddStorageServices(settings.Storage);
             services.AddPluginProcesses();
             services.AddMetadataServices();
+            services.AddReactionServices();
             services.AddDerivedServices();
             services.AddAccessServices();
             services.AddShareServices();

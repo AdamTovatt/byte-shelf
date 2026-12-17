@@ -15,6 +15,7 @@ namespace ByteShelf.Server.Tests.Client
     {
         private readonly List<ServerTestHost> _followers = new List<ServerTestHost>();
         private readonly List<UserSession> _followerSessions = new List<UserSession>();
+        private readonly List<UserSession> _userSessions = new List<UserSession>();
         private ServerTestHost _host = null!;
         private HttpClient _http = null!;
         private UserSession _session = null!;
@@ -29,7 +30,7 @@ namespace ByteShelf.Server.Tests.Client
         {
             _session.Dispose();
             _http.Dispose();
-            foreach (UserSession session in _followerSessions)
+            foreach (UserSession session in _followerSessions.Concat(_userSessions))
             {
                 session.Dispose();
             }
@@ -115,6 +116,13 @@ namespace ByteShelf.Server.Tests.Client
 
             // Small limits, so the longer test files go as resumable uploads in several chunks.
             return new ByteShelfHttpClient(_http, _session, new ByteShelfHttpClientOptions { SingleRequestMaxBytes = 16, ChunkBytes = 7 });
+        }
+
+        protected override async Task<IByteShelfClient> SignInAsAsync(UserInfo user, string password)
+        {
+            UserSession session = await UserSession.SignInAsync(_http, user.Email, password);
+            _userSessions.Add(session);
+            return new ByteShelfHttpClient(_http, session);
         }
 
         protected override string PrimaryUrl => _host.Services.GetRequiredService<ReplicationOptions>().PublicUrl;

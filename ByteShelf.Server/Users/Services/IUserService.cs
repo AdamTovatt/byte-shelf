@@ -50,7 +50,7 @@ namespace ByteShelf.Server.Users.Services
         Task DeleteUserAsync(Guid userId);
 
         /// <summary>
-        /// Removes a user with their logins, passkeys, reset tokens and shelf access in the caller's transaction,
+        /// Removes a user with their logins, passkeys, reset tokens, shelf access and reactions in the caller's transaction,
         /// without the checks <see cref="DeleteUserAsync"/> makes; false when there is no such user. End
         /// their sessions with <see cref="EndSessionsAsync"/> once it commits.
         /// </summary>

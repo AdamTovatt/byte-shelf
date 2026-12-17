@@ -10,9 +10,9 @@ AOT-compatible.
 |---|---|
 | `ShelfInfo`, `ShelfPermission` | A shelf with its quota and usage, what the caller may do with its files, and whether the server is a replica. `ShelfPermission` is also what a key's grant gives. |
 | `CreateShelfRequest`, `UpdateShelfRequest` | Creates a shelf, and replaces its name and quota. |
-| `ShelfFile` | A file's record: id, path, size, content type, SHA-256, timestamps, description, whether its contents are encrypted (`Encrypted`), and in listings the values of the fields plugins declare for them (`PluginFields`) and, as in its own record, which derived files there are (`Derived`). |
+| `ShelfFile` | A file's record: id, path, size, content type, SHA-256, timestamps, description, whether its contents are encrypted (`Encrypted`), and in listings the values of the fields plugins declare for them (`PluginFields`) and, as in its own record, which derived files there are (`Derived`) and the reactions given to it (`Reactions`). |
 | `SetDescriptionRequest`, `FileDescription` | Setting a file's description, and its rules. |
-| `FileCriteria` | Which of a shelf's files a search looks at: the directory, text, type, sizes, times, SHA-256, whether it has a description, and what the server read from the contents (taken times, a GPS position, durations, page counts) or plugins keep (`PluginFields`), checked by `NormalizeCriteria`. Both searches below take their criteria from it. |
+| `FileCriteria` | Which of a shelf's files a search looks at: the directory, text, type, sizes, times, SHA-256, whether it has a description, and what the server read from the contents (taken times, a GPS position, durations, page counts) or plugins keep (`PluginFields`), and the reaction anyone, or the caller, gave it (`Reaction`, `MyReaction`), checked by `NormalizeCriteria`. Both searches below take their criteria from it. |
 | `FileSearch`, `FileSearchResults` | The files that meet the criteria, a page at a time by path, and one page of them. |
 | `DuplicateSearch`, `DuplicateSearchResults`, `DuplicateGroup`, `DuplicateCursor` | The groups of plain, non-empty files with the same contents among those that meet the criteria, a page of groups at a time, most repeated bytes first, and where a page ended. `DuplicateSearchResults.Page` groups, orders and pages them, for the server and the in-memory client alike. |
 | `ShareLink`, `ShareOpens`, `SharedEntryKind` | A link that shares a file or a folder without a token until it runs out or is revoked, with its id, what it opens as (a page, or the file's contents) and the bounds of its lifetime (`Lifetime`: a day by default, at most 7 days). |
@@ -24,6 +24,8 @@ AOT-compatible.
 | `PluginFieldFilter`, `PluginFieldCondition` | A search's criterion on a field a plugin declares. |
 | `PluginDocument` | What a plugin keeps about a file or its contents: one JSON object, which is how it is written in JSON. |
 | `DerivedKind` | The kinds of files plugins make from a file's contents: a thumbnail, a preview, the whole in a type a browser shows, what an agent is shown, and the contents remade for streaming. `ShelfFile.Derived` is read without a kind a later server makes that this version does not know. |
+| `FileReaction`, `FileReactions`, `ReactionCount`, `GivenReaction`, `ReactorKind`, `IReactionItem` | The six reactions to a file, how each is named and shown (`NameOf`, `Parse`, `TryParse`, `EmojiOf`), a file's count of one kind with whether the caller gave it, one reaction with who gave it (a user or a key, `ReactorKind`), and what the two have in common: the kind each is about. |
+| `SetReactionsRequest`, `ReactionChange`, `ReactionResult` | Giving and taking back the caller's own reactions as a batch (`EntryBatch`), each item's change, and what it came to. |
 | `MediaTypePattern` | One media type or a family such as `image/*`, and which media types it covers. |
 | `LinkLifetime` | One kind of link's lifetime rule: its default, its bounds and `Normalize`. |
 | `FileEncryption`, `EncryptedFolder`, `PathEncryption`, `SetFolderEncryptionRequest` | Password encryption: how an age file starts, an encrypted directory's check text, an encrypted directory with its check, what a path is encrypted under, and encrypting a directory. |
@@ -97,4 +99,7 @@ reflection, in camelCase like the server; a `PluginDocument` is written by its o
 (`PluginDocumentJsonConverter`), wherever it stands. Enums are written as camelCase strings and read back ignoring case, by
 `CamelCaseEnumConverter`, set on each enum type so the server and every client agree. `ShelfFile.Derived` is read
 by `KnownEnumKeysConverter`, by its keys' camelCase names alone, without those it does not know: a kind of derived
-file a later server adds fails no listing of an older client.
+file a later server adds fails no listing of an older client. A file's reactions (`ShelfFile.Reactions`, and the
+list of who gave them) are read by `KnownReactionsConverter`, leaving out an item that names a kind of reaction or
+of reactor this version does not know, for the same reason. What a client sends, such as a `SetReactionsRequest`,
+is still read strictly by the server, so a kind it does not know is refused.

@@ -32,9 +32,10 @@ entry; a connection whose user lost access to every shelf it was given) is refus
   API: a tool is offered when any of them allows it, so a caller reading one shelf and adding to
   another gets the reading and adding tools, and the API refuses a call per shelf as for any request.
   No caller here gets the admin ones (creating shelves): a key never administers, and an admin's
-  connection is held to read-write. A replica offers only the tools that need read access:
-  `share` and `revoke_link` among them, which write only the replica's own links, never
-  replicated (see [Replication](../Replication/Replication.md)). Local-file tools
+  connection is held to read-write. A replica offers only the tools that need read access and change
+  nothing on the shelf: `share` and `revoke_link` among them, which write only the replica's own
+  links, never replicated (see [Replication](../Replication/Replication.md)), and not `react`, which
+  reading is enough for but which changes the shelf (`ChangesShelf`). Local-file tools
   (`upload_folder`, `download_directory`) are offered only where `ToolHost` reaches the agent's
   files, which this server does not. A tool without the mark is offered to no one, and a test checks
   every tool has one.

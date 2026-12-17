@@ -22,11 +22,24 @@ namespace ByteShelf.Server.ChangeLog.Models
         /// <summary>What a plugin keeps about a file, named by <see cref="Metadata.Models.FilePluginMetadata.IdFor"/>.</summary>
         public const string FilePluginMetadata = "file_plugin_metadata";
 
-        /// <summary>The entity types whose rows go with another's unlogged, each with what it goes with. Every removal of the others' is logged.</summary>
+        /// <summary>A reaction a user or key gave a file, named by <see cref="Reactions.Models.FileReactionRecord.IdFor"/>.</summary>
+        public const string FileReaction = "file_reaction";
+
+        /// <summary>
+        /// The entity types whose rows go with another's unlogged, each with what it goes with. Every removal of the others' is logged.
+        /// Each owned by a file is kept in step with it by its <see cref="Storage.Repositories.IFileOwnedRows"/>.
+        /// </summary>
         public static IReadOnlyDictionary<string, EntityOwner> Owned { get; } = new Dictionary<string, EntityOwner>
         {
             [FilePluginMetadata] = new EntityOwner(File, "file", "file_plugin_metadata", "file_id"),
+            [FileReaction] = new EntityOwner(File, "file", "file_reaction", "file_id"),
         };
+
+        /// <summary>Whether rows of <paramref name="entityType"/> go with a file (<see cref="Owned"/>), as a reaction does.</summary>
+        public static bool IsOwnedByFile(string entityType)
+        {
+            return Owned.TryGetValue(entityType, out EntityOwner? owner) && owner.EntityType == File;
+        }
 
         /// <summary>
         /// The entity types of what was read from contents, by the server or a plugin's reader, each named by an
@@ -42,7 +55,8 @@ namespace ByteShelf.Server.ChangeLog.Models
         /// or is removed. True for what was read from contents (<see cref="ReadFromContents"/>): a photo
         /// encrypted in place loses it at once, and its position, camera and title must not outlive it in the
         /// log for the compaction window. And for plugins' documents, whose size and how often they are
-        /// written nothing else bounds.
+        /// written nothing else bounds. Not for reactions, though they are toggled often: each state is a few fields that
+        /// hold nothing read from contents, so compaction bounds them as it does every entity.
         /// </summary>
         public static bool ForgetsEarlierStates(string entityType)
         {

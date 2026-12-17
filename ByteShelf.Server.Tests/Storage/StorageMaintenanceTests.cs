@@ -89,7 +89,7 @@ namespace ByteShelf.Server.Tests.Storage
             Assert.Equal(2, summary.PurgedFiles);
             Assert.False(ObjectStore.Exists(gone.Sha256));
             Assert.Equal("/recent.txt", Assert.Single(await TrashService.GetTrashAsync(shelf)).Path);
-            Assert.Equal(kept.Id, (await FileService.GetFileAsync(shelf, EntryReference.ForPath("/kept.txt"))).Id);
+            Assert.Equal(kept.Id, (await FileService.GetFileAsync(AsAdmin(shelf), EntryReference.ForPath("/kept.txt"))).Id);
         }
 
         [Fact]

@@ -108,28 +108,30 @@ namespace ByteShelf.Server.Access.Repositories
         /// <inheritdoc />
         public async Task<bool> DeleteAsync(Guid shelfId, Guid userId, DateTimeOffset deletedAt, IDbSession session)
         {
-            string query = $"DELETE FROM shelf_grant WHERE shelf_id = @{nameof(shelfId)} AND user_id = @{nameof(userId)} RETURNING id";
+            string query = $"DELETE FROM shelf_grant WHERE shelf_id = @{nameof(shelfId)} AND user_id = @{nameof(userId)}";
             return await _changeLog.DeleteAndLogAsync(ChangeEntityType.ShelfGrant, query, new { shelfId, userId }, deletedAt, session) > 0;
         }
 
         /// <inheritdoc />
         public async Task DeleteForShelfAsync(Guid shelfId, DateTimeOffset deletedAt, IDbSession session)
         {
-            string query = $"DELETE FROM shelf_grant WHERE shelf_id = @{nameof(shelfId)} RETURNING id";
+            string query = $"DELETE FROM shelf_grant WHERE shelf_id = @{nameof(shelfId)}";
             await _changeLog.DeleteAndLogAsync(ChangeEntityType.ShelfGrant, query, new { shelfId }, deletedAt, session);
         }
 
         /// <inheritdoc />
-        public async Task DeleteForUserAsync(Guid userId, DateTimeOffset deletedAt, IDbSession session)
+        public string Table => "shelf_grant";
+
+        /// <inheritdoc />
+        public Task DeleteOfCallerAsync(ShelfCallerReference caller, DateTimeOffset at, IDbSession session)
         {
-            string query = $"DELETE FROM shelf_grant WHERE user_id = @{nameof(userId)} RETURNING id";
-            await _changeLog.DeleteAndLogAsync(ChangeEntityType.ShelfGrant, query, new { userId }, deletedAt, session);
+            return _changeLog.DeleteOfCallerAsync(ChangeEntityType.ShelfGrant, Table, "user_id", ShelfCallerKind.User, caller, at, session);
         }
 
         /// <inheritdoc />
         public async Task UpsertReplicatedAsync(ShelfGrant grant, string action, DateTimeOffset at, IDbSession session)
         {
-            string asideQuery = "DELETE FROM shelf_grant WHERE shelf_id = @ShelfId AND user_id = @UserId AND id <> @Id RETURNING id";
+            string asideQuery = "DELETE FROM shelf_grant WHERE shelf_id = @ShelfId AND user_id = @UserId AND id <> @Id";
             await _changeLog.DeleteAndLogAsync(ChangeEntityType.ShelfGrant, asideQuery, new { grant.ShelfId, grant.UserId, grant.Id }, at, session);
 
             await session.Connection.ExecuteAsync(UpsertReplicatedSql, Parameters(grant), transaction: session.Transaction);
@@ -139,7 +141,7 @@ namespace ByteShelf.Server.Access.Repositories
         /// <inheritdoc />
         public async Task<bool> DeleteByIdAsync(Guid id, DateTimeOffset deletedAt, IDbSession session)
         {
-            string query = $"DELETE FROM shelf_grant WHERE id = @{nameof(id)} RETURNING id";
+            string query = $"DELETE FROM shelf_grant WHERE id = @{nameof(id)}";
             return await _changeLog.DeleteAndLogAsync(ChangeEntityType.ShelfGrant, query, new { id }, deletedAt, session) > 0;
         }
 

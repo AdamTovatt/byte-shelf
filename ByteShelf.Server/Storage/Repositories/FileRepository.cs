@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Text.Json;
+using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.ChangeLog.Models;
 using ByteShelf.Server.ChangeLog.Repositories;
 using ByteShelf.Server.Metadata.Services;
@@ -36,12 +37,14 @@ namespace ByteShelf.Server.Storage.Repositories
 
         private readonly IChangeLogRepository _changeLog;
         private readonly MetadataUpkeep _metadataUpkeep;
+        private readonly FileOwnedTables _ownedTables;
 
-        public FileRepository(DbDataSource dataSource, IDbSessionFactory sessionFactory, IChangeLogRepository changeLog, MetadataUpkeep metadataUpkeep)
+        public FileRepository(DbDataSource dataSource, IDbSessionFactory sessionFactory, IChangeLogRepository changeLog, MetadataUpkeep metadataUpkeep, FileOwnedTables ownedTables)
             : base(dataSource, sessionFactory)
         {
             _changeLog = changeLog;
             _metadataUpkeep = metadataUpkeep;
+            _ownedTables = ownedTables;
         }
 
         /// <inheritdoc />
@@ -118,7 +121,7 @@ namespace ByteShelf.Server.Storage.Repositories
             await _changeLog.AppendAsync(ChangeEntityType.File, file.Id, ChangeAction.Added, file, file.CreatedAt, session);
             if (replacedId is Guid replaced)
             {
-                await _metadataUpkeep.StoredOverAsync(replaced, file.Id, file.CreatedAt, session);
+                await _ownedTables.StoredOverAsync(replaced, file.Id, file.CreatedAt, session);
             }
 
             NoteContents(before: null, file, session);
@@ -222,7 +225,7 @@ namespace ByteShelf.Server.Storage.Repositories
                 return null;
             }
 
-            return await _metadataUpkeep.AroundSwapAsync(id, expectedSha256, at, session, async () =>
+            FileRecord swappedFile = await _metadataUpkeep.AroundSwapAsync(id, expectedSha256, at, session, async () =>
             {
                 string query = $@"
                     UPDATE file
@@ -238,6 +241,9 @@ namespace ByteShelf.Server.Storage.Repositories
                 NoteContents(file, record, session);
                 return record;
             });
+
+            await _ownedTables.LogAgainAsync([id], at, session);
+            return swappedFile;
         }
 
         /// <inheritdoc />
@@ -307,10 +313,10 @@ namespace ByteShelf.Server.Storage.Repositories
         }
 
         /// <inheritdoc />
-        public async Task<IReadOnlyList<(FileRecord File, string Path)>> SearchAsync(Guid directoryId, string directoryPath, FileSearch search, int maxRows, IDbSession? session = null)
+        public async Task<IReadOnlyList<(FileRecord File, string Path)>> SearchAsync(Guid directoryId, string directoryPath, FileSearch search, ReactorReference searcher, int maxRows, IDbSession? session = null)
         {
             string? after = search.After;
-            (string foundSql, DynamicParameters parameters) = Found(directoryId, directoryPath, search);
+            (string foundSql, DynamicParameters parameters) = Found(directoryId, directoryPath, search, searcher);
             parameters.Add(nameof(after), after);
             parameters.Add(nameof(maxRows), maxRows);
 
@@ -328,11 +334,11 @@ namespace ByteShelf.Server.Storage.Repositories
         }
 
         /// <inheritdoc />
-        public async Task<IReadOnlyList<(FileRecord File, string Path)>> FindDuplicatesAsync(Guid directoryId, string directoryPath, DuplicateSearch search, int maxGroups, IDbSession? session = null)
+        public async Task<IReadOnlyList<(FileRecord File, string Path)>> FindDuplicatesAsync(Guid directoryId, string directoryPath, DuplicateSearch search, ReactorReference searcher, int maxGroups, IDbSession? session = null)
         {
             long? afterBytes = search.After?.RepeatedBytes;
             string? afterSha256 = search.After?.Sha256;
-            (string foundSql, DynamicParameters parameters) = Found(directoryId, directoryPath, search);
+            (string foundSql, DynamicParameters parameters) = Found(directoryId, directoryPath, search, searcher);
             parameters.Add(nameof(afterBytes), afterBytes);
             parameters.Add(nameof(afterSha256), afterSha256);
             parameters.Add(nameof(maxGroups), maxGroups);
@@ -372,10 +378,10 @@ namespace ByteShelf.Server.Storage.Repositories
 
         /// <summary>
         /// What a search finds: the live files under <see cref="SubtreeWalk.Sql"/>'s directory that meet the
-        /// criteria (normalized), each with its full path. The SQL ends in its WHERE clause so a query can add
-        /// conditions, and the parameters are those it and the walk read.
+        /// criteria (normalized) as <paramref name="searcher"/> asks them, each with its full path. The SQL ends in its
+        /// WHERE clause so a query can add conditions, and the parameters are those it and the walk read.
         /// </summary>
-        private static (string Sql, DynamicParameters Parameters) Found(Guid directoryId, string directoryPath, FileCriteria criteria)
+        private static (string Sql, DynamicParameters Parameters) Found(Guid directoryId, string directoryPath, FileCriteria criteria, ReactorReference searcher)
         {
             DynamicParameters parameters = SubtreeWalk.ForFiles(directoryId, directoryPath, depth: null).Parameters();
             string sql = $@"
@@ -383,7 +389,7 @@ namespace ByteShelf.Server.Storage.Repositories
                 FROM file JOIN tree ON file.directory_id = tree.node_id
                 {SearchCriteria.Join}
                 WHERE file.deleted_at IS NULL
-                  AND {SearchCriteria.Of(criteria).ToSql(parameters)}";
+                  AND {SearchCriteria.Of(criteria, searcher).ToSql(parameters)}";
             return (sql, parameters);
         }
 
@@ -420,7 +426,7 @@ namespace ByteShelf.Server.Storage.Repositories
                 await _changeLog.AppendAsync(ChangeEntityType.File, entity.Id, ChangeAction.Restored, entity.ToDomain(), restoredAt, session);
             }
 
-            await _metadataUpkeep.RestoredAsync(restored.Select(entity => entity.Id).ToList(), restoredAt, session);
+            await _ownedTables.LogAgainAsync(restored.Select(entity => entity.Id).ToList(), restoredAt, session);
             return restored.Count;
         }
 
@@ -503,7 +509,7 @@ namespace ByteShelf.Server.Storage.Repositories
                 session.Release(sha256);
             }
 
-            string query = $"DELETE FROM file WHERE shelf_id = @{nameof(shelfId)} RETURNING id";
+            string query = $"DELETE FROM file WHERE shelf_id = @{nameof(shelfId)}";
             await _changeLog.DeleteAndLogAsync(ChangeEntityType.File, query, new { shelfId }, purgedAt, session);
         }
 
@@ -561,7 +567,7 @@ namespace ByteShelf.Server.Storage.Repositories
         /// <inheritdoc />
         public async Task<int> PurgeAllWithObjectAsync(string sha256, DateTimeOffset purgedAt, IDbSession session)
         {
-            string query = $"DELETE FROM file WHERE sha256 = @{nameof(sha256)} RETURNING id";
+            string query = $"DELETE FROM file WHERE sha256 = @{nameof(sha256)}";
             return await _changeLog.DeleteAndLogAsync(ChangeEntityType.File, query, new { sha256 }, purgedAt, session);
         }
 

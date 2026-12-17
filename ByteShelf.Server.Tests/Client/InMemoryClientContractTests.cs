@@ -14,6 +14,11 @@ namespace ByteShelf.Server.Tests.Client
             return Task.FromResult<IByteShelfClient>(new InMemoryByteShelfClient(password: AdminPassword, plugins: [TestMetadataPlugins.Declaration]));
         }
 
+        protected override Task<IByteShelfClient> SignInAsAsync(UserInfo user, string password)
+        {
+            return Task.FromResult<IByteShelfClient>(((InMemoryByteShelfClient)Client).AsUser(user.Id));
+        }
+
         protected override string PrimaryUrl => ((InMemoryByteShelfClient)Client).Address;
 
         protected override Assembly ReleaseAssembly => typeof(InMemoryByteShelfClient).Assembly;

@@ -79,6 +79,7 @@ namespace ByteShelf.Cli.Tests
             { "set_description", null, $"up to {FileDescription.MaxLength} characters" },
             { "set_description", null, $"up to {EntryBatch.MaxItems} files in one call" },
             { "move", null, $"up to {EntryBatch.MaxItems} in one call" },
+            { "react", null, $"up to {EntryBatch.MaxItems} files in one call" },
             { "download_file", null, $"at most {TextFormat.Size(ByteShelfMcpTools.MaxInlineBytes)}" },
             { "download_file", null, $"WebP of at most {TextFormat.Size(ByteShelfMcpTools.MaxInlineImageBytes)}" },
             { "share", "expiresIn", $"{ShareLink.Lifetime.Default.TotalHours}h by default, at most {ShareLink.Lifetime.Max.TotalDays}d" },
@@ -99,6 +100,32 @@ namespace ByteShelf.Cli.Tests
             string description = ((DescriptionAttribute)described.GetCustomAttributes(typeof(DescriptionAttribute), inherit: false).Single()).Description;
 
             Assert.Contains(stated, description, StringComparison.Ordinal);
+        }
+
+        public static TheoryData<string, string> ReactionParameters => new TheoryData<string, string>
+        {
+            { "react", "reaction" },
+            { "search_files", "reaction" },
+            { "search_files", "myReaction" },
+            { "find_duplicates", "reaction" },
+            { "find_duplicates", "myReaction" },
+        };
+
+        /// <summary>A parameter's text is a constant, so it cannot be built from the kinds; this keeps it naming each.</summary>
+        [Theory]
+        [MemberData(nameof(ReactionParameters))]
+        public void Descriptions_NameEveryReaction(string tool, string parameter)
+        {
+            MethodInfo method = typeof(ByteShelfMcpTools).GetMethods().Single(candidate => candidate.GetCustomAttribute<McpServerToolAttribute>()?.Name == tool);
+            string description = method.GetParameters().Single(candidate => candidate.Name == parameter).GetCustomAttribute<DescriptionAttribute>()!.Description;
+
+            Assert.All(FileReactions.All, reaction => Assert.Matches($@"(?<!\w){FileReactions.NameOf(reaction)}(?!\w)", description));
+        }
+
+        [Fact]
+        public void Instructions_NameEveryReaction()
+        {
+            Assert.All(FileReactions.All, reaction => Assert.Matches($@"(?<!\w){FileReactions.NameOf(reaction)}(?!\w)", McpServerRunner.Instructions));
         }
 
         [Fact]
@@ -686,6 +713,80 @@ namespace ByteShelf.Cli.Tests
                 new[] { "Described /a.txt", "Did not describe /d: There is no file '/d' on this shelf. (not_found)", "Described /d/b.txt" },
                 described.Split(Environment.NewLine));
             Assert.Equal("Draft", (await Docs.GetFileAsync("/d/b.txt")).Description);
+        }
+
+        [Fact]
+        public async Task React_GivingAKind_AnswersEachFilesCountsOrWhyNot()
+        {
+            await _tools.UploadFileAsync("/a.txt", text: "a", shelf: "docs");
+            IShelfClient bea = await _clients.OtherUserAsync("Bea", "docs");
+            await bea.SetReactionsAsync(SetReactionsRequest.ForPaths(new[] { "/a.txt" }, FileReaction.Love, given: true));
+
+            string given = await _tools.ReactAsync(new[] { "/a.txt", "/missing.txt" }, "Love", shelf: "docs");
+
+            Assert.Equal(
+                new[] { "Gave ❤️ love to /a.txt  ❤️ 2 (yours)", "Did not react to /missing.txt: There is no file '/missing.txt' on this shelf. (not_found)" },
+                given.Split(Environment.NewLine));
+        }
+
+        [Fact]
+        public async Task GetInfo_FileWithReactions_NamesWhoGaveEach()
+        {
+            await _tools.UploadFileAsync("/a.txt", text: "a", shelf: "docs");
+            IShelfClient bea = await _clients.OtherUserAsync("Bea", "docs");
+            await bea.SetReactionsAsync(SetReactionsRequest.ForPaths(new[] { "/a.txt" }, FileReaction.Love, given: true));
+            await _tools.ReactAsync(new[] { "/a.txt" }, "love", shelf: "docs");
+
+            string info = await _tools.GetInfoAsync("/a.txt", shelf: "docs", CancellationToken.None);
+
+            Assert.Contains("reactions    ❤️ love  Bea, Admin (you)", info, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public async Task SearchFiles_ReactionAndMyReaction_FindAnyonesOrOnlyYours()
+        {
+            await _tools.UploadFileAsync("/a.txt", text: "a", shelf: "docs");
+            await _tools.UploadFileAsync("/b.txt", text: "b", shelf: "docs");
+            IShelfClient bea = await _clients.OtherUserAsync("Bea", "docs");
+            await bea.SetReactionsAsync(SetReactionsRequest.ForPaths(new[] { "/b.txt" }, FileReaction.Love, given: true));
+            await _tools.ReactAsync(new[] { "/a.txt" }, "love", shelf: "docs");
+
+            string anyones = await _tools.SearchFilesAsync(reaction: "love", shelf: "docs");
+            string mine = await _tools.SearchFilesAsync(myReaction: "love", shelf: "docs");
+
+            Assert.Equal(["/a.txt", "/b.txt"], anyones.Split(Environment.NewLine).Where(line => line.StartsWith('/')).Select(line => line.Split("  ")[0]));
+            Assert.Equal(["/a.txt"], mine.Split(Environment.NewLine).Where(line => line.StartsWith('/')).Select(line => line.Split("  ")[0]));
+        }
+
+        [Fact]
+        public async Task React_TakeBack_TakesBackOnlyYours()
+        {
+            await _tools.UploadFileAsync("/a.txt", text: "a", shelf: "docs");
+            IShelfClient bea = await _clients.OtherUserAsync("Bea", "docs");
+            await bea.SetReactionsAsync(SetReactionsRequest.ForPaths(new[] { "/a.txt" }, FileReaction.ToLookAt, given: true));
+            await _tools.ReactAsync(new[] { "/a.txt" }, "toLookAt", shelf: "docs");
+
+            string takenBack = await _tools.ReactAsync(new[] { "/a.txt" }, "toLookAt", takeBack: true, shelf: "docs");
+
+            Assert.Equal("Took back 👀 toLookAt from /a.txt  👀 1", takenBack);
+        }
+
+        [Fact]
+        public async Task React_AKindThereIsNot_IsRefusedNamingTheKinds()
+        {
+            await _tools.UploadFileAsync("/a.txt", text: "a", shelf: "docs");
+
+            McpException exception = await Assert.ThrowsAsync<McpException>(() => _tools.ReactAsync(new[] { "/a.txt" }, "meh", shelf: "docs"));
+
+            Assert.Equal($"'meh' is none of the reactions: {TextFormat.ReactionKinds}.", exception.Message);
+        }
+
+        [Fact]
+        public async Task SearchFiles_AReactionThereIsNot_IsRefusedNamingTheKinds()
+        {
+            McpException exception = await Assert.ThrowsAsync<McpException>(() => _tools.SearchFilesAsync(myReaction: "meh", shelf: "docs"));
+
+            Assert.Equal($"'meh' is none of the reactions: {TextFormat.ReactionKinds}.", exception.Message);
         }
 
         [Fact]

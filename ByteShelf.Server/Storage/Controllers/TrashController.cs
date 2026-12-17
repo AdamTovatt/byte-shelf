@@ -52,7 +52,7 @@ namespace ByteShelf.Server.Storage.Controllers
         [ProducesResponseType(typeof(ErrorResponse), 404)]
         public async Task<IActionResult> ListDeletion(Guid deletionId, [FromQuery] string? under, [FromQuery] int? limit, [FromQuery] string? after)
         {
-            return Ok(await _trashService.ListDeletionAsync(Shelf, deletionId, new TreeQuery { Under = under, Limit = limit, After = after }));
+            return Ok(await _trashService.ListDeletionAsync(Access, deletionId, new TreeQuery { Under = under, Limit = limit, After = after }));
         }
 
         /// <summary>

@@ -49,7 +49,7 @@ read the same way, held to the connection's ceiling on that shelf (`ShelfAccess.
 
 | Operation | Endpoints | Who may |
 |---|---|---|
-| `Read` | list, list a tree, search, file records and metadata, content and what is derived from it, a share link, the shelf's info, the trash list, what a path is encrypted under, listing and revoking links (its own; every link with `Write`) | every caller with access |
+| `Read` | list, list a tree, search, file records and metadata, content and what is derived from it, a share link, the shelf's info, the trash list, what a path is encrypted under, listing and revoking links (its own; every link with `Write`), giving and taking back its own reactions and seeing who reacted | every caller with access |
 | `Add` | store a new file (with a description), create directories, every upload endpoint but starting a swap, an upload link | `addOnly` and `readWrite` keys, `readWrite` users, connections whose ceiling and user both allow it |
 | `Write` | overwrite, swap a file's contents (encrypting or decrypting it in place, as one `PUT` or an upload), move, describe a stored file, write a plugin's document about one, delete, restore, empty the trash, encrypt a directory or stop encrypting it | `readWrite` keys and users, connections whose ceiling and user both allow it |
 | `Administer` | rename, quota and delete the shelf; its grants and keys, and giving a key the shelf or taking it | admins |
@@ -108,16 +108,18 @@ control characters, the rule user display names follow too. A bad name, or a per
 not one of the listed values, answers 400.
 
 Deleting a shelf removes its grants, users' and keys', and every key that was its last shelf;
-deleting a user removes their grants and their connections. Deleting a key or a user, or ending a
-connection, removes the links it made, and deleting a shelf every link on it and takes it from every
-connection. A key that loses one shelf of several keeps its links there, which
+deleting a user removes their grants and their connections. Deleting a key or a user removes the
+reactions it gave, each logged (`CallerOwnedTables`, [Change log](../ChangeLog/ChangeLog.md)). Deleting a
+key or a user, or ending a connection, removes the links it made, but not a connection's reactions, which
+are its user's; deleting a shelf removes every link on it and takes it from every connection. A key that
+loses one shelf of several keeps its links there, which
 stop working until it is given the shelf again, since a link rechecks its maker's access on each use.
 
 ## Change log
 
 Grants (`shelf_grant`), keys (`shelf_key`, with the hash of the secret) and keys' grants
 (`shelf_key_grant`) are logged like every other change, in the same transaction: a new key, then its
-grant; a key's grants gone, then the key. Connections are not logged: they are each server's own
+grant; a key's grants and reactions gone, then the key. Connections are not logged: they are each server's own
 ([Connections](../Connections/Connections.md)).
 
 ## On a replica

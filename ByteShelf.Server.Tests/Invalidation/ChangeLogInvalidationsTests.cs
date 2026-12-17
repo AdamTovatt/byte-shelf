@@ -5,9 +5,11 @@ using ByteShelf.Server.ChangeLog.Repositories;
 using ByteShelf.Server.Invalidation.Models;
 using ByteShelf.Server.Invalidation.Services;
 using ByteShelf.Server.Metadata.Models;
+using ByteShelf.Server.Reactions.Models;
 using ByteShelf.Server.Storage.Models;
 using ByteShelf.Server.Tests.TestUtilities;
 using ByteShelfCommon;
+using EasyReasy.Database.Mapping;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -107,7 +109,7 @@ namespace ByteShelf.Server.Tests.Invalidation
         public void For_DocumentAboutAFile_MakesItsShelfsContentsStale()
         {
             FilePluginMetadata document = FilePluginMetadata.Of("p", Guid.NewGuid(), 1, PluginDocument.Parse("{}"));
-            ChangeLogEntry entry = Entry(ChangeEntityType.FilePluginMetadata, ChangePayload.Serialize(document));
+            ChangeLogEntry entry = Entry(ChangeEntityType.FilePluginMetadata, ChangePayload.Serialize(document), ownerId: document.FileId);
 
             Assert.Equal(document.FileId, ChangeLogInvalidations.FileOf(entry));
             Assert.Equal(
@@ -123,23 +125,47 @@ namespace ByteShelf.Server.Tests.Invalidation
             Assert.Empty(For(Entry(ChangeEntityType.FilePluginMetadata, ChangePayload.Serialize(document))));
         }
 
-        [Fact]
-        public void For_PurgedDocumentAboutAFile_MakesEveryShelfsContentsStale()
+        [Theory]
+        [InlineData(ChangeEntityType.FilePluginMetadata)]
+        [InlineData(ChangeEntityType.FileReaction)]
+        public void For_RemovalOfARowAFileOwns_MakesItsOwnersShelfsContentsStale(string entityType)
         {
-            Assert.Equal(
-                new[] { Event(InvalidationResources.ShelfContents) },
-                For(Entry(ChangeEntityType.FilePluginMetadata, payload: null, action: ChangeAction.Purged)));
+            Guid fileId = Guid.NewGuid();
+            ChangeLogEntry removed = Entry(entityType, payload: null, action: ChangeAction.Purged, ownerId: fileId);
+
+            Assert.Equal(fileId, ChangeLogInvalidations.FileOf(removed));
+            Assert.Equal(new[] { Event(InvalidationResources.ShelfContents, ShelfId) }, ChangeLogInvalidations.For(removed, ShelfId));
+        }
+
+        [Theory]
+        [InlineData(ChangeEntityType.FilePluginMetadata)]
+        [InlineData(ChangeEntityType.FileReaction)]
+        public void For_RemovalOfARowAFileThatIsGoneOwned_MakesNothingStale(string entityType)
+        {
+            Assert.Empty(For(Entry(entityType, payload: null, action: ChangeAction.Purged, ownerId: Guid.NewGuid())));
         }
 
         [Theory]
         [InlineData(ChangeAction.Added)]
         [InlineData(ChangeAction.Updated)]
-        public void For_DocumentStateForgottenForANewer_MakesNothingStale(string action)
+        public void For_DocumentStateForgottenForANewer_StillMakesItsFilesShelfStale(string action)
         {
-            ChangeLogEntry forgotten = Entry(ChangeEntityType.FilePluginMetadata, payload: null, action: action);
+            // Forgetting a state blanks its payload and keeps its owner.
+            Guid fileId = Guid.NewGuid();
+            ChangeLogEntry forgotten = Entry(ChangeEntityType.FilePluginMetadata, payload: null, action: action, ownerId: fileId);
 
-            Assert.Null(ChangeLogInvalidations.FileOf(forgotten));
-            Assert.Empty(For(forgotten));
+            Assert.Equal(fileId, ChangeLogInvalidations.FileOf(forgotten));
+            Assert.Equal(new[] { Event(InvalidationResources.ShelfContents, ShelfId) }, ChangeLogInvalidations.For(forgotten, ShelfId));
+        }
+
+        [Fact]
+        public void For_ReactionToAFile_MakesItsShelfsContentsStale()
+        {
+            FileReactionRecord reaction = FileReactionRecord.Of(Guid.NewGuid(), new ReactorReference(ReactorKind.Key, Guid.NewGuid()), FileReaction.Good, TestInstants.Now);
+            ChangeLogEntry entry = Entry(ChangeEntityType.FileReaction, ChangePayload.Serialize(reaction), action: ChangeAction.Added, ownerId: reaction.FileId);
+
+            Assert.Equal(reaction.FileId, ChangeLogInvalidations.FileOf(entry));
+            Assert.Equal(new[] { Event(InvalidationResources.ShelfContents, ShelfId) }, ChangeLogInvalidations.For(entry, ShelfId));
         }
 
         [Theory]
@@ -168,20 +194,26 @@ namespace ByteShelf.Server.Tests.Invalidation
                 await host.Services.SetFileDocumentAsync(file.Id, "{}");
             }
 
-            // One of the test's own, beside the server's, whose poll publishes the upload whenever it comes to it.
-            InMemoryInvalidationBroadcaster broadcaster = new InMemoryInvalidationBroadcaster();
-            using IInvalidationSubscription subscription = broadcaster.Subscribe("test")!;
-            using ChangeLogInvalidationPublisher publisher = new ChangeLogInvalidationPublisher(
-                host.Services.GetRequiredService<IServiceScopeFactory>(), broadcaster, TimeProvider.System, NullLogger<ChangeLogInvalidationPublisher>.Instance);
-            await publisher.PublishAfterAsync(before);
+            Assert.Equal(files.Select(file => Event(InvalidationResources.ShelfContents, file.ShelfId)), await PublishedAfterAsync(host, before));
+        }
 
-            List<InvalidationEvent> published = new List<InvalidationEvent>();
-            while (subscription.Reader.TryRead(out InvalidationEvent? invalidation))
-            {
-                published.Add(invalidation);
-            }
+        [Fact]
+        public async Task PublishAfterAsync_ReactionTakenBack_PublishesOnlyItsShelfsContents()
+        {
+            await using ServerTestHost host = await ServerTestHost.StartAsync();
+            await host.CreateShelfAsync("photos");
+            ShelfInfo docs = await host.CreateShelfAsync("docs");
+            await host.PutAsAdminAsync("docs", "/a.txt", "a"u8.ToArray(), "text/plain");
+            await TestReactions.ReactAsync(host.AdminClient, "docs", "/a.txt", FileReaction.Good);
+            long before = await host.Services.InTransactionAsync((provider, session) => provider.GetRequiredService<IChangeLogRepository>().GetLatestSequenceAsync(session));
 
-            Assert.Equal(files.Select(file => Event(InvalidationResources.ShelfContents, file.ShelfId)), published);
+            await TestReactions.ReactAsync(host.AdminClient, "docs", "/a.txt", FileReaction.Good, given: false);
+
+            // The removal alone names the file, without the reaction's state before, which compaction may have dropped.
+            await host.Services.InTransactionAsync((_, session) => session.Connection.ExecuteAsync(
+                $"DELETE FROM change_log WHERE entity_type = '{ChangeEntityType.FileReaction}' AND payload IS NOT NULL", transaction: session.Transaction));
+
+            Assert.Equal([Event(InvalidationResources.ShelfContents, docs.Id)], await PublishedAfterAsync(host, before));
         }
 
         [Fact]
@@ -205,12 +237,33 @@ namespace ByteShelf.Server.Tests.Invalidation
             while (received != expected);
         }
 
+        /// <summary>
+        /// What a publisher of the test's own, beside the server's, whose poll publishes the same whenever it comes to
+        /// it, publishes of the entries after <paramref name="before"/>.
+        /// </summary>
+        private static async Task<List<InvalidationEvent>> PublishedAfterAsync(ServerTestHost host, long before)
+        {
+            InMemoryInvalidationBroadcaster broadcaster = new InMemoryInvalidationBroadcaster();
+            using IInvalidationSubscription subscription = broadcaster.Subscribe("test")!;
+            using ChangeLogInvalidationPublisher publisher = new ChangeLogInvalidationPublisher(
+                host.Services.GetRequiredService<IServiceScopeFactory>(), broadcaster, TimeProvider.System, NullLogger<ChangeLogInvalidationPublisher>.Instance);
+            await publisher.PublishAfterAsync(before);
+
+            List<InvalidationEvent> published = new List<InvalidationEvent>();
+            while (subscription.Reader.TryRead(out InvalidationEvent? invalidation))
+            {
+                published.Add(invalidation);
+            }
+
+            return published;
+        }
+
         private static IEnumerable<InvalidationEvent> For(ChangeLogEntry entry)
         {
             return ChangeLogInvalidations.For(entry, shelfOfFile: null);
         }
 
-        private static ChangeLogEntry Entry(string entityType, string? payload, Guid? entityId = null, string? action = null)
+        private static ChangeLogEntry Entry(string entityType, string? payload, Guid? entityId = null, string? action = null, Guid? ownerId = null)
         {
             return new ChangeLogEntry
             {
@@ -219,6 +272,7 @@ namespace ByteShelf.Server.Tests.Invalidation
                 EntityId = entityId ?? Guid.NewGuid(),
                 Action = action ?? (payload == null ? ChangeAction.Purged : ChangeAction.Updated),
                 Payload = payload,
+                OwnerId = ownerId,
                 CreatedAt = TestInstants.Now,
             };
         }

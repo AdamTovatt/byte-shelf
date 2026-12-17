@@ -33,5 +33,11 @@ namespace ByteShelf.Tools.Mcp
 
         /// <summary>Whether the tool works only on files local to the agent, which a remote server cannot reach.</summary>
         public bool LocalFilesOnly { get; init; }
+
+        /// <summary>
+        /// Whether the tool changes the shelf although reading it is all the caller needs, as reacting to a
+        /// file does; a replica refuses every change, so it never offers such a tool.
+        /// </summary>
+        public bool ChangesShelf { get; init; }
     }
 }

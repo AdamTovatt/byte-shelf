@@ -1,3 +1,4 @@
+using ByteShelf.Server.ChangeLog.Models;
 using ByteShelfCommon;
 
 namespace ByteShelf.Server.Metadata.Models
@@ -23,7 +24,7 @@ namespace ByteShelf.Server.Metadata.Models
 
         public static Guid IdFor(string pluginId, Guid fileId)
         {
-            return PluginMetadataId.For(pluginId, fileId.ToString("D"));
+            return StableEntityId.For(pluginId, fileId.ToString("D"));
         }
 
         public static FilePluginMetadata Of(string pluginId, Guid fileId, int version, PluginDocument? document)

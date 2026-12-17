@@ -39,7 +39,7 @@ server refuses. The HTTP client sends them unchecked and reports the server's an
 | `GET /api/users` | admin | Every user. |
 | `POST /api/users` | admin | Creates a user. |
 | `PUT /api/users/{id}/roles` | admin | Replaces a user's roles; 409 for the last admin. |
-| `DELETE /api/users/{id}` | admin | Deletes a user with their logins, passkeys, reset tokens, shelf access, connections and sessions; 409 for the last admin. The access token they still hold is refused from then on, and so are their connections'. |
+| `DELETE /api/users/{id}` | admin | Deletes a user with their logins, passkeys, reset tokens, shelf access, connections, reactions to files and sessions; 409 for the last admin. The access token they still hold is refused from then on, and so are their connections'. |
 | `GET /api/users/me/passkeys` | signed in | The user's passkeys (name, added, last used here), whether passkeys are on, and whether one can be added here (not on a replica). |
 | `POST /api/users/me/passkeys/ceremony` | signed in | Begins adding a passkey with the user's `currentPassword`; a wrong one is 401 `invalid_credentials` without a challenge, as for `PUT /api/users/me/password`. 404 while passkeys are off. |
 | `POST /api/users/me/passkeys` | signed in | Finishes adding a passkey; 400 for a bad name, a ceremony that is not open, or a passkey that does not verify; 409 for one already added. |

@@ -5,10 +5,11 @@ using ByteShelfCommon;
 namespace ByteShelf.Server.Storage.Services
 {
     /// <summary>
-    /// Batches of moves and descriptions, as <see cref="EntryBatch"/> applies them: each item through the
-    /// one-entry services, in its own transaction with its own change-log entry, in the order given. An
-    /// item refused (anything the API answers below 500, <see cref="Refusals"/>) is that item's result;
-    /// a fault ends the batch, leaving the items before it done.
+    /// Batches of changes to entries, as <see cref="EntryBatch"/> applies them: each item through the one-entry
+    /// services, in its own transaction with its own change-log entry, in the order given. An item refused (anything
+    /// the API answers below 500, <see cref="Refusals"/>) is that item's result; a fault ends the batch, leaving the
+    /// items before it done. Moves and descriptions are here; another area applies its own batches with
+    /// <see cref="ApplyAsync"/>.
     /// </summary>
     /// <remarks>Named after Common's rules as <see cref="Shares.Services.ShareLinks"/> is after <see cref="ShareLink"/>.</remarks>
     public class EntryBatches
@@ -43,7 +44,8 @@ namespace ByteShelf.Server.Storage.Services
         }
 
         /// <summary>Applies each item in order, a refusal its result, stopping between items when the caller goes away.</summary>
-        private static async Task<IReadOnlyList<TResult>> ApplyAsync<TItem, TResult>(
+        /// <exception cref="OperationCanceledException">The caller went away; the items before it stay done.</exception>
+        public static async Task<IReadOnlyList<TResult>> ApplyAsync<TItem, TResult>(
             IReadOnlyList<TItem> items,
             Func<TItem, Task<TResult>> apply,
             Func<TItem, ErrorResponse, TResult> refused,

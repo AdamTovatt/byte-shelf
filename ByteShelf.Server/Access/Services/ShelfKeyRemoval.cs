@@ -6,19 +6,21 @@ namespace ByteShelf.Server.Access.Services
 {
     /// <summary>
     /// How keys and their grants go, in the caller's transaction: the one home for the rules that a key's
-    /// grants go before the key (they refer to it) and that a key goes with its last grant (a key always
-    /// works somewhere), and for how a replica writes and removes them as its primary's log says. Each
-    /// change is logged by the repositories.
+    /// grants and reactions go before the key (they refer to it, and a reaction's going is logged rather than
+    /// left to the cascade) and that a key goes with its last grant (a key always works somewhere), and for how
+    /// a replica writes and removes them as its primary's log says. Each change is logged by the repositories.
     /// </summary>
     public sealed class ShelfKeyRemoval
     {
         private readonly IShelfKeyRepository _keyRepository;
         private readonly IShelfKeyGrantRepository _grantRepository;
+        private readonly CallerOwnedTables _callerOwnedTables;
 
-        public ShelfKeyRemoval(IShelfKeyRepository keyRepository, IShelfKeyGrantRepository grantRepository)
+        public ShelfKeyRemoval(IShelfKeyRepository keyRepository, IShelfKeyGrantRepository grantRepository, CallerOwnedTables callerOwnedTables)
         {
             _keyRepository = keyRepository;
             _grantRepository = grantRepository;
+            _callerOwnedTables = callerOwnedTables;
         }
 
         /// <summary>Takes the shelf from the key, deleting the key when that was its last grant. False when it had no grant there.</summary>
@@ -29,7 +31,7 @@ namespace ByteShelf.Server.Access.Services
                 return false;
             }
 
-            await _keyRepository.DeleteIfUngrantedAsync(keyId, at, session);
+            await DeleteIfUngrantedAsync(keyId, at, session);
             return true;
         }
 
@@ -38,14 +40,14 @@ namespace ByteShelf.Server.Access.Services
         {
             foreach (Guid keyId in await _grantRepository.DeleteForShelfAsync(shelfId, at, session))
             {
-                await _keyRepository.DeleteIfUngrantedAsync(keyId, at, session);
+                await DeleteIfUngrantedAsync(keyId, at, session);
             }
         }
 
-        /// <summary>Deletes the key and its grants. False when there is no such key.</summary>
+        /// <summary>Deletes the key and what it owns, its grants and reactions among it. False when there is no such key.</summary>
         public async Task<bool> DeleteKeyAsync(Guid keyId, DateTimeOffset at, IDbSession session)
         {
-            await _grantRepository.DeleteForKeyAsync(keyId, at, session);
+            await _callerOwnedTables.DeleteOfCallerAsync(new ShelfCallerReference(ShelfCallerKind.Key, keyId), at, session);
             return await _keyRepository.DeleteByIdAsync(keyId, at, session);
         }
 
@@ -90,6 +92,15 @@ namespace ByteShelf.Server.Access.Services
             }
 
             await _keyRepository.UpsertReplicatedAsync(key, action, at, session);
+        }
+
+        /// <summary>Deletes the key when it holds no grant any more.</summary>
+        private async Task DeleteIfUngrantedAsync(Guid keyId, DateTimeOffset at, IDbSession session)
+        {
+            if ((await _grantRepository.GetForKeyAsync(keyId, session)).Count == 0)
+            {
+                await DeleteKeyAsync(keyId, at, session);
+            }
         }
     }
 }
