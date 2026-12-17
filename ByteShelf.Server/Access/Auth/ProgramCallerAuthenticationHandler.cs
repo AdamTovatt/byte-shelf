@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
-using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.JsonWebTokens; // JwtRegisteredClaimNames, to read a token's sub
 using Microsoft.Net.Http.Headers;
 
 namespace ByteShelf.Server.Access.Auth
@@ -23,26 +23,21 @@ namespace ByteShelf.Server.Access.Auth
     /// </summary>
     /// <remarks>
     /// A connection's token is signed with a key of EasyReasy.Auth's own, which only its connection bearer
-    /// scheme validates; this handler asks that scheme, then reads the connection the token names. It runs
-    /// only where the program scheme does, so a connection reaches exactly what a key does.
+    /// scheme (<see cref="OAuthConnectionDefaults.AuthenticationScheme"/>) validates; this handler asks that
+    /// scheme, then reads the connection the token names. It runs only where the program scheme does, so a
+    /// connection reaches exactly what a key does.
     /// </remarks>
     public class ProgramCallerAuthenticationHandler : AuthenticationHandler<ProgramCallerAuthenticationOptions>
     {
-        // The name of EasyReasy.Auth's connection bearer scheme, written out because the library does not expose
-        // it; this constant is replaced by the library's own public name for the scheme, a library change that
-        // ships on its own and is not made from this repository. EnsureConnectionSchemeAsync checks at startup
-        // that it resolves, so a renamed scheme fails the start.
-        private const string ConnectionScheme = "EasyReasyOAuthConnection";
-
         private const string BearerPrefix = "Bearer ";
 
         private static readonly object CallerItem = new object();
         private static readonly object CredentialItem = new object();
-        private static readonly JsonWebTokenHandler UnvalidatedReader = new JsonWebTokenHandler();
 
         private readonly IShelfKeyService _keyService;
         private readonly ShelfCallers _callers;
         private readonly IOptionsMonitor<JwtBearerOptions> _bearerOptions;
+        private readonly IOAuthConnectionTokenCheck _connectionTokens;
 
         public ProgramCallerAuthenticationHandler(
             IOptionsMonitor<ProgramCallerAuthenticationOptions> options,
@@ -50,12 +45,14 @@ namespace ByteShelf.Server.Access.Auth
             UrlEncoder encoder,
             IShelfKeyService keyService,
             ShelfCallers callers,
-            IOptionsMonitor<JwtBearerOptions> bearerOptions)
+            IOptionsMonitor<JwtBearerOptions> bearerOptions,
+            IOAuthConnectionTokenCheck connectionTokens)
             : base(options, logger, encoder)
         {
             _keyService = keyService;
             _callers = callers;
             _bearerOptions = bearerOptions;
+            _connectionTokens = connectionTokens;
         }
 
         /// <summary>Whether the request carries a key at all, valid or not.</summary>
@@ -66,39 +63,12 @@ namespace ByteShelf.Server.Access.Auth
 
         /// <summary>
         /// Whether the request's bearer token is a program's rather than a user's session: a shelf key, or a
-        /// token that reads (unvalidated) as a connection's, carrying a client id. The session scheme refuses
-        /// either outright.
+        /// token signed as a connection's (<paramref name="connectionTokens"/>). The session scheme refuses
+        /// either outright. This only picks the scheme: each validates the token in full.
         /// </summary>
-        public static bool SendsProgramBearer(HttpContext httpContext)
+        public static bool SendsProgramBearer(HttpContext httpContext, IOAuthConnectionTokenCheck connectionTokens)
         {
-            if (BearerKeyOf(httpContext) != null)
-            {
-                return true;
-            }
-
-            return BearerOf(httpContext) is string token && CarriesClientId(token);
-        }
-
-        // CanReadToken only checks the shape: a token of three dotted parts that are not base64url JSON still
-        // throws on reading, and such a token is nobody's connection, left to the session scheme to refuse.
-        // This rereads the library's rule for a connection's token (its client_id claim) and is replaced by the
-        // library's own public check of a raw token, a library change that ships on its own and is not made from
-        // this repository; until then the routing only picks the scheme, and each scheme validates in full.
-        private static bool CarriesClientId(string token)
-        {
-            if (!UnvalidatedReader.CanReadToken(token))
-            {
-                return false;
-            }
-
-            try
-            {
-                return UnvalidatedReader.ReadJsonWebToken(token).TryGetClaim(EasyReasyClaimTypes.ClientId, out _);
-            }
-            catch (ArgumentException)
-            {
-                return false;
-            }
+            return BearerKeyOf(httpContext) != null || connectionTokens.IsConnectionToken(BearerOf(httpContext));
         }
 
         /// <summary>The program this request was authenticated as, a key or a connection, or null.</summary>
@@ -113,20 +83,6 @@ namespace ByteShelf.Server.Access.Auth
             return httpContext.Items[CredentialItem] as ProgramCredential;
         }
 
-        /// <summary>
-        /// Checks that EasyReasy.Auth's connection bearer scheme resolves by the name this handler asks it by,
-        /// so a library release renaming it fails the start rather than every connection.
-        /// </summary>
-        /// <exception cref="InvalidOperationException">It does not.</exception>
-        public static async Task EnsureConnectionSchemeAsync(IAuthenticationSchemeProvider schemes)
-        {
-            if (await schemes.GetSchemeAsync(ConnectionScheme) == null)
-            {
-                throw new InvalidOperationException(
-                    $"EasyReasy.Auth registers no authentication scheme named '{ConnectionScheme}', so no connection's token could be checked.");
-            }
-        }
-
         protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
         {
             if (PresentsKey(Context))
@@ -134,9 +90,9 @@ namespace ByteShelf.Server.Access.Auth
                 return await AuthenticateKeyAsync();
             }
 
-            // Only a token that reads as a connection's goes to the library's scheme: a user's session token is the
+            // Only a token signed as a connection's goes to the library's scheme: a user's session token is the
             // session scheme's, and checking it there too would fail, and log that, on every request a user makes.
-            return Options.AcceptsConnections && SendsProgramBearer(Context) && BearerOf(Context) is string token
+            return Options.AcceptsConnections && BearerOf(Context) is string token && _connectionTokens.IsConnectionToken(token)
                 ? await AuthenticateConnectionAsync(token)
                 : AuthenticateResult.NoResult();
         }
@@ -188,7 +144,7 @@ namespace ByteShelf.Server.Access.Auth
 
         private async Task<AuthenticateResult> AuthenticateConnectionAsync(string token)
         {
-            AuthenticateResult validated = await Context.AuthenticateAsync(ConnectionScheme);
+            AuthenticateResult validated = await Context.AuthenticateAsync(OAuthConnectionDefaults.AuthenticationScheme);
             if (!validated.Succeeded)
             {
                 // Expired, or not one the library signed. A failure, not no result, so the challenge says

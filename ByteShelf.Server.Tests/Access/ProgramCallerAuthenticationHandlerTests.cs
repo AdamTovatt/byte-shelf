@@ -49,15 +49,6 @@ namespace ByteShelf.Server.Tests.Access
             Assert.Equal(ProgramCredential.Key(created.Secret), ProgramCallerAuthenticationHandler.GetCredential(context));
         }
 
-        [Fact]
-        public async Task EnsureConnectionScheme_WithoutTheLibrarysScheme_Throws()
-        {
-            AuthenticationSchemeProvider schemes = new AuthenticationSchemeProvider(Microsoft.Extensions.Options.Options.Create(new AuthenticationOptions()));
-
-            await Assert.ThrowsAsync<InvalidOperationException>(
-                () => ProgramCallerAuthenticationHandler.EnsureConnectionSchemeAsync(schemes));
-        }
-
         private async Task<AuthenticateResult> AuthenticateAsync(StringValues header, DefaultHttpContext? context = null)
         {
             context ??= new DefaultHttpContext();

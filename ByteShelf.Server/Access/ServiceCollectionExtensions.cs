@@ -1,6 +1,7 @@
 using ByteShelf.Server.Access.Auth;
 using ByteShelf.Server.Access.Repositories;
 using ByteShelf.Server.Access.Services;
+using EasyReasy.Auth;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 
@@ -34,7 +35,8 @@ namespace ByteShelf.Server.Access
                 Func<MessageReceivedContext, Task> earlier = events.OnMessageReceived;
                 events.OnMessageReceived = context =>
                 {
-                    if (ProgramCallerAuthenticationHandler.SendsProgramBearer(context.HttpContext))
+                    if (ProgramCallerAuthenticationHandler.SendsProgramBearer(
+                        context.HttpContext, context.HttpContext.RequestServices.GetRequiredService<IOAuthConnectionTokenCheck>()))
                     {
                         context.NoResult();
                         return Task.CompletedTask;

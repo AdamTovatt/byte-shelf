@@ -4,7 +4,6 @@ using ByteShelf.Server.Connections.Services;
 using ByteShelf.Server.Shared;
 using ByteShelf.Server.Shared.RateLimiting;
 using EasyReasy.Auth;
-using Microsoft.AspNetCore.Authentication;
 
 namespace ByteShelf.Server.Connections
 {
@@ -37,9 +36,7 @@ namespace ByteShelf.Server.Connections
         /// <summary>
         /// Maps the authorization server's endpoints: discovery, registration, authorization, the consent page's
         /// three request endpoints, token and revocation. Registering a client and starting an authorization,
-        /// which anyone may call, are held to the strict tier. First checks that the program scheme can reach the
-        /// library's connection scheme, so the start fails rather than every connection. Where connecting is off,
-        /// says why instead.
+        /// which anyone may call, are held to the strict tier. Where connecting is off, says why instead.
         /// </summary>
         public static void MapConnectionAuthorizationServer(this WebApplication app)
         {
@@ -50,27 +47,17 @@ namespace ByteShelf.Server.Connections
                 return;
             }
 
-            ProgramCallerAuthenticationHandler.EnsureConnectionSchemeAsync(app.Services.GetRequiredService<IAuthenticationSchemeProvider>()).GetAwaiter().GetResult();
             OAuthServerEndpoints endpoints = app.AddOAuthServerEndpoints();
             endpoints.Registration?.RequireRateLimiting(RateLimitPolicies.Strict);
             endpoints.Authorization.RequireRateLimiting(RateLimitPolicies.Strict);
         }
 
-        // The library's own check of its options, on a registration thrown away: it is the rule for what an issuer
-        // may be, so it is asked rather than copied. This is replaced by the library's public validation of the
-        // options, answering their problems, a library change that ships on its own and is not made from this
-        // repository.
+        // The library's own check of its options: it is the rule for what an issuer may be, so it is asked rather
+        // than copied.
         private static string? RefusalOf(OAuthServerOptions options)
         {
-            try
-            {
-                new ServiceCollection().AddEasyReasyOAuthServer<OAuthServerStore, ConnectionGrantHandler>(options);
-                return null;
-            }
-            catch (ArgumentException exception)
-            {
-                return exception.Message;
-            }
+            IReadOnlyList<string> problems = options.FindProblems();
+            return problems.Count == 0 ? null : string.Join(" ", problems);
         }
     }
 }
