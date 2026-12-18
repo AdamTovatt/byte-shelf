@@ -2,6 +2,7 @@ using System.Text;
 using ByteShelf.Server.ChangeLog.Models;
 using ByteShelf.Server.Replication;
 using ByteShelf.Server.Replication.Models;
+using ByteShelf.Server.Replication.Repositories;
 using ByteShelf.Server.Replication.Services;
 using ByteShelf.Server.Storage.Models;
 using ByteShelf.Server.Tests.TestUtilities;
@@ -14,6 +15,9 @@ namespace ByteShelf.Server.Tests.Replication
     public class ReplicationFeedTests : ServiceTestBase
     {
         private static readonly Replica Replica = new Replica { Id = Guid.NewGuid(), Name = "backup", PairedAt = TestInstants.Now, AppliedSequence = 0 };
+
+        /// <summary>The hash of <see cref="Replica"/>'s credential, when a test pairs it.</summary>
+        private static readonly string CredentialSha256 = new string('c', 64);
 
         private IReplicationFeed Feed => Services.GetRequiredService<IReplicationFeed>();
 
@@ -116,6 +120,26 @@ namespace ByteShelf.Server.Tests.Replication
             Assert.True(page.CopyNeeded);
         }
 
+        /// <summary>
+        /// A copy fetches files one after another, and each record of the replica waits for the database's one write lock,
+        /// so a file's bytes record it seen only once <see cref="IReplicationFeed.SeenInterval"/> has passed since, as the
+        /// request found it.
+        /// </summary>
+        /// <param name="secondsShortOfTheInterval">How many seconds short of the interval ago it was last seen; never when null.</param>
+        [Theory]
+        [InlineData(null, true)]
+        [InlineData(1, false)]
+        [InlineData(0, true)]
+        public async Task GetObjectPathAsync_ReplicaSeenBefore_IsRecordedSeenOnlyOnceTheIntervalHasPassed(int? secondsShortOfTheInterval, bool recorded)
+        {
+            DateTimeOffset? seenAt = secondsShortOfTheInterval is int seconds ? Clock.GetUtcNow() - IReplicationFeed.SeenInterval + TimeSpan.FromSeconds(seconds) : null;
+            Replica paired = await PairAsync(seenAt);
+
+            await Feed.GetObjectPathAsync(paired, Guid.NewGuid(), new string('a', 64));
+
+            Assert.Equal(recorded ? Clock.GetUtcNow() : seenAt, (await ReplicaAsync()).LastSeenAt);
+        }
+
         /// <summary>The sequences of every page in order, each page checked to hold as much as one may and no more.</summary>
         private static async Task<List<long>> ReadAllAsync(Func<long, Task<ChangeFeedPage>> readPage)
         {
@@ -137,6 +161,29 @@ namespace ByteShelf.Server.Tests.Replication
         protected override void ConfigureServices(IServiceCollection services)
         {
             services.AddReplicationServices(new ReplicationOptions { PublicUrl = AppBaseUrl });
+        }
+
+        /// <summary>Pairs <see cref="Replica"/>, last seen at <paramref name="seenAt"/>; answers it as a request finds it.</summary>
+        private async Task<Replica> PairAsync(DateTimeOffset? seenAt)
+        {
+            await Services.InTransactionAsync(async (provider, session) =>
+            {
+                IReplicaRepository replicas = provider.GetRequiredService<IReplicaRepository>();
+                await replicas.InsertReplicaAsync(Replica, CredentialSha256, session);
+                if (seenAt is DateTimeOffset at)
+                {
+                    await replicas.RecordSeenAsync(Replica.Id, at, session);
+                }
+
+                return true;
+            });
+
+            return await ReplicaAsync();
+        }
+
+        private async Task<Replica> ReplicaAsync()
+        {
+            return (await Services.GetRequiredService<IReplicaRepository>().GetByCredentialAsync(CredentialSha256))!;
         }
     }
 }

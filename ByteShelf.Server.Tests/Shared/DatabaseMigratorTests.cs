@@ -51,6 +51,19 @@ namespace ByteShelf.Server.Tests.Shared
             Assert.Equal(["Applied the migration v0015_add_plugin_metadata."], logger.Messages);
         }
 
+        /// <summary>
+        /// Every run drops the database's views and triggers before the migrations and makes them anew from Schema/*.sql
+        /// after them, so one a migration made would not last, and one a migration used would not be there.
+        /// </summary>
+        [Fact]
+        public async Task Migrations_MakeNoViewOrTrigger()
+        {
+            await using TestRoot root = TestRoot.CreateMigrationsOnly();
+            await using DbConnection connection = await root.Root.Database.OpenConnectionAsync();
+
+            Assert.Empty(await connection.QueryAsync<string>("SELECT name FROM sqlite_master WHERE type IN ('view', 'trigger')"));
+        }
+
         /// <summary>The names of the migrations a run on <paramref name="database"/> would apply, in the order it would.</summary>
         private static IReadOnlyList<string> PendingMigrations(DatabaseFile database)
         {

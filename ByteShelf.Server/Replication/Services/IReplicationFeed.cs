@@ -15,6 +15,12 @@ namespace ByteShelf.Server.Replication.Services
         public const long MaxPagePayloadBytes = 4 * 1024 * 1024;
 
         /// <summary>
+        /// How long after a replica was last seen a request for a file's bytes records it as seen again: far under the
+        /// shortest silence that alerts (<see cref="ReplicationOptions.MinAlertAfterMinutes"/>).
+        /// </summary>
+        public static readonly TimeSpan SeenInterval = TimeSpan.FromMinutes(1);
+
+        /// <summary>
         /// The log after <paramref name="afterSequence"/>, which is also how far <paramref name="replica"/>
         /// has applied it, so this records that. A replica behind something compaction dropped, ahead of the
         /// log, or whose last entry (<paramref name="afterFingerprint"/>) the log no longer holds under that
@@ -32,7 +38,8 @@ namespace ByteShelf.Server.Replication.Services
         /// <summary>
         /// Where the bytes of a file (live or in the trash) are, while they are still
         /// <paramref name="sha256"/>; null once it has been purged or its contents swapped for others.
-        /// Records that <paramref name="replica"/> was seen, as a copy may fetch files for long between pages.
+        /// Records that <paramref name="replica"/> was seen, as a copy may fetch files for long between pages, unless the
+        /// replica as the request found it was seen less than <see cref="SeenInterval"/> ago.
         /// </summary>
         Task<string?> GetObjectPathAsync(Replica replica, Guid fileId, string sha256);
     }

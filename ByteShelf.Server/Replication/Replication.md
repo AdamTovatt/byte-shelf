@@ -68,7 +68,9 @@ What the primary read from files' contents arrives the same way, as `object_meta
 `content_plugin_metadata` entries: a replica reads no metadata from contents itself, and starts to once promoted
 ([Metadata](../Metadata/Metadata.md)). What plugins make from contents, every derived kind, it makes itself
 ([Derived files](../Derived/Derived.md)): a replica promoted has what it made by then, and makes the rest over
-time, its streams, of up to hours each, maybe over days.
+time, its streams, of up to hours each, maybe over days. Its shelves' used bytes are its own too, kept by its
+triggers from what it holds and made, a shelf that a whole copy writes after its files included
+([Storage](../Storage/Storage.md#used-bytes-shelfused_bytes)).
 
 A row a file owns, a plugin's document about it (`file_plugin_metadata`) or a reaction to it (`file_reaction`),
 refers to the file and may come before it: a copy holds each entity's newest entry, and the file may have
@@ -194,13 +196,16 @@ it to `CheckAsync` as `watchingSince`), as nothing reached it, nor did it try an
 down:
 
 - A primary watches each replica. Every credentialed request a replica makes (changes, a page of a
-  copy, a file's bytes) sets its `last_seen_at`; one not seen since longer ago than that (or, never
-  seen, paired) has a problem. So does one following the log whose oldest change still to apply, the
-  first log entry after its `applied_sequence`, was made longer ago. Lag is time, not a count. A
-  replica not seen is never also counted behind, since how far it applied is as of its last request
-  for changes, nor is one taking a whole copy (`copying`, set by a copy page and cleared by a request
-  for changes), as the copy brings it every change made before it began. Compaction may have dropped
-  older entries it lacks, which makes it look behind a little later than it is.
+  copy, a file's bytes) sets its `last_seen_at`, a file's bytes only once
+  `IReplicationFeed.SeenInterval` (a minute) has passed since, by the replica's row as the request
+  found it: a copy fetches files one after another, and each write waits for the database's one
+  write lock. One not seen since longer ago than `AlertAfter` (or, never seen, paired) has a
+  problem. So does one following the log whose oldest change still to apply, the first log entry
+  after its `applied_sequence`, was made longer ago. Lag is time, not a count. A replica not seen is
+  never also counted behind, since how far it applied is as of its last request for changes, nor is
+  one taking a whole copy (`copying`, set by a copy page and cleared by a request for changes), as
+  the copy brings it every change made before it began. Compaction may have dropped older entries it
+  lacks, which makes it look behind a little later than it is.
 - A replica watches its primary: every step since longer ago than that has failed
   (`failing_since`, the first failure since a step last worked). A primary that is down shows this
   way, as it can send nothing. A whole copy that takes long without failing is not a problem.

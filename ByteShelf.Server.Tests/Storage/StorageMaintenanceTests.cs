@@ -6,11 +6,14 @@ using ByteShelf.Server.Tests.TestUtilities;
 using ByteShelfCommon;
 using EasyReasy.Database;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace ByteShelf.Server.Tests.Storage
 {
     public class StorageMaintenanceTests : ServiceTestBase
     {
+        private readonly RecordingLoggerProvider _warnings = new RecordingLoggerProvider(message => message.Category == typeof(StorageMaintenance).FullName && message.Level == LogLevel.Warning);
+
         private IStorageMaintenance Maintenance => Services.GetRequiredService<IStorageMaintenance>();
 
         /// <summary>A process start before anything in the test, so no upload counts as interrupted by a restart.</summary>
@@ -185,6 +188,33 @@ namespace ByteShelf.Server.Tests.Storage
 
             Assert.Equal(0, summary.RemovedObjects);
             Assert.True(ObjectStore.Exists(file.Sha256));
+        }
+
+        /// <summary>A shelf keeps other used bytes than its files take only where the triggers missed a write, which is worth a warning.</summary>
+        [Fact]
+        public async Task RunAsync_ShelvesKeepingOtherUsedBytesThanTheirFilesTake_CorrectsThemCountsThemAndWarns()
+        {
+            Shelf over = await CreateShelfAsync("over");
+            Shelf under = await CreateShelfAsync("under");
+            Shelf right = await CreateShelfAsync("right");
+            await StoreTextAsync(over, "/a.txt", "abc");
+            await StoreTextAsync(under, "/a.txt", "de");
+            await StoreTextAsync(right, "/a.txt", "f");
+            await TestShelfUsedBytes.SetUsedBytesAsync(Services, over, 1000);
+            await TestShelfUsedBytes.SetUsedBytesAsync(Services, under, 0);
+
+            StorageMaintenanceSummary summary = await Maintenance.RunAsync(LongAgo, CancellationToken.None);
+
+            Assert.Equal(2, summary.CorrectedShelves);
+            await TestShelfUsedBytes.AssertUsedBytesAsync(Services, (over.Id, "abc".Length), (under.Id, "de".Length), (right.Id, "f".Length));
+            string[] warned = [$"The shelf {over.Id} kept 1000 bytes as used where its files take 3; corrected.", $"The shelf {under.Id} kept 0 bytes as used where its files take 2; corrected."];
+            Assert.Equal(warned.Order(), _warnings.Messages.Order());
+            Assert.Equal(0, (await Maintenance.RunAsync(LongAgo, CancellationToken.None)).CorrectedShelves);
+        }
+
+        protected override void ConfigureServices(IServiceCollection services)
+        {
+            services.AddSingleton<ILoggerProvider>(_warnings);
         }
 
         /// <summary>The row and staging file a single PUT leaves when its process dies before the request ends.</summary>

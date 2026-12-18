@@ -105,7 +105,7 @@ used, so a directory encrypted after the link was made stops it too.
    either stores a new file at a path or swaps a file's contents (`UploadTarget`: `StoreAtPath` or
    `ContentSwap`, held apart by the `upload` table's check); a swap has no path, overwrite or
    description, and reserves only what it adds to its file's size, since finishing replaces one with
-   the other (`ShelfRepository`'s usage query counts it so). The
+   the other (`ShelfRepository`'s reserved bytes count it so). The
    upload records who started it (`started_by`), the only caller besides read-write ones who may use
    it afterwards (see [Access.md](../Access/Access.md)).
 2. Bytes go to staging at the offset the upload has reached; anything past the declared size is
@@ -115,10 +115,11 @@ used, so a directory encrypted after the link was made stops it too.
    The object is placed just before the commit. A swap instead checks its file again as it stands,
    points the row at the new object, and removes the old object once that commits, what else the server
    has of it before (see "Changing which contents files hold"); a removal of the object that fails is logged
-   and left to maintenance, as the swap stands. The same transaction measures the shelf's usage before and
-   after: where the row takes more than the upload reserved, by the derived files the server already has of
-   its contents, and that puts the shelf over its quota, it is refused with 507 and the upload kept
-   ([Derived files](../Derived/Derived.md#quota)).
+   and left to maintenance, as the swap stands. The same transaction reads what counts against the shelf's
+   quota before and after (`IShelfRepository.GetChargedBytesAsync`: its kept used bytes, see "Used bytes" below, and
+   its uploads' reservations): where the row takes more than the upload reserved, by the derived files the
+   server already has of its contents, and that puts the shelf over its quota, it is refused with 507 and the
+   upload kept ([Derived files](../Derived/Derived.md#quota)).
 
 The client never supplies a hash the server trusts.
 
@@ -281,12 +282,39 @@ objects for rows it commits later, after a whole page has arrived; it holds `Mai
 whole step instead, which keeps maintenance, and so every removal, away until those rows commit
 ([Replication](../Replication/Replication.md)).
 
+## Used bytes (`shelf.used_bytes`)
+
+What a shelf's file rows take, which its quota counts ([Shelves](Shelves.md)), is kept in its row as `used_bytes`,
+a running total, so the quota check in a write transaction reads one column rather than summing the shelf while it
+holds the database's one write lock. SQLite triggers keep it, so no write path can skip them: a `file` row inserted,
+deleted, or given another size, contents or shelf, and a `derived_size` row inserted, changed or deleted, which
+counts once for every file row that holds its contents, on every shelf that has one. A shelf inserted counts the file
+rows already there: a replica's whole copy writes each entity's newest entry with foreign keys deferred, so a shelf
+changed after its files were stored arrives after them. An upsert of a shelf that is there names no `used_bytes` and
+leaves it be. It is each server's own, as `derived_size` is, and never logged, so a replica counts what it holds and
+made.
+
+The triggers and the full count, the view `shelf_used_bytes_recount`, are in `Schema/shelf_used_bytes.sql`, which is
+no migration: at every start, once the migrations are done, `DatabaseMigrator` drops every view and trigger, makes
+them anew from that file and sets each shelf's `used_bytes` from the view, all in one transaction, so no write lands
+while they are missing, and an edit to the file takes effect at the next start. A start with migrations pending drops
+them before those too, so one that rebuilds `file`, `derived_size` or `shelf` (the one way SQLite changes a `CHECK`)
+meets no trigger naming it: no migration may make a view or a trigger, or use one. The trigger on a new
+shelf and `IShelfRepository.RecountUsedBytesAsync` read the same view, and the tests hold the triggers to it after
+every kind of change. Maintenance still compares them: it reads every shelf's `used_bytes` beside the view in one
+read, which takes no write lock, adds only the difference to a shelf where they differ, so what the triggers counted
+since the read stays counted, and logs a warning, as they differ only where the triggers missed a write.
+
+What a shelf shows (`IShelfRepository.GetUsageAsync`, behind `usedBytes`) also counts its live files, which visits
+every row of the shelf, so it is read outside any write transaction.
+
 ## Maintenance (`StorageMaintenanceWorker`)
 
 At startup and then hourly, as the job `storage.maintenance` ([Jobs](../Jobs/Jobs.md)): removes uploads idle for
 24 hours, single-`PUT` uploads started before the process (their request did not survive the
 restart), staging entries with no upload, the trash past its window, objects no row points at, and
-links that have run out. A pass holds `MaintenanceGate` throughout, so on a replica it waits for a sync step (a whole copy
+links that have run out, then corrects each shelf whose `used_bytes` differ from a count of its file rows (see
+"Used bytes" above). A pass holds `MaintenanceGate` throughout, so on a replica it waits for a sync step (a whole copy
 included) to finish, and the next step waits for it.
 
 ## Change log
