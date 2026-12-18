@@ -2,22 +2,17 @@
 
   <PropertyGroup>
     <AssemblyName>ByteShelf.Server</AssemblyName>
-    <Version>4.1.0</Version>
+    <Version>4.1.1</Version>
     <!-- The GitHub release's notes (release-server.yml), above the list of pull requests it generates. -->
     <PackageReleaseNotes>
 **Upgrading**
 
-- Migrations v0019 to v0021 run when the server starts. v0021 records, on each existing change log entry for a file's own rows, which file it belongs to. Upgrade a replica with its primary, as always.
-- Reactions need the CLI 4.1.0 and ByteShelfClient 6.0.0. Older versions keep working for everything else.
+- Migration v0022 runs when the server starts and adds each shelf's used bytes. From this version every start, `--migrate-only` included, also remakes the database triggers that keep that total current and recounts it for every shelf, a pass over every file row. Upgrade a replica with its primary, as always.
 
-**New**
+**Fixed**
 
-- Reactions: give files any of six reactions (Love, Good, Bad, Funny, To look at, Done), at most one of each kind per person. The web UI shows them as chips on files and in a file's details, with a picker in the file menu and a search filter for anyone's or only your own. The API, the CLI (`react`, `unreact`, `find --reaction`, `find --my-reaction`) and MCP (`react` and reaction filters on search) have them too. Reacting needs only read access and does not change a file's modified time.
-- Connected apps: an MCP client such as Claude can connect to `/mcp` by signing in through the browser (OAuth 2.1, as the MCP authorization spec of 2026-07-28 describes) instead of with a shelf key. The person approving picks the shelves it reaches and the most it may do on each. It never gets more than they have, and an admin's connection never administers. Settings lists connected apps, to disconnect them, and changing the password disconnects them all. Shelf keys work as before.
-
-**Security**
-
-- EasyReasy.Auth 5.22.0 pins Microsoft.Bcl.Cryptography 10.0.16 for CVE-2026-128145. The release's self-contained builds carry .NET runtime 10.0.16, which has the rest of the fix, so the host needs no .NET of its own.
+- Starting an upload to a shelf with a quota, finishing one, and keeping what a plugin made of a file no longer add up the whole shelf while holding the database's write lock. On a shelf of tens of thousands of files under steady uploads those sums kept the lock busy, so other writes, on any shelf, failed with "database is locked", and a replica fell behind and its alerts came and went. What counts against a quota is now kept as a running total per shelf, and storage maintenance corrects, logs and counts any shelf whose total differs from a recount.
+- A primary records a replica as seen at most once a minute while the replica downloads files, instead of writing on every file it serves.
     </PackageReleaseNotes>
     <SpaRoot>..\byteshelf.client</SpaRoot>
     <SpaProxyLaunchCommand>npm run dev</SpaProxyLaunchCommand>
