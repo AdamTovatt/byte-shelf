@@ -1,7 +1,6 @@
 using ByteShelf.Server.ChangeLog.Models;
 using ByteShelf.Server.ChangeLog.Repositories;
 using ByteShelf.Server.Shared.Database;
-using ByteShelf.Server.Storage.Repositories;
 using DbUp.Engine;
 using EasyReasy.Database;
 
@@ -20,13 +19,6 @@ namespace ByteShelf.Server.Tests.TestUtilities
         public static Task<IReadOnlyList<ChangeLogEntry>> ReadLogAsync(DatabaseFile database)
         {
             return new ChangeLogRepository(database, new DbSessionFactory(database)).GetAfterAsync(0, 1000);
-        }
-
-        /// <summary>The shelves in <paramref name="database"/>, as the server reads them.</summary>
-        public static ShelfRepository ShelvesOf(DatabaseFile database)
-        {
-            DbSessionFactory sessions = new DbSessionFactory(database);
-            return new ShelfRepository(database, sessions, new ChangeLogRepository(database, sessions));
         }
     }
 }

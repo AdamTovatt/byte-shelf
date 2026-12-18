@@ -53,7 +53,7 @@ namespace ByteShelf.Server.Tests.Storage
 
             long docs = 3 + 5 + 7 + (2 * (11 + 13)) + 17;
             long photos = 3 + 11 + 13;
-            await TestShelfUsedBytes.AssertUsedBytesAsync(TestMigrations.ShelvesOf(_old.Root.Database), (Docs, docs), (Photos, photos), (Empty, 0));
+            await TestShelfUsedBytes.AssertUsedBytesAsync(_old.Root.Database, (Docs, docs), (Photos, photos), (Empty, 0));
         }
     }
 }

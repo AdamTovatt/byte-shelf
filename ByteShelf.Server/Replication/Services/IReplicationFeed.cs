@@ -15,8 +15,9 @@ namespace ByteShelf.Server.Replication.Services
         public const long MaxPagePayloadBytes = 4 * 1024 * 1024;
 
         /// <summary>
-        /// How long after a replica was last seen a request for a file's bytes records it as seen again: far under the
-        /// shortest silence that alerts (<see cref="ReplicationOptions.MinAlertAfterMinutes"/>).
+        /// How long after a replica was last seen a request for a file's bytes records it as seen again: under the
+        /// shortest silence that alerts (<see cref="ReplicationOptions.MinAlertAfterMinutes"/>), so a replica fetching
+        /// files never looks silent.
         /// </summary>
         public static readonly TimeSpan SeenInterval = TimeSpan.FromMinutes(1);
 

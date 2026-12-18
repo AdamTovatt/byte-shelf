@@ -339,6 +339,21 @@ namespace ByteShelf.Server.Tests.Derived
             await TestShelfUsedBytes.AssertUsedBytesAsync(Services, (shelf, 2 * ABytes), (other, ABytes));
         }
 
+        /// <summary>A row purged while another row keeps its contents leaves what was made of them, and stops counting its share of it.</summary>
+        [Fact]
+        public async Task UsedBytes_AsACopyIsPurgedWhileAnotherRowKeepsItsContents_StopCountingItsShareOfWhatWasMadeOfThem()
+        {
+            Shelf shelf = await CreateShelfAsync();
+            ShelfFile file = await StoreTextAsync(shelf, "/a.txt", "a");
+            ShelfFile copy = await StoreTextAsync(shelf, "/copy.txt", "a");
+            await PutAsync(file.Sha256, Thumbnail("a"));
+
+            await FileService.DeleteFileAsync(shelf, EntryReference.ForId(copy.Id));
+            await TrashService.EmptyAsync(shelf, CancellationToken.None);
+
+            await TestShelfUsedBytes.AssertUsedBytesAsync(Services, (shelf, ABytes + ThumbnailBytes));
+        }
+
         /// <summary>A swap moves a row off the contents it held, and what was made of them goes with the last plain row, in one transaction.</summary>
         [Fact]
         public async Task UsedBytes_AsFilesAreEncryptedAwayFromWhatWasMadeOfThem_CountWhatTheRowsHoldNow()

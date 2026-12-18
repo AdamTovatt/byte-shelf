@@ -296,14 +296,15 @@ made.
 
 The triggers and the full count, the view `shelf_used_bytes_recount`, are in `Schema/shelf_used_bytes.sql`, which is
 no migration: at every start, once the migrations are done, `DatabaseMigrator` drops every view and trigger, makes
-them anew from that file and sets each shelf's `used_bytes` from the view, all in one transaction, so no write lands
-while they are missing, and an edit to the file takes effect at the next start. A start with migrations pending drops
-them before those too, so one that rebuilds `file`, `derived_size` or `shelf` (the one way SQLite changes a `CHECK`)
-meets no trigger naming it: no migration may make a view or a trigger, or use one. The trigger on a new
-shelf and `IShelfRepository.RecountUsedBytesAsync` read the same view, and the tests hold the triggers to it after
-every kind of change. Maintenance still compares them: it reads every shelf's `used_bytes` beside the view in one
-read, which takes no write lock, adds only the difference to a shelf where they differ, so what the triggers counted
-since the read stays counted, and logs a warning, as they differ only where the triggers missed a write.
+them anew from that file and sets each shelf's `used_bytes` from the view, all in one transaction that ends with that
+count, so whatever was written while they were missing, a pending migration's writes included, is counted, and an
+edit to the file takes effect at the next start. A start with migrations pending drops them before those too, so one
+that rebuilds `file`, `derived_size` or `shelf` (the one way SQLite changes a `CHECK`) meets no trigger naming it: no
+migration may make a view or a trigger, or use one. The trigger on a new shelf and
+`IShelfRepository.RecountUsedBytesAsync` read the same view, and the tests compare every shelf's `used_bytes` with it
+after each write they check. Maintenance still compares them: it reads every shelf's `used_bytes` beside the view in
+one read, which takes no write lock, adds only the difference to a shelf where they differ, so what the triggers
+counted since the read stays counted, and logs a warning, as they differ only where the triggers missed a write.
 
 What a shelf shows (`IShelfRepository.GetUsageAsync`, behind `usedBytes`) also counts its live files, which visits
 every row of the shelf, so it is read outside any write transaction.
