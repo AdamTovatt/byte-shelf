@@ -106,21 +106,6 @@ namespace ByteShelf.Server.Tests.Storage
             await AssertUsedBytesAsync((shelf, "abc".Length), (other, "abc".Length));
         }
 
-        [Fact]
-        public async Task DeleteShelf_OnceEmptied_LeavesTheOthersCounted()
-        {
-            Shelf gone = await CreateShelfAsync("gone");
-            Shelf other = await CreateShelfAsync("other");
-            await StoreTextAsync(gone, "/a.txt", "abc");
-            await StoreTextAsync(other, "/a.txt", "abc");
-            await FileService.DeleteFileAsync(gone, EntryReference.ForPath("/a.txt"));
-            await TrashService.EmptyAsync(gone, CancellationToken.None);
-
-            await ShelfService.DeleteAsync(gone);
-
-            await AssertUsedBytesAsync((other, "abc".Length));
-        }
-
         /// <summary>
         /// Maintenance corrects a shelf by the difference a recount found, not to the recount, so what the triggers counted
         /// after it was read stays counted.

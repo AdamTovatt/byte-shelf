@@ -3,7 +3,6 @@ using System.Data.Common;
 using System.Reflection;
 using ByteShelf.Server.Shared.Root;
 using DbUp;
-using DbUp.Builder;
 using DbUp.Engine;
 using DbUp.Helpers;
 using DbUp.Sqlite.Helpers;
@@ -22,8 +21,8 @@ namespace ByteShelf.Server.Shared.Database
         /// <remarks>
         /// The database's views and triggers are no migration's. Once the migrations are done, every run makes them anew
         /// from the embedded <c>Schema/*.sql</c> scripts, in one transaction that first drops every one and ends with each
-        /// script setting what its triggers keep from the rows as they are; so an edit to a schema script takes effect at
-        /// the next start, and no write lands between the drop and the remaking. A run with migrations pending drops them
+        /// script setting what its triggers keep from the rows as they are; so what was written while they were missing is
+        /// counted, and an edit to a schema script takes effect at the next start. A run with migrations pending drops them
         /// before those too, so a migration that rebuilds a table (the one way SQLite changes a <c>CHECK</c>) meets none
         /// that name it: no migration may make a view or a trigger, or use one. A run whose migrations fail leaves them
         /// dropped until one succeeds; nothing starts on a database left so.
@@ -42,7 +41,7 @@ namespace ByteShelf.Server.Shared.Database
             UpgradeEngine upgrader = Upgrader(connection, migrations);
             if (upgrader.IsUpgradeRequired())
             {
-                RunSchema(SchemaUpgrader(connection, dropOnly: true));
+                ThrowUnlessSuccessful(SchemaUpgrader(connection, schema: []).PerformUpgrade(), "dropping the views and triggers");
             }
 
             DatabaseUpgradeResult result = upgrader.PerformUpgrade();
@@ -52,12 +51,8 @@ namespace ByteShelf.Server.Shared.Database
                 logger.LogInformation("Applied the migration {Migration}.", MigrationName(script.Name));
             }
 
-            if (!result.Successful)
-            {
-                throw new InvalidOperationException($"Error when performing database upgrade, failing on script: {result.ErrorScript?.Name ?? "(null)"} with error {result.Error}");
-            }
-
-            RunSchema(SchemaUpgrader(connection, dropOnly: false));
+            ThrowUnlessSuccessful(result, "performing database upgrade");
+            ThrowUnlessSuccessful(SchemaUpgrader(connection, EmbeddedScripts("Schema")).PerformUpgrade(), "making the views and triggers");
 
             using (DbCommand command = connection.CreateCommand())
             {
@@ -113,34 +108,29 @@ namespace ByteShelf.Server.Shared.Database
         }
 
         /// <summary>
-        /// The engine for the views and triggers, journaled nowhere, so it runs every script at every start, in one
-        /// transaction: it drops every view and trigger, and then, unless <paramref name="dropOnly"/>, runs the embedded
-        /// <c>Schema/*.sql</c> scripts by name.
+        /// The engine for the views and triggers, journaled nowhere, so it runs every script at every run, in one
+        /// transaction: it drops every view and trigger, then runs <paramref name="schema"/> by name.
         /// </summary>
-        private static UpgradeEngine SchemaUpgrader(DbConnection connection, bool dropOnly)
+        /// <param name="schema">The embedded <c>Schema/*.sql</c> scripts, which make them anew, or none, to only drop them.</param>
+        private static UpgradeEngine SchemaUpgrader(DbConnection connection, IEnumerable<SqlScript> schema)
         {
-            UpgradeEngineBuilder builder = DeployChanges.To
+            return DeployChanges.To
                 .SqliteDatabase(new SharedConnection(connection))
-                .WithScript("drop_views_and_triggers", new DropViewsAndTriggers(), new SqlScriptOptions { RunGroupOrder = DbUpDefaults.DefaultRunGroupOrder - 1 });
-
-            if (!dropOnly)
-            {
-                builder = builder.WithScripts(EmbeddedScripts("Schema"));
-            }
-
-            return builder
+                .WithScript("drop_views_and_triggers", new DropViewsAndTriggers(), new SqlScriptOptions { RunGroupOrder = DbUpDefaults.DefaultRunGroupOrder - 1 })
+                .WithScripts(schema)
                 .JournalTo(new NullJournal())
                 .WithTransaction()
                 .LogToNowhere()
                 .Build();
         }
 
-        private static void RunSchema(UpgradeEngine schemaUpgrader)
+        /// <summary>Throws, naming the script that failed and its error, unless <paramref name="result"/> is a success.</summary>
+        /// <param name="doing">What the run was doing, for the message: "performing database upgrade".</param>
+        private static void ThrowUnlessSuccessful(DatabaseUpgradeResult result, string doing)
         {
-            DatabaseUpgradeResult result = schemaUpgrader.PerformUpgrade();
             if (!result.Successful)
             {
-                throw new InvalidOperationException($"Error when making the views and triggers, failing on script: {result.ErrorScript?.Name ?? "(null)"} with error {result.Error}");
+                throw new InvalidOperationException($"Error when {doing}, failing on script: {result.ErrorScript?.Name ?? "(null)"} with error {result.Error}");
             }
         }
 

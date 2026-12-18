@@ -140,6 +140,14 @@ namespace ByteShelf.Server.Tests.Replication
             Assert.Equal(recorded ? Clock.GetUtcNow() : seenAt, (await ReplicaAsync()).LastSeenAt);
         }
 
+        // The minute is written out rather than read from SeenInterval: Replication.md states it, so this fails when it moves.
+        [Fact]
+        public void SeenInterval_IsAMinuteUnderTheShortestSilenceThatAlerts()
+        {
+            Assert.Equal(TimeSpan.FromMinutes(1), IReplicationFeed.SeenInterval);
+            Assert.True(IReplicationFeed.SeenInterval < TimeSpan.FromMinutes(ReplicationOptions.MinAlertAfterMinutes));
+        }
+
         /// <summary>The sequences of every page in order, each page checked to hold as much as one may and no more.</summary>
         private static async Task<List<long>> ReadAllAsync(Func<long, Task<ChangeFeedPage>> readPage)
         {

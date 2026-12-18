@@ -73,7 +73,7 @@ namespace ByteShelf.Server.Tests.Storage
                     new { Photos, Docs });
             }
 
-            await TestShelfUsedBytes.AssertUsedBytesAsync(TestMigrations.ShelvesOf(_root.Root.Database), (Docs, 5 + 11), (Photos, 3 + 11));
+            await TestShelfUsedBytes.AssertUsedBytesAsync(_root.Root.Database, (Docs, 5 + 11), (Photos, 3 + 11));
         }
 
         /// <summary>
@@ -125,7 +125,7 @@ namespace ByteShelf.Server.Tests.Storage
 
         private Task AssertUsedBytesAsync(long bytes)
         {
-            return TestShelfUsedBytes.AssertUsedBytesAsync(TestMigrations.ShelvesOf(_root.Root.Database), (Docs, bytes));
+            return TestShelfUsedBytes.AssertUsedBytesAsync(_root.Root.Database, (Docs, bytes));
         }
 
         private static async Task<IReadOnlyList<string>> TriggersAsync(DbConnection connection)

@@ -1,5 +1,8 @@
+using ByteShelf.Server.ChangeLog.Repositories;
+using ByteShelf.Server.Shared.Database;
 using ByteShelf.Server.Storage.Models;
 using ByteShelf.Server.Storage.Repositories;
+using EasyReasy.Database;
 using EasyReasy.Database.Mapping;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -23,6 +26,14 @@ namespace ByteShelf.Server.Tests.TestUtilities
         public static Task AssertUsedBytesAsync(IServiceProvider services, params (Shelf Shelf, long Bytes)[] expected)
         {
             return AssertUsedBytesAsync(services, expected.Select(shelf => (shelf.Shelf.Id, shelf.Bytes)).ToArray());
+        }
+
+        /// <inheritdoc cref="AssertUsedBytesAsync(IServiceProvider, (Guid ShelfId, long Bytes)[])"/>
+        /// <param name="database">A database no server runs on, read as the server reads it.</param>
+        public static Task AssertUsedBytesAsync(DatabaseFile database, params (Guid ShelfId, long Bytes)[] expected)
+        {
+            DbSessionFactory sessions = new DbSessionFactory(database);
+            return AssertUsedBytesAsync(new ShelfRepository(database, sessions, new ChangeLogRepository(database, sessions)), expected);
         }
 
         /// <summary>Sets what the shelf keeps as used, as no write path can, for a total gone wrong.</summary>
