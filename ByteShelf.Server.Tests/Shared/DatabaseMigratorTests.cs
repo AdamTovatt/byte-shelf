@@ -5,7 +5,7 @@ using EasyReasy.Database.Mapping;
 
 namespace ByteShelf.Server.Tests.Shared
 {
-    /// <summary>What a migration run logs: each script it applied, or that none was needed.</summary>
+    /// <summary>What a migration run applies and logs, and how the migrations must be named and written.</summary>
     public sealed class DatabaseMigratorTests
     {
         [Fact]
@@ -64,11 +64,33 @@ namespace ByteShelf.Server.Tests.Shared
             Assert.Empty(await connection.QueryAsync<string>("SELECT name FROM sqlite_master WHERE type IN ('view', 'trigger')"));
         }
 
+        /// <summary>
+        /// Every script embedded from Migrations is one a run takes, named as the journal of every database a server
+        /// migrated holds the ones it applied, so none is passed over or runs again: by its resource name, namespace and
+        /// all, as v0001's shows. The name after the namespace holds no dot, as the loader would pass over such a script,
+        /// and starts with a four-digit number, as DbUp and <see cref="TestMigrations.Before"/> order migrations by plain
+        /// string comparison.
+        /// </summary>
+        [Fact]
+        public void EmbeddedMigrations_AreEveryMigrationScriptNamedAsEveryJournalHoldsThem()
+        {
+            List<string> resources = typeof(DatabaseMigrator).Assembly.GetManifestResourceNames()
+                .Where(name => name.StartsWith("ByteShelf.Server.Migrations.", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal)
+                .ToList();
+
+            IEnumerable<string> migrations = DatabaseMigrator.EmbeddedMigrations().Select(script => script.Name).Order(StringComparer.Ordinal);
+
+            Assert.Contains("ByteShelf.Server.Migrations.v0001_create_auth_tables.sql", resources);
+            Assert.All(resources, name => Assert.Matches(@"^ByteShelf\.Server\.Migrations\.v\d{4}_[^.]+\.sql$", name));
+            Assert.Equal(resources, migrations);
+        }
+
         /// <summary>The names of the migrations a run on <paramref name="database"/> would apply, in the order it would.</summary>
         private static IReadOnlyList<string> PendingMigrations(DatabaseFile database)
         {
             using DbConnection connection = database.OpenConnection();
-            return DatabaseMigrator.Upgrader(connection).GetScriptsToExecute().Select(script => DatabaseMigrator.MigrationName(script.Name)).ToList();
+            return DatabaseMigrator.Upgrader(connection, DatabaseMigrator.EmbeddedMigrations()).GetScriptsToExecute().Select(script => DatabaseMigrator.MigrationName(script.Name)).ToList();
         }
     }
 }

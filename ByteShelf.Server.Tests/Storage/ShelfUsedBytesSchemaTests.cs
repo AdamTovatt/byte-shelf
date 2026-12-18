@@ -111,7 +111,7 @@ namespace ByteShelf.Server.Tests.Storage
         {
             RecordingLogger logger = new RecordingLogger();
 
-            DatabaseMigrator.RunMigrations(_root.Root.Database, logger, [RebuildDerivedSize(), await RebuildFileAsync()]);
+            DatabaseMigrator.RunMigrations(_root.Root.Database, logger, [.. DatabaseMigrator.EmbeddedMigrations(), RebuildDerivedSize(), await RebuildFileAsync()]);
 
             Assert.Equal(["Applied the migration v9001_rebuild_derived_size.", "Applied the migration v9002_rebuild_file."], logger.Messages);
             await AssertUsedBytesAsync(Counted);
