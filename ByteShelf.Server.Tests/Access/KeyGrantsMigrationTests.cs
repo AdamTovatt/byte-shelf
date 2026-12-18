@@ -88,7 +88,7 @@ namespace ByteShelf.Server.Tests.Access
             await FillAsBeforeV0014Async(beforeShareLinks.Root.Database);
             await using DbConnection connection = await beforeShareLinks.Root.Database.OpenConnectionAsync();
 
-            DatabaseUpgradeResult result = DatabaseMigrator.Upgrader(connection, name => string.CompareOrdinal(DatabaseMigrator.MigrationName(name), "v0018") < 0).PerformUpgrade();
+            DatabaseUpgradeResult result = DatabaseMigrator.Upgrader(connection, TestMigrations.Before("v0018")).PerformUpgrade();
 
             Assert.Null(result.Error);
             Assert.Equal(Writer.Id.ToString("D"), await connection.ExecuteScalarAsync<string>($"SELECT created_by_key_id FROM shelf_link WHERE id = '{LinkId:D}'"));

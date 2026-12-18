@@ -30,16 +30,16 @@ namespace ByteShelf.Server.Shared.Database
         /// </remarks>
         public static void RunMigrations(DatabaseFile database, ILogger logger)
         {
-            RunMigrations(database, logger, later: []);
+            RunMigrations(database, logger, EmbeddedMigrations());
         }
 
         /// <inheritdoc cref="RunMigrations(DatabaseFile, ILogger)"/>
-        /// <param name="later">Scripts run after the embedded ones, as migrations of a later build: for tests of what one may do.</param>
-        internal static void RunMigrations(DatabaseFile database, ILogger logger, IReadOnlyList<SqlScript> later)
+        /// <param name="migrations">The migrations to run: <see cref="EmbeddedMigrations"/>, or for a test some of them, or more.</param>
+        internal static void RunMigrations(DatabaseFile database, ILogger logger, IEnumerable<SqlScript> migrations)
         {
             using DbConnection connection = database.OpenConnection();
 
-            UpgradeEngine upgrader = Upgrader(connection, later: later);
+            UpgradeEngine upgrader = Upgrader(connection, migrations);
             if (upgrader.IsUpgradeRequired())
             {
                 RunSchema(SchemaUpgrader(connection, dropOnly: true));
@@ -89,22 +89,24 @@ namespace ByteShelf.Server.Shared.Database
         public static bool IsUpToDate(DatabaseFile database)
         {
             using DbConnection connection = database.OpenConnection();
-            return !Upgrader(connection).IsUpgradeRequired();
+            return !Upgrader(connection, EmbeddedMigrations()).IsUpgradeRequired();
         }
 
-        /// <param name="only">Which of the scripts to run, every one by default; for tests to make a database as an earlier version left it.</param>
-        /// <param name="later">Scripts after the embedded ones, as migrations of a later build; none by default.</param>
-        internal static UpgradeEngine Upgrader(DbConnection connection, Func<string, bool>? only = null, IReadOnlyList<SqlScript>? later = null)
+        /// <summary>
+        /// The migrations this build carries, the embedded <c>Migrations/*.sql</c> scripts, each named by its resource
+        /// name, as the journal holds the ones a run applied: "ByteShelf.Server.Migrations.v0001_create_auth_tables.sql".
+        /// </summary>
+        internal static IReadOnlyList<SqlScript> EmbeddedMigrations()
+        {
+            return EmbeddedScripts("Migrations");
+        }
+
+        /// <param name="migrations">The migrations to run, by name, each in its own transaction, unless the journal holds it.</param>
+        internal static UpgradeEngine Upgrader(DbConnection connection, IEnumerable<SqlScript> migrations)
         {
             return DeployChanges.To
                 .SqliteDatabase(new SharedConnection(connection))
-                .WithScriptsEmbeddedInAssembly(
-                    Assembly.GetExecutingAssembly(),
-                    (string scriptName) =>
-                    {
-                        return IsEmbeddedScript(scriptName, "Migrations") && (only == null || only(scriptName));
-                    })
-                .WithScripts(later ?? [])
+                .WithScripts(migrations)
                 .WithTransactionPerScript()
                 .LogToNowhere()
                 .Build();
@@ -123,7 +125,7 @@ namespace ByteShelf.Server.Shared.Database
 
             if (!dropOnly)
             {
-                builder = builder.WithScriptsEmbeddedInAssembly(Assembly.GetExecutingAssembly(), (string scriptName) => IsEmbeddedScript(scriptName, "Schema"));
+                builder = builder.WithScripts(EmbeddedScripts("Schema"));
             }
 
             return builder
@@ -142,11 +144,22 @@ namespace ByteShelf.Server.Shared.Database
             }
         }
 
-        /// <summary>Whether a resource is a script in the project's <paramref name="folder"/>: "ByteShelf.Server.Migrations.v0001_create_auth_tables.sql".</summary>
-        private static bool IsEmbeddedScript(string resourceName, string folder)
+        /// <summary>The scripts embedded from the project's <paramref name="folder"/>, each named by its resource name.</summary>
+        private static IReadOnlyList<SqlScript> EmbeddedScripts(string folder)
         {
-            string[] parts = resourceName.Split('.');
-            return parts.Length >= 3 && parts[^3] == folder && parts[^1] == "sql";
+            Assembly assembly = Assembly.GetExecutingAssembly();
+            List<SqlScript> scripts = [];
+            foreach (string resourceName in assembly.GetManifestResourceNames())
+            {
+                string[] parts = resourceName.Split('.');
+                if (parts.Length >= 3 && parts[^3] == folder && parts[^1] == "sql")
+                {
+                    using Stream stream = assembly.GetManifestResourceStream(resourceName)!;
+                    scripts.Add(SqlScript.FromStream(resourceName, stream));
+                }
+            }
+
+            return scripts;
         }
 
         /// <summary>
