@@ -171,7 +171,7 @@ namespace ByteShelf.Server.Storage.Repositories
             {
                 string query = $@"
                     SELECT
-                        {UsedBytes($"@{nameof(shelfId)}")} AS {nameof(ShelfUsageEntity.UsedBytes)},
+                        COALESCE((SELECT used_bytes FROM shelf WHERE id = @{nameof(shelfId)}), 0) AS {nameof(ShelfUsageEntity.UsedBytes)},
                         {ReservedBytes($"@{nameof(shelfId)}")} AS {nameof(ShelfUsageEntity.ReservedBytes)},
                         (SELECT COUNT(*) FROM file WHERE shelf_id = @{nameof(shelfId)} AND deleted_at IS NULL) AS {nameof(ShelfUsageEntity.FileCount)}";
 
@@ -188,6 +188,16 @@ namespace ByteShelf.Server.Storage.Repositories
         }
 
         /// <inheritdoc />
+        public async Task<long> GetChargedBytesAsync(Guid shelfId, IDbSession? session = null)
+        {
+            return await UseSessionAsync(async (dbSession) =>
+            {
+                string query = $"SELECT {ChargedBytes("shelf")} FROM shelf WHERE shelf.id = @{nameof(shelfId)}";
+                return await dbSession.Connection.QuerySingleAsync<long>(query, new { shelfId }, transaction: dbSession.Transaction);
+            }, session);
+        }
+
+        /// <inheritdoc />
         public async Task<bool> HasRoomForMoreOfAsync(string sha256, long moreBytesPerRow, IDbSession? session = null)
         {
             return await UseSessionAsync(async (dbSession) =>
@@ -197,7 +207,7 @@ namespace ByteShelf.Server.Storage.Repositories
                     SELECT 1 FROM shelf
                     WHERE shelf.quota_bytes IS NOT NULL
                         AND EXISTS (SELECT 1 FROM file WHERE file.shelf_id = shelf.id AND file.sha256 = @{nameof(sha256)})
-                        AND {UsedBytes("shelf.id")} + {ReservedBytes("shelf.id")}
+                        AND {ChargedBytes("shelf")}
                             + @{nameof(moreBytesPerRow)} * (SELECT COUNT(*) FROM file WHERE file.shelf_id = shelf.id AND file.sha256 = @{nameof(sha256)})
                             > shelf.quota_bytes)";
 
@@ -211,7 +221,7 @@ namespace ByteShelf.Server.Storage.Repositories
             return await UseSessionAsync(async (dbSession) =>
             {
                 string query = $@"
-                    SELECT shelf.id AS {nameof(FreeEntity.ShelfId)}, shelf.quota_bytes - {UsedBytes("shelf.id")} - {ReservedBytes("shelf.id")} AS {nameof(FreeEntity.FreeBytes)}
+                    SELECT shelf.id AS {nameof(FreeEntity.ShelfId)}, shelf.quota_bytes - {ChargedBytes("shelf")} AS {nameof(FreeEntity.FreeBytes)}
                     FROM shelf WHERE shelf.quota_bytes IS NOT NULL";
 
                 IEnumerable<FreeEntity> rows = await dbSession.Connection.QueryAsync<FreeEntity>(query, transaction: dbSession.Transaction);
@@ -219,15 +229,39 @@ namespace ByteShelf.Server.Storage.Repositories
             }, session);
         }
 
-        /// <summary>
-        /// What the shelf's file rows, live and in the trash, take: each row's own bytes and those of every derived file of
-        /// its contents, so identical contents count on every row that holds them, as their bytes do.
-        /// </summary>
-        private static string UsedBytes(string shelfId)
+        /// <inheritdoc />
+        public async Task<IReadOnlyList<UsedBytesRecount>> RecountUsedBytesAsync(IDbSession? session = null)
         {
-            return $@"(
-                (SELECT COALESCE(SUM(file.size_bytes), 0) FROM file WHERE file.shelf_id = {shelfId})
-                + (SELECT COALESCE(SUM(derived_size.size_bytes), 0) FROM file JOIN derived_size ON derived_size.sha256 = file.sha256 WHERE file.shelf_id = {shelfId}))";
+            return await UseSessionAsync(async (dbSession) =>
+            {
+                // One statement, so both numbers come from one snapshot. The view is the count the triggers keep
+                // used_bytes at, in Schema/shelf_used_bytes.sql.
+                string query = $@"
+                    SELECT shelf.id AS {nameof(UsedBytesEntity.ShelfId)}, shelf.used_bytes AS {nameof(UsedBytesEntity.KeptBytes)}, recount.recounted_bytes AS {nameof(UsedBytesEntity.RecountedBytes)}
+                    FROM shelf JOIN shelf_used_bytes_recount AS recount ON recount.shelf_id = shelf.id
+                    ORDER BY shelf.name";
+
+                IEnumerable<UsedBytesEntity> rows = await dbSession.Connection.QueryAsync<UsedBytesEntity>(query, transaction: dbSession.Transaction);
+                return (IReadOnlyList<UsedBytesRecount>)rows.Select(row => new UsedBytesRecount(row.ShelfId, row.KeptBytes, row.RecountedBytes)).ToList();
+            }, session);
+        }
+
+        /// <inheritdoc />
+        public async Task CorrectUsedBytesAsync(Guid shelfId, long difference, IDbSession? session = null)
+        {
+            await UseSessionAsync(async (dbSession) =>
+            {
+                return await dbSession.Connection.ExecuteAsync(
+                    $"UPDATE shelf SET used_bytes = used_bytes + @{nameof(difference)} WHERE id = @{nameof(shelfId)}",
+                    new { shelfId, difference },
+                    transaction: dbSession.Transaction);
+            }, session);
+        }
+
+        /// <summary>What counts against the quota of the shelf row <paramref name="shelf"/> names: its used bytes and its reserved ones.</summary>
+        private static string ChargedBytes(string shelf)
+        {
+            return $"({shelf}.used_bytes + {ReservedBytes($"{shelf}.id")})";
         }
 
         /// <summary>
@@ -280,6 +314,13 @@ namespace ByteShelf.Server.Storage.Repositories
         {
             public Guid ShelfId { get; set; }
             public long FreeBytes { get; set; }
+        }
+
+        private sealed class UsedBytesEntity
+        {
+            public Guid ShelfId { get; set; }
+            public long KeptBytes { get; set; }
+            public long RecountedBytes { get; set; }
         }
     }
 }

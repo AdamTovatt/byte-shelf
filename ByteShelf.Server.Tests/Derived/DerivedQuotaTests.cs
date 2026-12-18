@@ -319,6 +319,44 @@ namespace ByteShelf.Server.Tests.Derived
             Assert.Equal(ABytes, await UsedBytesAsync(shelf));
         }
 
+        [Fact]
+        public async Task UsedBytes_AsADerivedFileIsKeptReplacedAndRemoved_CountItOnEveryRowThatHoldsItsContents()
+        {
+            Shelf shelf = await CreateShelfAsync();
+            Shelf other = await CreateShelfAsync("other");
+            ShelfFile file = await StoreTextAsync(shelf, "/a.txt", "a");
+            await StoreTextAsync(shelf, "/copy.txt", "a");
+            await StoreTextAsync(other, "/a.txt", "a");
+
+            await PutAsync(file.Sha256, Thumbnail("a"));
+            await TestShelfUsedBytes.AssertUsedBytesAsync(Services, (shelf, 2 * (ABytes + ThumbnailBytes)), (other, ABytes + ThumbnailBytes));
+
+            string larger = new string('t', (int)ThumbnailBytes + 7);
+            await PutAsync(file.Sha256, KeptByTestMaker(DerivedKind.Thumbnail, Source(larger), version: 2));
+            await TestShelfUsedBytes.AssertUsedBytesAsync(Services, (shelf, 2 * (ABytes + larger.Length)), (other, ABytes + larger.Length));
+
+            await DeleteDerivedAsync(DerivedKind.Thumbnail, file.Sha256);
+            await TestShelfUsedBytes.AssertUsedBytesAsync(Services, (shelf, 2 * ABytes), (other, ABytes));
+        }
+
+        /// <summary>A swap moves a row off the contents it held, and what was made of them goes with the last plain row, in one transaction.</summary>
+        [Fact]
+        public async Task UsedBytes_AsFilesAreEncryptedAwayFromWhatWasMadeOfThem_CountWhatTheRowsHoldNow()
+        {
+            Shelf shelf = await CreateShelfAsync();
+            Shelf other = await CreateShelfAsync("other");
+            ShelfFile first = await StoreTextAsync(shelf, "/a.txt", "a");
+            ShelfFile last = await StoreTextAsync(other, "/a.txt", "a");
+            await PutAsync(first.Sha256, Thumbnail("a"));
+
+            await EncryptInPlaceAsync(shelf, first);
+            await TestShelfUsedBytes.AssertUsedBytesAsync(Services, (shelf, AgeBytes.Length), (other, ABytes + ThumbnailBytes));
+
+            await EncryptInPlaceAsync(other, last);
+            await TestShelfUsedBytes.AssertUsedBytesAsync(Services, (shelf, AgeBytes.Length), (other, AgeBytes.Length));
+            Assert.Empty(await SizesAsync());
+        }
+
         private static long BytesOf(DerivedKind kind, string text)
         {
             return Encoding.UTF8.GetByteCount(TestMaker.Made(kind, text));

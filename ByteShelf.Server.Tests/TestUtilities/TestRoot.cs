@@ -38,19 +38,33 @@ namespace ByteShelf.Server.Tests.TestUtilities
         /// <summary>A root whose database is as a server before <paramref name="first"/>, as "v0015", left it: every migration before it has run.</summary>
         public static TestRoot CreateBefore(string first)
         {
-            RootFolder root = RootFolder.Open(Path.Combine(RootsPath, "before-" + first + "-" + Guid.NewGuid().ToString("N")));
+            (TestRoot root, DbUp.Engine.DatabaseUpgradeResult result) = CreateMigrated(
+                "before-" + first,
+                name => string.CompareOrdinal(DatabaseMigrator.MigrationName(name), first) < 0);
+
+            string last = DatabaseMigrator.MigrationName(result.Scripts.Last().Name);
+            Assert.StartsWith($"v{int.Parse(first[1..], System.Globalization.CultureInfo.InvariantCulture) - 1:D4}_", last, StringComparison.Ordinal);
+            return root;
+        }
+
+        /// <summary>A root whose database every migration has run on, without the views and triggers <see cref="DatabaseMigrator.RunMigrations(DatabaseFile, Microsoft.Extensions.Logging.ILogger)"/> makes after them.</summary>
+        public static TestRoot CreateMigrationsOnly()
+        {
+            return CreateMigrated("migrations-only", only: null).Root;
+        }
+
+        /// <summary>A root whose database the migrations <paramref name="only"/> lets through have run on, every one when it is null, and nothing after them.</summary>
+        private static (TestRoot Root, DbUp.Engine.DatabaseUpgradeResult Result) CreateMigrated(string name, Func<string, bool>? only)
+        {
+            RootFolder root = RootFolder.Open(Path.Combine(RootsPath, name + "-" + Guid.NewGuid().ToString("N")));
+            DbUp.Engine.DatabaseUpgradeResult result;
             using (DbConnection connection = root.Database.OpenConnection())
             {
-                DbUp.Engine.DatabaseUpgradeResult result = DatabaseMigrator
-                    .Upgrader(connection, name => string.CompareOrdinal(DatabaseMigrator.MigrationName(name), first) < 0)
-                    .PerformUpgrade();
-
-                Assert.True(result.Successful, result.Error?.ToString());
-                string last = DatabaseMigrator.MigrationName(result.Scripts.Last().Name);
-                Assert.StartsWith($"v{int.Parse(first[1..], System.Globalization.CultureInfo.InvariantCulture) - 1:D4}_", last, StringComparison.Ordinal);
+                result = DatabaseMigrator.Upgrader(connection, only).PerformUpgrade();
             }
 
-            return new TestRoot(root);
+            Assert.True(result.Successful, result.Error?.ToString());
+            return (new TestRoot(root), result);
         }
 
         public async ValueTask DisposeAsync()

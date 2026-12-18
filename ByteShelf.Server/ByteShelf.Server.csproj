@@ -72,6 +72,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Migrations\**\*.sql" />
+    <EmbeddedResource Include="Schema\*.sql" />
     <EmbeddedResource Include="Mcp\llms.txt" LogicalName="llms.txt" />
   </ItemGroup>
 

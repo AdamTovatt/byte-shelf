@@ -8,6 +8,7 @@ namespace ByteShelf.Server.Storage.Services
     public class StorageMaintenance : IStorageMaintenance
     {
         private readonly IUploadRepository _uploadRepository;
+        private readonly IShelfRepository _shelfRepository;
         private readonly ILinkRepository _linkRepository;
         private readonly ITrashService _trashService;
         private readonly ObjectCollector _objectCollector;
@@ -17,9 +18,11 @@ namespace ByteShelf.Server.Storage.Services
         private readonly StorageOptions _options;
         private readonly MaintenanceGate _maintenanceGate;
         private readonly TimeProvider _timeProvider;
+        private readonly ILogger<StorageMaintenance> _logger;
 
         public StorageMaintenance(
             IUploadRepository uploadRepository,
+            IShelfRepository shelfRepository,
             ILinkRepository linkRepository,
             ITrashService trashService,
             ObjectCollector objectCollector,
@@ -28,9 +31,11 @@ namespace ByteShelf.Server.Storage.Services
             UploadLocks uploadLocks,
             StorageOptions options,
             MaintenanceGate maintenanceGate,
-            TimeProvider timeProvider)
+            TimeProvider timeProvider,
+            ILogger<StorageMaintenance> logger)
         {
             _uploadRepository = uploadRepository;
+            _shelfRepository = shelfRepository;
             _linkRepository = linkRepository;
             _trashService = trashService;
             _objectCollector = objectCollector;
@@ -40,6 +45,7 @@ namespace ByteShelf.Server.Storage.Services
             _options = options;
             _maintenanceGate = maintenanceGate;
             _timeProvider = timeProvider;
+            _logger = logger;
         }
 
         /// <inheritdoc />
@@ -52,8 +58,9 @@ namespace ByteShelf.Server.Storage.Services
             int purgedFiles = await _trashService.PurgeExpiredAsync(cancellationToken);
             int removedObjects = await RemoveUnreferencedObjectsAsync(cancellationToken);
             int expiredLinks = await _linkRepository.DeleteExpiredAsync(_timeProvider.GetUtcNow());
+            int correctedShelves = await CorrectUsedBytesAsync(cancellationToken);
 
-            return new StorageMaintenanceSummary(abandonedUploads, strayStagingEntries, purgedFiles, removedObjects, expiredLinks);
+            return new StorageMaintenanceSummary(abandonedUploads, strayStagingEntries, purgedFiles, removedObjects, expiredLinks, correctedShelves);
         }
 
         private async Task<int> RemoveAbandonedUploadsAsync(DateTimeOffset processStartedAt, CancellationToken cancellationToken)
@@ -103,6 +110,35 @@ namespace ByteShelf.Server.Storage.Services
             }
 
             return removed;
+        }
+
+        /// <summary>
+        /// Brings each shelf's kept used bytes in line with a count of its file rows, which the triggers keep them at from
+        /// each start, so one that differs is a write they missed, and is logged. Only the difference is applied, so what
+        /// the triggers counted since the count was read stays counted. Answers how many it corrected.
+        /// </summary>
+        private async Task<int> CorrectUsedBytesAsync(CancellationToken cancellationToken)
+        {
+            int corrected = 0;
+
+            foreach (UsedBytesRecount recount in await _shelfRepository.RecountUsedBytesAsync())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (recount.Difference == 0)
+                {
+                    continue;
+                }
+
+                _logger.LogWarning(
+                    "The shelf {ShelfId} kept {KeptBytes} bytes as used where its files take {RecountedBytes}; corrected.",
+                    recount.ShelfId,
+                    recount.KeptBytes,
+                    recount.RecountedBytes);
+                await _shelfRepository.CorrectUsedBytesAsync(recount.ShelfId, recount.Difference);
+                corrected++;
+            }
+
+            return corrected;
         }
 
         private async Task<int> RemoveUnreferencedObjectsAsync(CancellationToken cancellationToken)

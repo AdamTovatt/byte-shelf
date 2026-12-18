@@ -9,6 +9,7 @@ using ByteShelf.Server.Metadata.Models;
 using ByteShelf.Server.Replication.Models;
 using ByteShelf.Server.Replication.Services;
 using ByteShelf.Server.Shared.Errors;
+using ByteShelf.Server.Storage.Repositories;
 using ByteShelf.Server.Storage.Services;
 using ByteShelf.Server.Tests.TestUtilities;
 using ByteShelfCommon;
@@ -113,6 +114,42 @@ namespace ByteShelf.Server.Tests.Replication
             Assert.Equal("second", await replica.GetStringAsync("/api/shelves/docs/content?path=/b.txt"));
             Assert.Equal("first", await replica.GetStringAsync("/api/shelves/docs/content?path=/moved/a.txt"));
             Assert.Equal(HttpStatusCode.NotFound, (await replica.GetAsync("/api/shelves/docs/content?path=/a.txt")).StatusCode);
+        }
+
+        /// <summary>
+        /// A whole copy writes each entity's newest entry, so a shelf given a quota after its files were stored comes after
+        /// them, when there was no shelf yet for them to count on.
+        /// </summary>
+        [Fact]
+        public async Task Pair_AShelfChangedAfterItsFiles_CountsThemOnTheReplica()
+        {
+            await _pair.PutOnPrimaryAsync("docs", "/a.txt", "abc");
+            await _pair.PutOnPrimaryAsync("docs", "/b.txt", "de");
+            (await _pair.Primary.AdminClient.PutAsJsonAsync("/api/shelves/docs", new UpdateShelfRequest { Name = "docs", QuotaBytes = 1000 })).EnsureSuccessStatusCode();
+
+            await _pair.PairAsync();
+            await _pair.SyncAsync();
+
+            await AssertUsedBytesOnReplicaAsync("docs", "abc".Length + "de".Length);
+        }
+
+        /// <summary>The replica counts what it holds, which keeps a file the primary purged in its own trash.</summary>
+        [Fact]
+        public async Task Sync_FilesAndTheirShelfChangedOnThePrimary_KeepTheReplicaCounting()
+        {
+            ShelfFile a = await _pair.PutOnPrimaryAsync("docs", "/a.txt", "abc");
+            await _pair.PairAsync();
+            await _pair.SyncAsync();
+            await _pair.PutOnPrimaryAsync("docs", "/b.txt", "de");
+            await _pair.SyncAsync();
+
+            ShelfFile swapped = await _pair.SwapOnPrimaryAsync("docs", a, "secret");
+            (await _pair.Primary.AdminClient.PutAsJsonAsync("/api/shelves/docs", new UpdateShelfRequest { Name = "papers", QuotaBytes = 1000 })).EnsureSuccessStatusCode();
+            await _pair.PurgeOnPrimaryAsync("papers", "/b.txt");
+            await _pair.SyncAsync();
+
+            // a.txt as swapped, and b.txt, which the replica keeps in its trash.
+            await AssertUsedBytesOnReplicaAsync("papers", swapped.SizeBytes + "de".Length);
         }
 
         [Fact]
@@ -1256,6 +1293,15 @@ namespace ByteShelf.Server.Tests.Replication
         {
             List<UserInfo> users = (await client.GetFromJsonAsync<List<UserInfo>>("/api/users"))!;
             return users.Select(user => user.Id).Order().ToList();
+        }
+
+        /// <summary>That every shelf on the replica keeps the used bytes its file rows count, and <paramref name="shelf"/> <paramref name="bytes"/>.</summary>
+        private async Task AssertUsedBytesOnReplicaAsync(string shelf, long bytes)
+        {
+            using IServiceScope scope = _pair.Replica.Services.CreateScope();
+            IShelfRepository shelves = scope.ServiceProvider.GetRequiredService<IShelfRepository>();
+            Guid shelfId = (await shelves.GetByNameAsync(shelf))!.Id;
+            await TestShelfUsedBytes.AssertUsedBytesAsync(shelves, (shelfId, bytes));
         }
 
         private static async Task<long> LatestSequenceAsync(ServerTestHost host)

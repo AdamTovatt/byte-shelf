@@ -291,8 +291,8 @@ namespace ByteShelf.Server.Storage.Services
         }
 
         /// <summary>
-        /// Makes <paramref name="change"/>, measuring what counts against the shelf's quota before and after it, so the usage
-        /// query alone says what it adds; answers what the change does, and the measure, which is null, and nothing
+        /// Makes <paramref name="change"/>, measuring what counts against the shelf's quota before and after it, so what the
+        /// shelf is charged alone says what it adds; answers what the change does, and the measure, which is null, and nothing
         /// measured, when the shelf has no quota. Throwing leaves the caller's transaction uncommitted, and the change with it.
         /// </summary>
         private async Task<(T Result, QuotaChange? Change)> MeasuredAsync<T>(Guid shelfId, Func<Task<T>> change, IDbSession session)
@@ -303,9 +303,9 @@ namespace ByteShelf.Server.Storage.Services
                 return (await change(), null);
             }
 
-            long before = (await _shelfRepository.GetUsageAsync(shelfId, session)).TotalBytes;
+            long before = await _shelfRepository.GetChargedBytesAsync(shelfId, session);
             T result = await change();
-            return (result, new QuotaChange(shelf.Name, quota, before, (await _shelfRepository.GetUsageAsync(shelfId, session)).TotalBytes));
+            return (result, new QuotaChange(shelf.Name, quota, before, await _shelfRepository.GetChargedBytesAsync(shelfId, session)));
         }
 
         /// <summary>

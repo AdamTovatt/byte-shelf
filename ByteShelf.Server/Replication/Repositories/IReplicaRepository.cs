@@ -26,7 +26,7 @@ namespace ByteShelf.Server.Replication.Repositories
         /// <summary>The replica asked for a page of a whole copy at <paramref name="at"/>.</summary>
         Task RecordCopyingAsync(Guid id, DateTimeOffset at, IDbSession? session = null);
 
-        /// <summary>The replica asked for something else at <paramref name="at"/>, such as a file's bytes.</summary>
+        /// <summary>The replica asked for something else at <paramref name="at"/>, such as a file's bytes (at most once a <see cref="Services.IReplicationFeed.SeenInterval"/>).</summary>
         Task RecordSeenAsync(Guid id, DateTimeOffset at, IDbSession? session = null);
 
         /// <summary>Unpairs a replica; false when there is no such replica.</summary>

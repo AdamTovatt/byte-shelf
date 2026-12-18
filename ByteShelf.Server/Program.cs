@@ -156,8 +156,9 @@ namespace ByteShelf.Server
 
         /// <summary>
         /// Runs the dbup migrations and exits, instead of starting the long-running server. Only
-        /// BYTESHELF_ROOT is required. The server still migrates at normal startup, which is a no-op
-        /// once this has run. A failed migration throws, exiting the process non-zero.
+        /// BYTESHELF_ROOT is required. The server still migrates at normal startup, which applies no
+        /// migration once this has run but, as every run does, remakes the views and triggers and
+        /// recounts every shelf's used bytes. A failed migration throws, exiting the process non-zero.
         /// </summary>
         private static void RunMigrateOnlyMode()
         {

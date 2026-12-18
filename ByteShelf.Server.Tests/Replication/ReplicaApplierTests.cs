@@ -3,6 +3,7 @@ using System.Text.Json;
 using ByteShelf.Server.Access.Models;
 using ByteShelf.Server.Access.Repositories;
 using ByteShelf.Server.ChangeLog.Models;
+using ByteShelf.Server.Derived.Repositories;
 using ByteShelf.Server.Metadata.Models;
 using ByteShelf.Server.Metadata.Repositories;
 using ByteShelf.Server.Replication;
@@ -27,6 +28,9 @@ namespace ByteShelf.Server.Tests.Replication
     /// </summary>
     public class ReplicaApplierTests : ServiceTestBase
     {
+        /// <summary>What a thumbnail this server made of a file's contents takes (<see cref="SetThumbnailAsync"/>).</summary>
+        private const long ThumbnailBytes = 10;
+
         private long _sequence;
 
         [Fact]
@@ -101,6 +105,75 @@ namespace ByteShelf.Server.Tests.Replication
             IShelfRepository shelves = Services.GetRequiredService<IShelfRepository>();
             Assert.Equal(replicated.Id, (await shelves.GetByNameAsync("docs"))?.Id);
             Assert.Equal($"~{existing.Id:D}", (await shelves.GetByIdAsync(existing.Id))?.Name);
+        }
+
+        /// <summary>
+        /// A whole copy writes each entity's newest entry, foreign keys deferred, so a shelf changed after its files were
+        /// stored comes after them, when they found no shelf to count on: the shelf counts what is there as it arrives,
+        /// what this server made of their contents too.
+        /// </summary>
+        [Fact]
+        public async Task ApplyAsync_FilesBeforeTheirShelf_CountsThemOnTheShelfAsItArrives()
+        {
+            Shelf shelf = new Shelf { Id = Guid.NewGuid(), Name = "copied", QuotaBytes = 1000, CreatedAt = TestInstants.Now, UpdatedAt = TestInstants.Now };
+            DirectoryRecord root = new DirectoryRecord { Id = Guid.NewGuid(), ShelfId = shelf.Id, Name = string.Empty, CreatedAt = TestInstants.Now, UpdatedAt = TestInstants.Now };
+            FileRecord file = File(shelf, root.Id, "a.txt");
+            FileRecord copy = File(shelf, root.Id, "copy.txt");
+            await SetThumbnailAsync(file.Sha256);
+
+            await ApplyAsync(
+                Entry(ChangeEntityType.Directory, root.Id, root),
+                Entry(ChangeEntityType.File, file.Id, file),
+                Entry(ChangeEntityType.File, copy.Id, copy),
+                Entry(ChangeEntityType.Shelf, shelf.Id, shelf));
+
+            await TestShelfUsedBytes.AssertUsedBytesAsync(Services, (shelf, 2 * (file.SizeBytes + ThumbnailBytes)));
+        }
+
+        /// <summary>A shelf written again over itself names no used bytes, so they stay as the triggers keep them.</summary>
+        [Fact]
+        public async Task ApplyAsync_ShelfThatIsHere_KeepsCountingWhatItHolds()
+        {
+            Shelf shelf = await CreateShelfAsync("docs");
+            await StoreTextAsync(shelf, "/a.txt", "abc");
+            Shelf renamed = new Shelf { Id = shelf.Id, Name = "papers", QuotaBytes = 1000, CreatedAt = shelf.CreatedAt, UpdatedAt = TestInstants.Now };
+
+            await ApplyAsync(Entry(ChangeEntityType.Shelf, renamed.Id, renamed));
+
+            await TestShelfUsedBytes.AssertUsedBytesAsync(Services, (shelf, "abc".Length));
+        }
+
+        /// <summary>The file trigger counts a row on whichever shelf it is on, without assuming rows never move between shelves.</summary>
+        [Fact]
+        public async Task ApplyAsync_FileOnAnotherShelf_CountsOnThatShelfInstead()
+        {
+            Shelf from = await CreateShelfAsync("from");
+            Shelf to = await CreateShelfAsync("to");
+            IDirectoryRepository directories = Services.GetRequiredService<IDirectoryRepository>();
+            FileRecord file = File(from, (await directories.GetRootAsync(from.Id)).Id, "a.txt");
+            await SetThumbnailAsync(file.Sha256);
+            await ApplyAsync(Entry(ChangeEntityType.File, file.Id, file));
+            FileRecord moved = File(to, (await directories.GetRootAsync(to.Id)).Id, "a.txt", file.Id);
+
+            await ApplyAsync(Entry(ChangeEntityType.File, moved.Id, moved));
+
+            await TestShelfUsedBytes.AssertUsedBytesAsync(Services, (from, 0), (to, file.SizeBytes + ThumbnailBytes));
+        }
+
+        /// <summary>A shelf's removal purges its files here at once, and a shelf holding the same contents counts only its own.</summary>
+        [Fact]
+        public async Task ApplyAsync_ShelfRemoval_LeavesTheOtherShelvesCounted()
+        {
+            Shelf gone = await CreateShelfAsync("gone");
+            Shelf kept = await CreateShelfAsync("kept");
+            await StoreTextAsync(gone, "/a.txt", "abc");
+            await StoreTextAsync(kept, "/a.txt", "abc");
+            await SetThumbnailAsync(Sha256Of("abc"));
+
+            await ApplyAsync(Removal(ChangeEntityType.Shelf, gone.Id));
+
+            Assert.Null(await Services.GetRequiredService<IShelfRepository>().GetByIdAsync(gone.Id));
+            await TestShelfUsedBytes.AssertUsedBytesAsync(Services, (kept, "abc".Length + ThumbnailBytes));
         }
 
         [Fact]
@@ -328,11 +401,12 @@ namespace ByteShelf.Server.Tests.Replication
             services.AddReplicationServices(new ReplicationOptions { PublicUrl = AppBaseUrl });
         }
 
-        private static FileRecord File(Shelf shelf, Guid directoryId, string name)
+        /// <param name="id">The file's id; a new one when not given.</param>
+        private static FileRecord File(Shelf shelf, Guid directoryId, string name, Guid? id = null)
         {
             return new FileRecord
             {
-                Id = Guid.NewGuid(),
+                Id = id ?? Guid.NewGuid(),
                 ShelfId = shelf.Id,
                 DirectoryId = directoryId,
                 Name = name,
@@ -403,6 +477,16 @@ namespace ByteShelf.Server.Tests.Replication
                 Name = name,
                 CreatedAt = TestInstants.Now,
             };
+        }
+
+        /// <summary>That this server made a thumbnail of <see cref="ThumbnailBytes"/> from the contents, as far as used bytes go.</summary>
+        private Task SetThumbnailAsync(string sha256)
+        {
+            return Services.InTransactionAsync(async (provider, session) =>
+            {
+                await provider.GetRequiredService<IDerivedSizeRepository>().SetAsync(sha256, DerivedKind.Thumbnail, ThumbnailBytes, session);
+                return true;
+            });
         }
 
         private async Task ApplyAsync(params ChangeLogEntry[] entries)

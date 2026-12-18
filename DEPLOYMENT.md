@@ -74,7 +74,9 @@ only migrates it and exits, for running migrations as their own step before a st
 line for each migration applied, in order ("Applied the migration v0001_create_auth_tables."), or
 "Database is up to date." when none was needed. A migration that fails stops the start (or
 `--migrate-only`, with a nonzero exit) with an error naming it; those applied before it stay
-applied, and the next run carries on from the one that failed.
+applied, and the next run carries on from the one that failed. Every run, one with no migration to
+apply included, also remakes the database's triggers and recounts every shelf's used bytes, a pass
+over every file row.
 
 ## Users from the command line
 

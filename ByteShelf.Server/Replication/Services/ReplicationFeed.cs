@@ -41,7 +41,13 @@ namespace ByteShelf.Server.Replication.Services
         /// <inheritdoc />
         public async Task<string?> GetObjectPathAsync(Replica replica, Guid fileId, string sha256)
         {
-            await _replicaRepository.RecordSeenAsync(replica.Id, _timeProvider.GetUtcNow());
+            // Each write waits for the database's one write lock, and a copy fetches files one after another.
+            DateTimeOffset now = _timeProvider.GetUtcNow();
+            if (replica.LastSeenAt is not DateTimeOffset seenAt || now - seenAt >= IReplicationFeed.SeenInterval)
+            {
+                await _replicaRepository.RecordSeenAsync(replica.Id, now);
+            }
+
             FileRecord? file = await _fileRepository.GetByIdAsync(fileId);
             return file != null && string.Equals(file.Sha256, sha256, StringComparison.Ordinal) && _objectStore.Exists(sha256)
                 ? _objectStore.GetPath(sha256)
