@@ -32,10 +32,38 @@ namespace ByteShelf.Server.Tests.TestUtilities
             return In($"/proc/{processId}");
         }
 
-        /// <summary>Of each thread of the process <paramref name="processId"/>.</summary>
+        /// <summary>Of each thread of the process <paramref name="processId"/>, but one that ends while they are read.</summary>
+        /// <exception cref="IOException">There is no such process, or it ended just now.</exception>
         public static IReadOnlyList<ProcStat> OfThreads(int processId)
         {
-            return Directory.EnumerateDirectories($"/proc/{processId}/task").Select(In).ToList();
+            return OfListedThreads(processId, Directory.EnumerateDirectories($"/proc/{processId}/task").ToList());
+        }
+
+        /// <summary>
+        /// Of the main thread of the process <paramref name="processId"/>, and of each other thread in <paramref name="listed"/>,
+        /// the folders <c>/proc/&lt;pid&gt;/task/&lt;tid&gt;</c> of a listing of it, but one that has ended since: a runtime
+        /// ends threads of its own, such as one that compiles, whenever they idle.
+        /// </summary>
+        /// <exception cref="IOException">There is no such process, or it ended since the listing.</exception>
+        public static IReadOnlyList<ProcStat> OfListedThreads(int processId, IEnumerable<string> listed)
+        {
+            // Never left out: its folder is there until the process is reaped, as a zombie if it ended before the others, so
+            // a process that has ended throws here rather than answering fewer threads, or none.
+            string main = $"/proc/{processId}/task/{processId}";
+            List<ProcStat> threads = [In(main)];
+            foreach (string folder in listed.Where(folder => folder != main))
+            {
+                try
+                {
+                    threads.Add(In(folder));
+                }
+                catch (IOException) when (!Directory.Exists(folder))
+                {
+                    // Gone; or its stat, opened as it ended, answers that there is no such process (ESRCH), once it is gone.
+                }
+            }
+
+            return threads;
         }
 
         private static ProcStat In(string folder)
