@@ -2,17 +2,16 @@
 
   <PropertyGroup>
     <AssemblyName>ByteShelf.Server</AssemblyName>
-    <Version>4.1.1</Version>
+    <Version>4.1.2</Version>
     <!-- The GitHub release's notes (release-server.yml), above the list of pull requests it generates. -->
     <PackageReleaseNotes>
 **Upgrading**
 
-- Migration v0022 runs when the server starts and adds each shelf's used bytes. From this version every start, `--migrate-only` included, also remakes the database triggers that keep that total current and recounts it for every shelf, a pass over every file row. Upgrade a replica with its primary, as always.
+- Migration v0023 runs when the server starts and indexes the columns that point at a directory. Upgrade a replica with its primary, as always.
 
 **Fixed**
 
-- Starting an upload to a shelf with a quota, finishing one, and keeping what a plugin made of a file no longer add up the whole shelf while holding the database's write lock. On a shelf of tens of thousands of files under steady uploads those sums kept the lock busy, so other writes, on any shelf, failed with "database is locked", and a replica fell behind and its alerts came and went. What counts against a quota is now kept as a running total per shelf, and storage maintenance corrects, logs and counts any shelf whose total differs from a recount.
-- A primary records a replica as seen at most once a minute while the replica downloads files, instead of writing on every file it serves.
+- Purging trashed directories no longer scans every file and directory for each one deleted. A purge removes directories 500 to a transaction, so after a large trash was emptied each batch held the database's write lock for most of a minute, and other writes, on any shelf, failed with "database is locked" until the backlog was gone.
     </PackageReleaseNotes>
     <SpaRoot>..\byteshelf.client</SpaRoot>
     <SpaProxyLaunchCommand>npm run dev</SpaProxyLaunchCommand>
