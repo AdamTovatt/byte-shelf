@@ -153,6 +153,14 @@ one transaction, so none of it can be listed or restored from then on, and then 
 What a crash or a cancelled request leaves unpurged is already past its window, so the next
 maintenance pass purges it. A deletion made while emptying runs is kept.
 
+The purge deletes the files first, then the directories that hold nothing, up to
+`TrashService.PurgeBatchSize` to a transaction. Each delete has SQLite check the foreign keys that point
+at the row, by looking up the child rows by the child columns through the query planner, so every
+foreign key's child columns have an index the planner uses for them. A partial index serves only
+where the lookup implies its `WHERE`, as `col IS NOT NULL` is: the live-name and root ones leave out
+rows the check must find (trashed rows, and every directory but the roots), so they do not. Without
+one, each delete scans the child table while it holds the write lock. `DatabaseMigratorTests` holds every foreign key to that by its query plan.
+
 What a listed deletion took can be read without restoring it (`ListDeletionAsync`,
 `GetDeletedContentAsync`): a read, open to whoever can list the trash and answered on a replica too,
 which is how a replica gives back a file purged on its primary. `DeletionWalk` walks the deletion's
