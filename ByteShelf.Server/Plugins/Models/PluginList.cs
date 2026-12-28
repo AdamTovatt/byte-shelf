@@ -1,3 +1,5 @@
+using EasyReasy.Plugins;
+
 namespace ByteShelf.Server.Plugins.Models
 {
     /// <summary>The plugins this server loaded and, for an admin, those it did not.</summary>

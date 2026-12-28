@@ -40,6 +40,7 @@
     <PackageReference Include="EasyReasy.Database.Mapping" Version="1.3.0" />
     <PackageReference Include="EasyReasy.Database.Sqlite" Version="1.0.1" />
     <PackageReference Include="EasyReasy.EnvironmentVariables" Version="1.5.0" />
+    <PackageReference Include="EasyReasy.Plugins" Version="1.0.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.13" />
     <PackageReference Include="Microsoft.AspNetCore.SpaProxy" Version="10.0.14" />
     <!-- Read directly: the program scheme reads a token's sub by its JwtRegisteredClaimNames. -->
@@ -69,24 +70,5 @@
     <EmbeddedResource Include="Schema\*.sql" />
     <EmbeddedResource Include="Mcp\llms.txt" LogicalName="llms.txt" />
   </ItemGroup>
-
-  <!--
-    The names of the framework's assemblies, which a plugin always gets from the server
-    (Plugins/Services/HostAssemblies.cs). Written at build, since at run time a self-contained publish
-    has them in one folder with the server's own packages.
-  -->
-  <Target Name="EmbedFrameworkAssemblyNames" DependsOnTargets="ResolveTargetingPackAssets" BeforeTargets="AssignTargetPaths">
-    <PropertyGroup>
-      <FrameworkAssemblyNamesFile>$(IntermediateOutputPath)framework-assemblies.txt</FrameworkAssemblyNamesFile>
-    </PropertyGroup>
-    <ItemGroup>
-      <FrameworkAssemblyName Include="@(Reference->'%(Filename)')" Condition="'%(Reference.FrameworkReferenceName)' != ''" />
-    </ItemGroup>
-    <WriteLinesToFile File="$(FrameworkAssemblyNamesFile)" Lines="@(FrameworkAssemblyName)" Overwrite="true" WriteOnlyWhenDifferent="true" />
-    <ItemGroup>
-      <EmbeddedResource Include="$(FrameworkAssemblyNamesFile)" LogicalName="framework-assemblies.txt" />
-      <FileWrites Include="$(FrameworkAssemblyNamesFile)" />
-    </ItemGroup>
-  </Target>
 
 </Project>

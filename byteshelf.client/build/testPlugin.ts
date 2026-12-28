@@ -1,7 +1,8 @@
 // Runs the tests of the plugin in the working directory: `node ../../byteshelf.client/build/testPlugin.ts`.
-import { resolve } from 'node:path';
-import { startVitest } from 'vitest/node';
+import { testPlugin } from '@easyreasy/plugin-build';
+import { pluginHost } from './pluginHost.ts';
 
-// It sets the process's exit code as tests fail.
-const vitest = await startVitest('test', process.argv.slice(2), { run: true, config: resolve(import.meta.dirname, 'pluginTests.config.ts') });
-await vitest.close();
+await testPlugin(pluginHost, process.cwd(), {
+  filters: process.argv.slice(2),
+  modules: { '@byteshelf/plugin/testing': 'src/plugin/testing.ts' },
+});

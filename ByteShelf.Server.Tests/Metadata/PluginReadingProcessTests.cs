@@ -4,7 +4,6 @@ using ByteShelf.Server.Derived.Services;
 using ByteShelf.Server.Metadata.Models;
 using ByteShelf.Server.Metadata.Repositories;
 using ByteShelf.Server.Metadata.Services;
-using ByteShelf.Server.Plugins.Models;
 using ByteShelf.Server.Plugins.Processes;
 using ByteShelf.Server.Plugins.Services;
 using ByteShelf.Server.Storage.Models;
@@ -26,7 +25,7 @@ namespace ByteShelf.Server.Tests.Metadata
         protected override void ConfigureServices(IServiceCollection services)
         {
             base.ConfigureServices(services);
-            services.AddSingleton<IPluginCatalog>(new OneReader());
+            services.AddSingleton(new PluginCatalog([TestReader.Plugin(TestPluginMetadata.Plugin)], []));
             services.Replace(ServiceDescriptor.Singleton<IPluginReaders, LoadedPluginReaders>());
         }
 
@@ -201,13 +200,6 @@ namespace ByteShelf.Server.Tests.Metadata
         private static (int Read, int Failed) Counts(PluginMetadataReadingSummary summary)
         {
             return (summary.Read, summary.Failed);
-        }
-
-        private sealed class OneReader : IPluginCatalog
-        {
-            public IReadOnlyList<LoadedPlugin> Loaded { get; } = [TestReader.Plugin(TestPluginMetadata.Plugin)];
-
-            public IReadOnlyList<SkippedPlugin> Skipped => [];
         }
     }
 }

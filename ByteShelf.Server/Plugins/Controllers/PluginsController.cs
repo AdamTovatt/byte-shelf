@@ -11,10 +11,10 @@ namespace ByteShelf.Server.Plugins.Controllers
     [Route("api/plugins")]
     public class PluginsController : ControllerBase
     {
-        private readonly IPluginCatalog _catalog;
+        private readonly PluginCatalog _catalog;
         private readonly PluginProblems _problems;
 
-        public PluginsController(IPluginCatalog catalog, PluginProblems problems)
+        public PluginsController(PluginCatalog catalog, PluginProblems problems)
         {
             _catalog = catalog;
             _problems = problems;

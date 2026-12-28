@@ -1,5 +1,5 @@
 // What plugins' tests import as `@byteshelf/plugin/testing`: stand-ins for what the app and the browser give a viewer,
-// so that one change to what they give is one change here. Only tests resolve it (build/pluginTests.config.ts); a
+// so that one change to what they give is one change here. Only tests resolve it (build/testPlugin.ts); a
 // plugin's own module that imports it fails its build, as any other module of `@byteshelf/plugin` does. The app's own
 // tests use it too.
 import type { DerivedKind, DerivedReader } from './index';

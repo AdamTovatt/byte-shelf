@@ -42,11 +42,11 @@ namespace ByteShelf.Server.Metadata
             return services;
         }
 
-        /// <summary>Says the plugins are <paramref name="installed"/>.</summary>
-        public static IServiceCollection AddInstalledPlugins(this IServiceCollection services, InstalledPlugins installed)
+        /// <summary>Says the plugins are what <paramref name="installed"/> answers, once they are loaded.</summary>
+        public static IServiceCollection AddInstalledPlugins(this IServiceCollection services, Func<IServiceProvider, InstalledPlugins> installed)
         {
             services.AddSingleton(installed);
-            services.AddSingleton(KnownPlugins.Of(installed));
+            services.AddSingleton(provider => KnownPlugins.Of(provider.GetRequiredService<InstalledPlugins>()));
             return services;
         }
 

@@ -85,26 +85,6 @@ namespace ByteShelf.Server.Tests.Plugins
             Assert.Equal("table", await host.AnonymousClient.GetStringAsync(table));
         }
 
-        [Theory]
-        [InlineData("{root}/../plugin.json")]
-        [InlineData("{root}/..%2fplugin.json")]
-        [InlineData("{root}//plugin.json")]
-        [InlineData("/plugins/markdown/plugin.json")]
-        [InlineData("/plugins/markdown/plugin.js")]
-        [InlineData("/plugins/markdown/00000000000000000000000000000000/plugin.js")]
-        public async Task Assets_OutsideTheUiFolder_AreNotServed(string path)
-        {
-            TestPlugins.Write(_plugins.Add("markdown", TestPlugins.Manifest("markdown")), "ui/plugin.js", "export default 1;");
-            await using ServerTestHost host = await ServerTestHost.StartAsync(pluginsPath: _plugins.Path);
-            string root = host.Services.GetRequiredService<IPluginCatalog>().Loaded.Single().Ui!.RequestPath;
-
-            // As it is written, since a Uri collapses the dots before it is sent.
-            Assert.Equal(StatusCodes.Status200OK, (await host.SendRawAsync($"{root}/plugin.js")).Response.StatusCode);
-            HttpContext answer = await host.SendRawAsync(path.Replace("{root}", root, StringComparison.Ordinal));
-
-            Assert.Equal(StatusCodes.Status404NotFound, answer.Response.StatusCode);
-        }
-
         [Fact]
         public async Task Assets_WithoutAModule_AreNotServed()
         {

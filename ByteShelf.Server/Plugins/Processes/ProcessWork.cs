@@ -1,5 +1,5 @@
 using ByteShelf.Server.Plugins.Models;
-using ByteShelf.Server.Plugins.Services;
+using EasyReasy.Plugins;
 
 namespace ByteShelf.Server.Plugins.Processes
 {

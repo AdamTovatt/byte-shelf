@@ -1,5 +1,6 @@
 using ByteShelf.Server.Plugins.Models;
 using ByteShelf.Server.Plugins.Processes;
+using EasyReasy.Plugins;
 
 namespace ByteShelf.Server.Plugins.Services
 {
@@ -14,10 +15,10 @@ namespace ByteShelf.Server.Plugins.Services
         /// <exception cref="PluginRefusedException">It cannot be loaded.</exception>
         public static PluginWorks Load(string folder)
         {
-            IServiceCollection services = Program.AddServerServices(Program.CreateBuilder([]).Services, ServerSettings.OnNoRoot()).Services;
-            PluginBuilder registered = PluginLoader.RegisterForProcess(PluginManifestReader.Read(folder), services);
+            IServiceCollection services = Program.AddServerServicesOnNoRoot().Services;
+            PluginRegistrations registered = ByteShelfPluginHost.CreateLoader().RegisterOnly(folder, services).Registrations;
             using ServiceProvider provider = services.BuildServiceProvider();
-            return PluginWorks.Of(provider.GetServices<ProcessWork>(), new PluginRegistrations(registered.Reader, registered.Maker));
+            return PluginWorks.Of(provider.GetServices<ProcessWork>(), registered);
         }
     }
 }
