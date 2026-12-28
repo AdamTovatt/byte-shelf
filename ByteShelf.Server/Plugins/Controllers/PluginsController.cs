@@ -2,6 +2,7 @@ using ByteShelf.Server.Access.Auth;
 using ByteShelf.Server.Plugins.Models;
 using ByteShelf.Server.Plugins.Services;
 using ByteShelfCommon;
+using EasyReasy.Plugins;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -35,7 +36,7 @@ namespace ByteShelf.Server.Plugins.Controllers
             return Ok(new PluginList
             {
                 Plugins = _catalog.Loaded.Select(plugin => ViewOf(plugin, isAdmin)).ToList(),
-                Skipped = isAdmin ? _catalog.Skipped : null,
+                Skipped = isAdmin ? _catalog.Skipped.Select(ViewOf).ToList() : null,
             });
         }
 
@@ -50,6 +51,18 @@ namespace ByteShelf.Server.Plugins.Controllers
                 StylesheetUrl = plugin.Ui?.StylesheetAddress,
                 ReaderProblem = isAdmin ? _problems.Of(plugin.Manifest.Id, PluginPart.Reader) : null,
                 MakerProblem = isAdmin ? _problems.Of(plugin.Manifest.Id, PluginPart.Maker) : null,
+            };
+        }
+
+        private static SkippedPluginView ViewOf(SkippedPlugin plugin)
+        {
+            return new SkippedPluginView
+            {
+                Folder = plugin.Folder,
+                Id = plugin.Id,
+                Name = plugin.Name,
+                Version = plugin.Version,
+                Reason = plugin.Reason,
             };
         }
     }
