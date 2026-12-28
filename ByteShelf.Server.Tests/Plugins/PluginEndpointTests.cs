@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using ByteShelf.Server.Metadata.Repositories;
 using ByteShelf.Server.Metadata.Services;
+using ByteShelf.Server.Plugins;
 using ByteShelf.Server.Plugins.Models;
 using ByteShelf.Server.Plugins.Processes;
 using ByteShelf.Server.Plugins.Services;
@@ -61,6 +63,23 @@ namespace ByteShelf.Server.Tests.Plugins
                 Assert.Single(others!.Plugins);
                 Assert.Null(others.Skipped);
             }
+        }
+
+        [Fact]
+        public async Task List_OfWhatWasSkipped_SaysWhatIsKnownOfItAndWhy()
+        {
+            string old = _plugins.Add("old", TestPlugins.Manifest("old", api: 0));
+            string unknown = _plugins.Add("unknown", null);
+            await using ServerTestHost host = await ServerTestHost.StartAsync(pluginsPath: _plugins.Path);
+
+            JsonNode list = JsonNode.Parse(await host.AdminClient.GetStringAsync("/api/plugins"))!;
+
+            JsonArray expected =
+            [
+                new JsonObject { ["folder"] = old, ["id"] = "old", ["name"] = "Test old", ["version"] = "1.2.3", ["reason"] = $"It is for plugin api 0, and this server's is {PluginApi.Version}." },
+                new JsonObject { ["folder"] = unknown, ["id"] = null, ["name"] = null, ["version"] = null, ["reason"] = "It has no plugin.json." },
+            ];
+            Assert.Equal(expected.ToJsonString(), list["skipped"]!.ToJsonString());
         }
 
         [Fact]

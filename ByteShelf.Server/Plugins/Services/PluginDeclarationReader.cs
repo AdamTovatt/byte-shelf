@@ -69,7 +69,7 @@ namespace ByteShelf.Server.Plugins.Services
                 : throw new PluginRefusedException($"The {property} of its field '{field}' must be true or false.");
         }
 
-        /// <summary>The text under <paramref name="property"/>; null when there is none, or it is blank or not text. As EasyReasy.Plugins, which keeps its own to itself, reads a name.</summary>
+        /// <summary>The text under <paramref name="property"/>; null when there is none, or it is blank or not text.</summary>
         private static string? Text(JsonElement json, string property)
         {
             return json.TryGetProperty(property, out JsonElement value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString())

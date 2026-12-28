@@ -6452,7 +6452,7 @@ export interface components {
         };
         PluginList: {
             plugins: components["schemas"]["PluginView"][];
-            skipped: components["schemas"]["SkippedPlugin"][] | null;
+            skipped: components["schemas"]["SkippedPluginView"][] | null;
         };
         PluginModule: {
             id: string;
@@ -6748,7 +6748,7 @@ export interface components {
         };
         /** @enum {string} */
         ShelfPermission: "read" | "addOnly" | "readWrite";
-        SkippedPlugin: {
+        SkippedPluginView: {
             folder: string;
             id: string | null;
             name: string | null;
