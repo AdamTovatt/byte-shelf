@@ -2,8 +2,9 @@ import { defineConfig } from 'vite';
 import plugin from '@vitejs/plugin-react';
 import svgr from 'vite-plugin-svgr';
 import { env } from 'process';
+import { sharedModules } from '@easyreasy/plugin-build';
+import { pluginHost } from './build/pluginHost.ts';
 import { shareLinkBypass } from './build/shareLinks.ts';
-import { sharedModules } from './build/sharedModules.ts';
 
 const target = env.ASPNETCORE_URLS
   ? env.ASPNETCORE_URLS.split(';')[0].replace('localhost', '127.0.0.1')
@@ -12,7 +13,7 @@ const target = env.ASPNETCORE_URLS
 const toServer = { target, secure: false };
 
 export default defineConfig({
-  plugins: [svgr(), plugin(), sharedModules()],
+  plugins: [svgr(), plugin(), sharedModules(pluginHost)],
   // Listens on localhost only; `npm run dev -- --host <address>` serves it elsewhere.
   server: {
     proxy: {

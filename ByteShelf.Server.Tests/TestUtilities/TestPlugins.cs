@@ -90,7 +90,7 @@ namespace ByteShelf.Server.Tests.TestUtilities
             return folder;
         }
 
-        /// <summary>Makes a plugin whose registration fails unless the service <paramref name="serviceName"/> is registered before it, and answers its folder.</summary>
+        /// <summary>Makes a plugin with a service that takes the service <paramref name="serviceName"/>, and whose registration fails when that is not registered before it, and answers its folder.</summary>
         public string AddServerPluginNeeding(string id, string serviceName)
         {
             string folder = AddServerPlugin(id);

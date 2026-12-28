@@ -1,9 +1,8 @@
-using ByteShelf.Server.Plugins.Models;
-using ByteShelf.Server.Plugins.Services;
 using ByteShelf.Server.Shared;
 using ByteShelf.Server.Shared.StaticFiles;
 using ByteShelf.Server.Version.Models;
 using ByteShelfCommon;
+using EasyReasy.Plugins;
 
 namespace ByteShelf.Server.Version.Services
 {
@@ -21,7 +20,7 @@ namespace ByteShelf.Server.Version.Services
 
         private readonly Lazy<string> _versionId;
 
-        public VersionService(IWebHostEnvironment environment, IPluginCatalog plugins)
+        public VersionService(IWebHostEnvironment environment, PluginCatalog plugins)
         {
             _versionId = new Lazy<string>(() => ComputeVersionId(environment.WebRootPath, plugins));
         }
@@ -36,7 +35,7 @@ namespace ByteShelf.Server.Version.Services
             return new ServerVersion { Version = Release, VersionId = _versionId.Value };
         }
 
-        private static string ComputeVersionId(string? webRootPath, IPluginCatalog plugins)
+        private static string ComputeVersionId(string? webRootPath, PluginCatalog plugins)
         {
             using ShortHash hash = new ShortHash();
             hash.Add(typeof(VersionService).Assembly.ManifestModule.ModuleVersionId.ToString("N"));
@@ -47,7 +46,7 @@ namespace ByteShelf.Server.Version.Services
                 hash.AddFile(indexPath);
             }
 
-            foreach (PluginUi ui in plugins.Loaded.Select(plugin => plugin.Ui).OfType<PluginUi>())
+            foreach (PluginUi ui in plugins.Uis)
             {
                 hash.Add(ui.PluginId);
                 hash.Add(ui.Hash);

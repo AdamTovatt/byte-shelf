@@ -33,7 +33,7 @@ namespace ByteShelf.Server.Shared.StaticFiles
         }
 
         /// <summary>Lets a browser keep a response for good: its address changes with its contents.</summary>
-        public static void ApplyImmutable(HttpResponse response)
+        private static void ApplyImmutable(HttpResponse response)
         {
             response.Headers["Cache-Control"] = "public, max-age=31536000, immutable";
         }

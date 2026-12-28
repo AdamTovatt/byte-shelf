@@ -34,6 +34,7 @@ using ByteShelf.Server.Version;
 using ByteShelfCommon;
 using EasyReasy.Auth;
 using EasyReasy.EnvironmentVariables;
+using EasyReasy.Plugins;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.OpenApi.Models;
 
@@ -53,7 +54,7 @@ namespace ByteShelf.Server
         {
             if (args.Contains(PluginCheckCommand.Flag))
             {
-                Environment.ExitCode = PluginCheckCommand.Run(args, Console.Out, Console.Error);
+                Environment.ExitCode = PluginCheckCommand.Run(args, ByteShelfPluginHost.CreateLoader(), AddServerServicesOnNoRoot, Console.Out, Console.Error);
                 return;
             }
 
@@ -235,6 +236,15 @@ namespace ByteShelf.Server
         }
 
         /// <summary>
+        /// <see cref="AddServerServices"/> for no instance, to load a plugin among them: they go by none of the server's
+        /// settings (<see cref="EnvironmentVariables"/>), so the environment they are made in does not matter.
+        /// </summary>
+        internal static IMvcBuilder AddServerServicesOnNoRoot()
+        {
+            return AddServerServices(CreateBuilder([]).Services, ServerSettings.OnNoRoot());
+        }
+
+        /// <summary>
         /// Migrates the root's database and builds the full application on it. Separate from
         /// <see cref="RunApplication"/> so the in-process HTTP tests build the same pipeline on a root
         /// and settings of their own; <paramref name="configureForTests"/> runs once every service is
@@ -247,7 +257,7 @@ namespace ByteShelf.Server
             DatabaseMigrator.RunMigrations(settings.Root.Database, startupLogger);
 
             IMvcBuilder mvc = AddServerServices(builder.Services, settings);
-            mvc.LoadPlugins(settings.PluginsPath, startupLogger);
+            PluginCatalog plugins = ByteShelfPluginHost.CreateLoader().LoadAll(settings.PluginsPath, mvc, startupLogger);
             configureForTests?.Invoke(builder);
 
             WebApplication app = builder.Build();
@@ -260,7 +270,7 @@ namespace ByteShelf.Server
             {
                 OnPrepareResponse = StaticFileCachePolicy.Apply,
             });
-            app.UsePluginAssets();
+            app.UsePluginAssets(plugins.Uis);
 
             if (app.Environment.IsDevelopment())
             {

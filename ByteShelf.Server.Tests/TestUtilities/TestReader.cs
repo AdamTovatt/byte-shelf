@@ -7,6 +7,7 @@ using ByteShelf.Server.Plugins.Processes;
 using ByteShelf.Server.Plugins.Services;
 using ByteShelf.Server.Storage.Models;
 using ByteShelfCommon;
+using EasyReasy.Plugins;
 
 namespace ByteShelf.Server.Tests.TestUtilities
 {
@@ -25,7 +26,7 @@ namespace ByteShelf.Server.Tests.TestUtilities
         public static LoadedPlugin Plugin(string id)
         {
             PluginDeclaration declaration = new PluginDeclaration(id, id, []);
-            return new LoadedPlugin(new PluginManifest(declaration, "1.0.0", null), null, Location, Registration(), null);
+            return new LoadedPlugin(new PluginManifest(new PluginIdentity(id, id, "1.0.0", Location), null, declaration), null, new PluginRegistrations(Registration(), null));
         }
 
         /// <summary>What its child process does.</summary>

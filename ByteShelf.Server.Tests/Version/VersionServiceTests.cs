@@ -1,11 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
-using ByteShelf.Server.Plugins.Models;
-using ByteShelf.Server.Plugins.Services;
 using ByteShelf.Server.Tests.TestUtilities;
 using ByteShelf.Server.Version.Models;
 using ByteShelf.Server.Version.Services;
 using ByteShelfCommon;
+using EasyReasy.Plugins;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -145,11 +144,11 @@ namespace ByteShelf.Server.Tests.Version
 
         private static PluginCatalog WithPluginUi(string hash, string id = "test")
         {
-            PluginManifest manifest = new PluginManifest(new PluginDeclaration(id, "Test"), "1.0.0", null);
-            return new PluginCatalog([new LoadedPlugin(manifest, new PluginUi(id, "/plugins/test/ui", hash, false), "/plugins/test", null, null)], []);
+            PluginManifest manifest = new PluginManifest(new PluginIdentity(id, "Test", "1.0.0", "/plugins/test"), null, new PluginDeclaration(id, "Test"));
+            return new PluginCatalog([new LoadedPlugin(manifest, new PluginUi(id, "/plugins/test/ui", hash, false), null)], []);
         }
 
-        private static VersionService ServiceOn(string? webRootPath, IPluginCatalog? plugins = null)
+        private static VersionService ServiceOn(string? webRootPath, PluginCatalog? plugins = null)
         {
             return new VersionService(Mock.Of<IWebHostEnvironment>(environment => environment.WebRootPath == webRootPath), plugins ?? PluginCatalog.Empty);
         }

@@ -1,6 +1,6 @@
 using System.Text.Json;
-using ByteShelf.Server.Plugins.Services;
 using ByteShelf.Server.Tests.TestUtilities;
+using EasyReasy.Plugins;
 
 namespace ByteShelf.Server.Tests.Plugins
 {

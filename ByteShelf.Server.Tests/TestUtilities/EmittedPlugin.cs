@@ -9,8 +9,6 @@ namespace ByteShelf.Server.Tests.TestUtilities
     /// <summary>A plugin's server assembly written by a test, for what a compiled one cannot be without failing to build or always failing to load.</summary>
     public sealed class EmittedPlugin
     {
-        private static readonly ConstructorInfo ObjectConstructor = typeof(object).GetConstructor(Type.EmptyTypes)!;
-
         private readonly ModuleBuilder _module;
 
         private EmittedPlugin(ModuleBuilder module)
@@ -46,14 +44,6 @@ namespace ByteShelf.Server.Tests.TestUtilities
             DefineEntry("Entry", plugin, builder).CreateType();
         }
 
-        /// <summary>An abstract class implementing the entry interface, which is no entry.</summary>
-        public void AddUnfinishedEntry()
-        {
-            TypeBuilder type = _module.DefineType("Unfinished", TypeAttributes.Public | TypeAttributes.Abstract, typeof(object), [typeof(IByteShelfPlugin)]);
-            type.DefineMethod(nameof(IByteShelfPlugin.Configure), MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Abstract, typeof(void), [typeof(IPluginBuilder)]);
-            type.CreateType();
-        }
-
         public void AddThrowingEntry(string message)
         {
             TypeBuilder type = DefineEntry("Throwing");
@@ -61,16 +51,6 @@ namespace ByteShelf.Server.Tests.TestUtilities
             body.Emit(OpCodes.Ldstr, message);
             body.Emit(OpCodes.Newobj, typeof(InvalidOperationException).GetConstructor([typeof(string)])!);
             body.Emit(OpCodes.Throw);
-            type.CreateType();
-        }
-
-        public void AddEntryMadeFromANumber()
-        {
-            TypeBuilder type = DefineEntry("FromANumber");
-            ILGenerator body = type.DefineConstructor(MethodAttributes.Public, CallingConventions.Standard, [typeof(int)]).GetILGenerator();
-            body.Emit(OpCodes.Ldarg_0);
-            body.Emit(OpCodes.Call, ObjectConstructor);
-            body.Emit(OpCodes.Ret);
             type.CreateType();
         }
 
@@ -95,33 +75,13 @@ namespace ByteShelf.Server.Tests.TestUtilities
             type.CreateType();
         }
 
-        /// <summary>An internal class deriving from one in an assembly that is nowhere.</summary>
-        public void AddInternalTypeWithAMissingBase()
-        {
-            PersistedAssemblyBuilder missing = new PersistedAssemblyBuilder(new AssemblyName("Missing"), typeof(object).Assembly);
-            TypeBuilder missingBase = missing.DefineDynamicModule("Missing").DefineType("MissingBase", TypeAttributes.Public);
-            missingBase.DefineDefaultConstructor(MethodAttributes.Public);
-            missingBase.CreateType();
-
-            TypeBuilder type = _module.DefineType("Derived", TypeAttributes.NotPublic, missingBase);
-            type.CreateType();
-        }
-
-        /// <summary>A controller with one action, on the route <paramref name="template"/>, or none when it is null.</summary>
-        public void AddController(string name, string? template, bool isApiController)
+        /// <summary>A controller with one action, on the route <paramref name="template"/>.</summary>
+        public void AddController(string name, string template)
         {
             TypeBuilder type = _module.DefineType(name, TypeAttributes.Public, typeof(ControllerBase));
-            if (isApiController)
-            {
-                type.SetCustomAttribute(new CustomAttributeBuilder(typeof(ApiControllerAttribute).GetConstructor(Type.EmptyTypes)!, []));
-            }
-
             MethodBuilder action = type.DefineMethod("Get", MethodAttributes.Public, typeof(void), Type.EmptyTypes);
             action.GetILGenerator().Emit(OpCodes.Ret);
-            if (template != null)
-            {
-                action.SetCustomAttribute(new CustomAttributeBuilder(typeof(HttpGetAttribute).GetConstructor([typeof(string)])!, [template]));
-            }
+            action.SetCustomAttribute(new CustomAttributeBuilder(typeof(HttpGetAttribute).GetConstructor([typeof(string)])!, [template]));
 
             type.CreateType();
         }

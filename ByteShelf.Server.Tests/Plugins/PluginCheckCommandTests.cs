@@ -1,6 +1,8 @@
+using ByteShelf.Server.Metadata.Repositories;
 using ByteShelf.Server.Plugins.Services;
 using ByteShelf.Server.Storage.Services;
 using ByteShelf.Server.Tests.TestUtilities;
+using EasyReasy.Plugins;
 
 namespace ByteShelf.Server.Tests.Plugins
 {
@@ -26,11 +28,13 @@ namespace ByteShelf.Server.Tests.Plugins
             Assert.Equal(TestPlugins.FailingReason, _errors.ToString().Trim());
         }
 
-        [Fact]
-        public void Run_APluginNeedingAServiceOfTheServers_IsZero()
+        /// <summary>As one that wraps it does: the check registers what the server does, and what its services need, such as the list of plugins.</summary>
+        [Theory]
+        [InlineData(typeof(IShelfService))]
+        [InlineData(typeof(IPluginFieldValueRepository))]
+        public void Run_APluginNeedingAServiceOfTheServers_IsZero(Type service)
         {
-            // As one that wraps it looks for it: the check registers what the server does.
-            Assert.Equal(0, Run(_plugins.AddServerPluginNeeding("wrapping", typeof(IShelfService).FullName!)));
+            Assert.Equal((0, string.Empty), (Run(_plugins.AddServerPluginNeeding("wrapping", service.FullName!)), _errors.ToString()));
         }
 
         [Fact]
@@ -70,7 +74,7 @@ namespace ByteShelf.Server.Tests.Plugins
             EmittedPlugin.Write(Path.Combine(folder, "Emitted.dll"), assembly =>
             {
                 assembly.AddEntry("Entry");
-                assembly.AddController("BrokenController", "{broken", isApiController: false);
+                assembly.AddController("BrokenController", "{broken");
             });
 
             Assert.Equal(1, Run(folder));
@@ -85,7 +89,7 @@ namespace ByteShelf.Server.Tests.Plugins
         [InlineData("--schema-only", "--check-plugin", "folder")]
         public void Run_WrongArguments_IsTwo(params string[] arguments)
         {
-            Assert.Equal(2, PluginCheckCommand.Run(arguments, _output, _errors));
+            Assert.Equal(2, Run(arguments));
         }
 
         public void Dispose()
@@ -97,7 +101,12 @@ namespace ByteShelf.Server.Tests.Plugins
 
         private int Run(string folder)
         {
-            return PluginCheckCommand.Run(["--check-plugin", folder], _output, _errors);
+            return Run(["--check-plugin", folder]);
+        }
+
+        private int Run(string[] arguments)
+        {
+            return PluginCheckCommand.Run(arguments, ByteShelfPluginHost.CreateLoader(), Program.AddServerServicesOnNoRoot, _output, _errors);
         }
     }
 }

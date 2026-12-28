@@ -9,20 +9,20 @@ namespace ByteShelf.Server.Plugins.Services
     {
         private readonly PluginProcesses _processes;
 
-        public LoadedPluginReaders(IPluginCatalog catalog, PluginProcesses processes)
+        public LoadedPluginReaders(PluginCatalog catalog, PluginProcesses processes)
         {
             _processes = processes;
             All = catalog.Loaded
-                .Where(plugin => plugin.Reader != null)
-                .Select(plugin => ReaderOf(plugin, plugin.Reader!))
+                .Where(plugin => plugin.Registrations?.Reader != null)
+                .Select(plugin => ReaderOf(plugin.Manifest, plugin.Registrations!.Reader!))
                 .ToList();
         }
 
         public IReadOnlyList<PluginReader> All { get; }
 
-        private PluginReader ReaderOf(LoadedPlugin plugin, PluginReaderRegistration registered)
+        private PluginReader ReaderOf(PluginManifest plugin, PluginReaderRegistration registered)
         {
-            PluginTarget target = new PluginTarget(plugin.Manifest.Id, plugin.Folder);
+            PluginTarget target = new PluginTarget(plugin.Id, plugin.Folder);
             return new PluginReader(target.Id, registered.Version, registered.MediaTypes, async (sha256, cancellationToken) =>
             {
                 using PluginTurns.Turn turn = _processes.Enter(target.Id, PluginReader.Lane, PluginPriority.Backlog);

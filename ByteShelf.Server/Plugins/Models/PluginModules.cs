@@ -1,3 +1,5 @@
+using EasyReasy.Plugins;
+
 namespace ByteShelf.Server.Plugins.Models
 {
     /// <summary>
@@ -8,14 +10,13 @@ namespace ByteShelf.Server.Plugins.Models
     {
         public required IReadOnlyList<PluginModule> Plugins { get; init; }
 
-        /// <summary>The parts in the web UI of <paramref name="loaded"/>, in their order, leaving out those with none.</summary>
-        public static PluginModules Of(IEnumerable<LoadedPlugin> loaded)
+        /// <summary>Where each of <paramref name="uis"/> is, in their order.</summary>
+        public static PluginModules Of(IEnumerable<PluginUi> uis)
         {
             return new PluginModules
             {
-                Plugins = loaded
-                    .Where(plugin => plugin.Ui != null)
-                    .Select(plugin => new PluginModule { Id = plugin.Manifest.Id, ModuleUrl = plugin.Ui!.ModuleAddress, StylesheetUrl = plugin.Ui.StylesheetAddress })
+                Plugins = uis
+                    .Select(ui => new PluginModule { Id = ui.PluginId, ModuleUrl = ui.ModuleAddress, StylesheetUrl = ui.StylesheetAddress })
                     .ToList(),
             };
         }

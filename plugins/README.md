@@ -2,7 +2,8 @@
 
 Each folder is one plugin, released with the server as `byteshelf-<id>.zip` and at its version. What a
 plugin is, and how the server and the web UI load it, is in
-[Plugins](../ByteShelf.Server/Plugins/Plugins.md). Nothing is published to build one elsewhere: any other
+[Plugins](../ByteShelf.Server/Plugins/Plugins.md). What one is built against here, the server's
+contract and the web UI, is not published: any other
 plugin is built from a checkout of this repository too, its web UI part as these are and its server
 assembly as `images`' is, against the two projects that one references.
 

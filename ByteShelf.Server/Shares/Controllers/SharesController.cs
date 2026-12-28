@@ -1,6 +1,5 @@
 using ByteShelf.Server.Derived.Controllers;
 using ByteShelf.Server.Plugins.Models;
-using ByteShelf.Server.Plugins.Services;
 using ByteShelf.Server.Shares.Models;
 using ByteShelf.Server.Shares.Services;
 using ByteShelf.Server.Storage.Controllers;
@@ -26,9 +25,9 @@ namespace ByteShelf.Server.Shares.Controllers
         internal const string Route = "api/shares/{code}";
 
         private readonly SharedEntries _sharedEntries;
-        private readonly IPluginCatalog _plugins;
+        private readonly PluginCatalog _plugins;
 
-        public SharesController(SharedEntries sharedEntries, IPluginCatalog plugins)
+        public SharesController(SharedEntries sharedEntries, PluginCatalog plugins)
         {
             _sharedEntries = sharedEntries;
             _plugins = plugins;
@@ -123,7 +122,7 @@ namespace ByteShelf.Server.Shares.Controllers
         public async Task<IActionResult> GetPlugins(string code)
         {
             await _sharedEntries.OpenPageAsync(code);
-            return Ok(PluginModules.Of(_plugins.Loaded));
+            return Ok(PluginModules.Of(_plugins.Uis));
         }
     }
 }

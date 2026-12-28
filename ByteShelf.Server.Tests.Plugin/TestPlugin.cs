@@ -12,7 +12,7 @@ namespace ByteShelf.Server.Tests.Plugin
     /// (TestPlugins.AddReadingServerPlugin), and for every line of <see cref="MakersFileName"/> <see cref="WordsMaker"/>
     /// of thumbnails so (TestPlugins.AddMakingServerPlugin), then throws if its folder holds <see cref="FailingFileName"/>
     /// (TestPlugins.AddFailingServerPlugin), or if <see cref="NeededFileName"/> in it names a service that
-    /// was not registered before it (TestPlugins.AddServerPluginNeeding).
+    /// was not registered before it; one that was, a service of its own takes (TestPlugins.AddServerPluginNeeding).
     /// </summary>
     public sealed class TestPlugin : IByteShelfPlugin
     {
@@ -33,9 +33,11 @@ namespace ByteShelf.Server.Tests.Plugin
 
             string folder = Path.GetDirectoryName(typeof(TestPlugin).Assembly.Location)!;
             string needed = Path.Combine(folder, NeededFileName);
-            if (File.Exists(needed) && !services.Any(descriptor => descriptor.ServiceType.FullName == File.ReadAllText(needed)))
+            if (File.Exists(needed))
             {
-                throw new InvalidOperationException($"There is no {File.ReadAllText(needed)}.");
+                ServiceDescriptor found = services.FirstOrDefault(descriptor => descriptor.ServiceType.FullName == File.ReadAllText(needed))
+                    ?? throw new InvalidOperationException($"There is no {File.ReadAllText(needed)}.");
+                services.AddScoped(typeof(Taking<>).MakeGenericType(found.ServiceType));
             }
 
             string readers = Path.Combine(folder, ReadersFileName);

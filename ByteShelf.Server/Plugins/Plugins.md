@@ -39,21 +39,27 @@ such as of another `kind`, refuses the plugin:
 | `searched` | `true` for a text that a search's free text matches; `false` when left out. |
 | `listed` | `true` for one listings carry; `false` when left out. |
 
-## Loading (`PluginDiscovery`, `PluginLoader`)
+## Loading (`ByteShelfPluginHost`)
+
+[EasyReasy.Plugins](https://github.com/AdamTovatt/easy-reasy/tree/master/EasyReasy.Plugins) finds, loads, checks and
+serves plugins. `ByteShelfPluginHost` is what it needs to know of this server: the contract and its version, what a
+`plugin.json` holds here beyond the package's own fields (`PluginDeclarationReader`), and what registering a plugin takes.
 
 `BYTESHELF_PLUGINS` names a folder; every folder directly under it, and every link, is taken for a
 plugin, so a link that leads nowhere is listed as skipped. Links are resolved once, at startup,
-since updaemon changes them under a running server; a change takes a restart. `IPluginCatalog` is
+since updaemon changes them under a running server; a change takes a restart. `PluginCatalog` is
 what was loaded and what was skipped, and does not change while the server runs.
 
 A problem with a plugin never stops the server: one that is malformed, for another `api`, whose
-assembly fails to load, whose registration throws or whose controllers cannot be built
-(`PluginEndpoints` builds every endpoint once, as the server does when it starts) is logged, skipped
-and listed for admins with the reason. A loaded plugin can stop it: services that break building the
-host and hosted services that throw are its full trust.
+assembly fails to load, whose registration throws, one of whose services takes something that is not
+registered, or whose controllers' routes would fail the server (every endpoint is built once, as the server
+does when it starts) is logged, skipped and listed for admins with the reason. The services are tried among
+the server's own without making any, so the server registers everything a plugin may take, `InstalledPlugins`
+too, before it loads any. What a controller takes is not looked at: one that takes something missing loads,
+and its requests fail. A loaded plugin can stop the server: hosted services that throw are its full trust.
 
-`--check-plugin <folder>` (`PluginCheckCommand`) loads one plugin as the server does, among the same
-registrations of the server's own (`Program.AddServerServices`), which are thrown away. The check
+`--check-plugin <folder>` loads one plugin as the server does, among the same
+registrations of the server's own (`Program.AddServerServicesOnNoRoot`), which are thrown away. The check
 and the server can still answer differently where the plugin's registration depends on the values in
 those, which are the defaults whatever the environment sets (the root, the secret, the public
 address, settings), on the email sender, which is the one that only logs, on what the machine
@@ -111,19 +117,18 @@ logged, admins see why on the Settings page, in each lane its runs take, until o
 (`makerProblem`), and what it would have made is not there when asked for. A second maker, a kind twice, or a type
 that is none refuses the plugin. It too keeps what it reads and makes nowhere else.
 
-Each plugin has an `AssemblyLoadContext` of its own (`PluginLoadContext`): its packages and native
+Each plugin has an `AssemblyLoadContext` of its own: its packages and native
 libraries come from its folder, so it may use another version of a package than the server does.
-`ByteShelf.Plugins`, `ByteShelfCommon` and the framework always come from the server
-(`HostAssemblies`), whatever the plugin brings, so the two agree on their types and rules. A plugin
-references the first two without copying them (`Private="false" ExcludeAssets="runtime"`) and sets
+`ByteShelf.Plugins`, `ByteShelfCommon` (`ByteShelfPluginHost.SharedAssemblies`) and the framework always
+come from the server, whatever the plugin brings, so the two agree on their types and rules. A plugin references the first two without copying them (`Private="false" ExcludeAssets="runtime"`) and sets
 `EnableDynamicLoading`, as `plugins/images/server` does.
 
-Its controllers answer under `/api/plugins/{id}/` whatever routes they declare
-(`PluginRouteProvider`), so none can take an address of the server's, and are left out of the
-OpenAPI document. Controllers are the only endpoints the contract has: one a plugin maps some other
-way, such as in middleware of its own, is its full trust. They are guarded by `[Authorize]`, which
-takes a signed-in user and no shelf key, are open to anyone without it, and refuse writes on a
-replica.
+Its controllers answer under `/api/plugins/{id}/` whatever routes they declare, so none can take an
+address of the server's, and are left out of the OpenAPI document; the names they give routes start with
+`plugins/{id}/`. Controllers are the only endpoints the contract has: one a plugin maps some
+other way, such as in middleware of its own, is its full trust. They are guarded by `[Authorize]`, which
+takes a signed-in user and no shelf key, are open to anyone without it (`ByteShelfPluginHost.AccessTo`), and
+refuse writes on a replica.
 
 ## The web UI part
 
@@ -144,7 +149,7 @@ stylesheet fails, whose default export is not made with `definePlugin`, or whose
 actions or folder types lack what each must have (`partsOf` in `lib/plugins/pluginDefinition.ts`), adds nothing to
 the page and leaves no styles in it; the others are not affected, nor is its own server part, and
 admins see the reason on the Settings page. `index.html`'s import map
-(`byteshelf.client/build/sharedModules.ts`) has the browser resolve the modules plugins share with
+(from `byteshelf.client/build/pluginHost.ts`) has the browser resolve the modules plugins share with
 the app, so there is one React and one of each context.
 
 A module's default export is `definePlugin({ viewers, fileActions, folderTypes })`, from `@byteshelf/plugin`:
