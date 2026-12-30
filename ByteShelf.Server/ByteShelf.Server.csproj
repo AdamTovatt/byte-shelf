@@ -2,16 +2,20 @@
 
   <PropertyGroup>
     <AssemblyName>ByteShelf.Server</AssemblyName>
-    <Version>4.1.2</Version>
+    <Version>4.2.0</Version>
     <!-- The GitHub release's notes (release-server.yml), above the list of pull requests it generates. -->
     <PackageReleaseNotes>
-**Upgrading**
+**Changed**
 
-- Migration v0023 runs when the server starts and indexes the columns that point at a directory. Upgrade a replica with its primary, as always.
+These are for plugins made elsewhere. The plugins released here are not affected.
+
+- A plugin with a service that cannot be made, because something it takes is not registered, is now skipped when the server starts and listed for admins with the reason; `--check-plugin` refuses it too.
+- A plugin that replaces, removes or reorders one of the server's services, or another plugin's, is now skipped when the server starts and listed for admins with the reason; `--check-plugin` refuses it too.
+- The names a plugin gives its routes now start with `plugins/{id}/`: one that looks a route up by name asks for `plugins/{id}/&lt;name&gt;`. The addresses are the same.
 
 **Fixed**
 
-- Purging trashed directories no longer scans every file and directory for each one deleted. A purge removes directories 500 to a transaction, so after a large trash was emptied each batch held the database's write lock for most of a minute, and other writes, on any shelf, failed with "database is locked" until the backlog was gone.
+- A plugin's hosted service that throws, or has not started within 30 seconds, no longer stops the server. The server and the rest of the plugin go on, and admins see why on the Settings page.
     </PackageReleaseNotes>
     <SpaRoot>..\byteshelf.client</SpaRoot>
     <SpaProxyLaunchCommand>npm run dev</SpaProxyLaunchCommand>
