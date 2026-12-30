@@ -82,11 +82,11 @@ It is written against `ByteShelf.Plugins`, which like `ByteShelfCommon` is MIT-l
 ([LICENSE](../../ByteShelf.Plugins/LICENSE)). It holds one public class implementing
 `IByteShelfPlugin`, which registers what it adds through an `IPluginBuilder`: its services, in a
 copy of the server's collection, taken over only once the plugin can be loaded, so one that fails
-leaves nothing registered and no controller behind. It may add to the collection, not change what is
-there: one that removes, moves or replaces a service, or adds another of a type that does not take
-several, as `IHostedService` does, is skipped. What a failed one leaves behind is what its registration
-did to an object already registered: `AddHttpClient<T>` keeps the names of typed clients in one, so a typed
-client needs a class name no other plugin's has, and a failed plugin's stays taken until the server
+leaves nothing registered and no controller behind. It may add services of types the server has none of, and
+more of a type that takes several, such as `IHostedService`. One that removes, moves or replaces a service that
+is there, or adds another of a type the server uses one of, is skipped. What a failed one leaves behind is what
+its registration did to an object already registered: `AddHttpClient<T>` keeps the names of typed clients in one,
+so a typed client needs a class name no other plugin's has, and a failed plugin's stays taken until the server
 restarts. A copy rather than an empty collection, because the framework's own registrations
 (`AddHttpClient`, `AddLogging`) add to what is already there, and a second set beside the server's
 breaks or resets it. There is no access to shelves or files in the contract, but for the reader's and
@@ -127,12 +127,14 @@ that is none refuses the plugin. It too keeps what it reads and makes nowhere el
 Each plugin has an `AssemblyLoadContext` of its own: its packages and native
 libraries come from its folder, so it may use another version of a package than the server does.
 `ByteShelf.Plugins`, `ByteShelfCommon` (`ByteShelfPluginHost.SharedAssemblies`) and the framework always
-come from the server, whatever the plugin brings, so the two agree on their types and rules. A plugin references the first two without copying them (`Private="false" ExcludeAssets="runtime"`) and sets
+come from the server, whatever the plugin brings, so the two agree on their types and rules. A plugin
+references the first two without copying them (`Private="false" ExcludeAssets="runtime"`) and sets
 `EnableDynamicLoading`, as `plugins/images/server` does.
 
 Its controllers answer under `/api/plugins/{id}/` whatever routes they declare, so none can take an
 address of the server's, and are left out of the OpenAPI document; the names they give routes start with
-`plugins/{id}/`. Controllers are the only endpoints the contract has: one a plugin maps some
+`plugins/{id}/`, so `CreatedAtRoute` and `Url.RouteUrl` ask for a plugin's route `list` as `plugins/{id}/list`.
+Controllers are the only endpoints the contract has: one a plugin maps some
 other way, such as in middleware of its own, is its full trust. They are guarded by `[Authorize]`, which
 takes a signed-in user and no shelf key, are open to anyone without it (`ByteShelfPluginHost.AccessTo`), and
 refuse writes on a replica.
@@ -156,7 +158,7 @@ stylesheet fails, whose default export is not made with `definePlugin`, or whose
 actions or folder types lack what each must have (`partsOf` in `lib/plugins/pluginDefinition.ts`), adds nothing to
 the page and leaves no styles in it; the others are not affected, nor is its own server part, and
 admins see the reason on the Settings page. `index.html`'s import map
-(from `byteshelf.client/build/pluginHost.ts`) has the browser resolve the modules plugins share with
+(from `byteshelf.client/build/pluginBuildHost.ts`) has the browser resolve the modules plugins share with
 the app, so there is one React and one of each context.
 
 A module's default export is `definePlugin({ viewers, fileActions, folderTypes })`, from `@byteshelf/plugin`:

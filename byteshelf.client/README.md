@@ -243,7 +243,7 @@ npm run codegen    # in a second terminal
 - **Plugins:** once signed in, or on a share page through the link's list, the app loads the server's plugins into the page
   (`lib/plugins/pluginHost.ts`, followed with `hooks/usePluginHost.ts`), each failing alone. What they
   import as `@byteshelf/plugin` is `src/plugin/index.ts`, and what their tests import as `@byteshelf/plugin/testing`
-  is `src/plugin/testing.ts`, which only tests resolve (`build/testPlugin.ts`). `build/pluginHost.ts`
+  is `src/plugin/testing.ts`, which only tests resolve (`build/testPlugin.ts`). `build/pluginBuildHost.ts`
   says what plugins share with the app and what their builds refuse, for
   [@easyreasy/plugin-build](https://github.com/AdamTovatt/easy-reasy/tree/master/EasyReasy.Plugins.Build). That
   package makes each shared module an entry of the build, named in `index.html`'s import map, and in the dev

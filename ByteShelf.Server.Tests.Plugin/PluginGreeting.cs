@@ -1,7 +1,6 @@
 namespace ByteShelf.Server.Tests.Plugin
 {
-    /// <summary>Which copies of two assemblies the plugin runs with.</summary>
-    /// <param name="OwnPackageVersion">The version of the package it brings itself.</param>
+    /// <summary>Whose copy of an assembly it shares with the server the plugin runs with.</summary>
     /// <param name="CommonLocation">Where <c>ByteShelfCommon</c> was loaded from.</param>
-    public sealed record PluginGreeting(string OwnPackageVersion, string CommonLocation);
+    public sealed record PluginGreeting(string CommonLocation);
 }

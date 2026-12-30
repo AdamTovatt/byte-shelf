@@ -1,7 +1,6 @@
 using System.Globalization;
 using ByteShelf.Plugins;
 using ByteShelfCommon;
-using EasyReasy.EnvironmentVariables;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ByteShelf.Server.Tests.Plugin
@@ -12,13 +11,16 @@ namespace ByteShelf.Server.Tests.Plugin
     /// (TestPlugins.AddReadingServerPlugin), and for every line of <see cref="MakersFileName"/> <see cref="WordsMaker"/>
     /// of thumbnails so (TestPlugins.AddMakingServerPlugin), then throws if its folder holds <see cref="FailingFileName"/>
     /// (TestPlugins.AddFailingServerPlugin), or if <see cref="NeededFileName"/> in it names a service that
-    /// was not registered before it; one that was, a service of its own takes (TestPlugins.AddServerPluginNeeding).
+    /// was not registered before it; one that was, a service of its own takes (TestPlugins.AddServerPluginNeeding). The service <see cref="ReplacedFileName"/> names it
+    /// registers itself (TestPlugins.AddServerPluginReplacing).
     /// </summary>
     public sealed class TestPlugin : IByteShelfPlugin
     {
         private const string FailingFileName = "fail-registration";
 
         private const string NeededFileName = "needed-service";
+
+        private const string ReplacedFileName = "replaced-service";
 
         private const string ReadersFileName = "readers";
 
@@ -27,9 +29,7 @@ namespace ByteShelf.Server.Tests.Plugin
         public void Configure(IPluginBuilder builder)
         {
             IServiceCollection services = builder.Services;
-            services.AddSingleton(new PluginGreeting(
-                typeof(VariableName).Assembly.GetName().Version!.ToString(),
-                typeof(ShelfPath).Assembly.Location));
+            services.AddSingleton(new PluginGreeting(typeof(ShelfPath).Assembly.Location));
 
             string folder = Path.GetDirectoryName(typeof(TestPlugin).Assembly.Location)!;
             string needed = Path.Combine(folder, NeededFileName);
@@ -38,6 +38,13 @@ namespace ByteShelf.Server.Tests.Plugin
                 ServiceDescriptor found = services.FirstOrDefault(descriptor => descriptor.ServiceType.FullName == File.ReadAllText(needed))
                     ?? throw new InvalidOperationException($"There is no {File.ReadAllText(needed)}.");
                 services.AddScoped(typeof(Taking<>).MakeGenericType(found.ServiceType));
+            }
+
+            string replaced = Path.Combine(folder, ReplacedFileName);
+            if (File.Exists(replaced))
+            {
+                Type service = services.First(descriptor => descriptor.ServiceType.FullName == File.ReadAllText(replaced)).ServiceType;
+                services.AddScoped(service, _ => throw new InvalidOperationException("Never made."));
             }
 
             string readers = Path.Combine(folder, ReadersFileName);

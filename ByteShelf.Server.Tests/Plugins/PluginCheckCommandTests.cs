@@ -28,20 +28,27 @@ namespace ByteShelf.Server.Tests.Plugins
             Assert.Equal(TestPlugins.FailingReason, _errors.ToString().Trim());
         }
 
-        /// <summary>As one that wraps it does: the check registers what the server does, and what its services need, such as the list of plugins.</summary>
+        /// <summary>One of its own services takes it: the check registers what the server does, and what its services need, such as the list of plugins.</summary>
         [Theory]
         [InlineData(typeof(IShelfService))]
         [InlineData(typeof(IPluginFieldValueRepository))]
         public void Run_APluginNeedingAServiceOfTheServers_IsZero(Type service)
         {
-            Assert.Equal((0, string.Empty), (Run(_plugins.AddServerPluginNeeding("wrapping", service.FullName!)), _errors.ToString()));
+            Assert.Equal((0, string.Empty), (Run(_plugins.AddServerPluginNeeding("needing", service.FullName!)), _errors.ToString()));
         }
 
         [Fact]
         public void Run_APluginNeedingAServiceThatIsNotThere_IsOneWithTheReason()
         {
-            Assert.Equal(1, Run(_plugins.AddServerPluginNeeding("wrapping", "Missing")));
+            Assert.Equal(1, Run(_plugins.AddServerPluginNeeding("needing", "Missing")));
             Assert.Equal("Registering its services failed: There is no Missing.", _errors.ToString().Trim());
+        }
+
+        [Fact]
+        public void Run_APluginReplacingAServiceOfTheServers_IsOneWithTheReason()
+        {
+            Assert.Equal(1, Run(_plugins.AddServerPluginReplacing("replacing", typeof(IShelfService).FullName!)));
+            Assert.StartsWith($"It registers {typeof(IShelfService).FullName}, which the server or a plugin loaded before it has already.", _errors.ToString(), StringComparison.Ordinal);
         }
 
         [Theory]

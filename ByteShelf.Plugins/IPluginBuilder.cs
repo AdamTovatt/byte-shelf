@@ -6,8 +6,9 @@ namespace ByteShelf.Plugins
     public interface IPluginBuilder
     {
         /// <summary>
-        /// The plugin's own copy of the server's services, to add its own to. A typed client
-        /// (<c>AddHttpClient&lt;T&gt;</c>) needs a class name no other plugin's has.
+        /// The plugin's own copy of the server's services, to add its own to. A plugin that removes, moves or replaces one
+        /// that is there is not loaded, nor is one that adds another of a type the server uses one of; several hosted services
+        /// or options are fine. A typed client (<c>AddHttpClient&lt;T&gt;</c>) needs a class name no other plugin's has.
         /// </summary>
         IServiceCollection Services { get; }
 
@@ -27,8 +28,8 @@ namespace ByteShelf.Plugins
 
         /// <summary>
         /// Adds what makes derived files for the plugin, one at most, made and run as a reader is
-        /// (<see cref="AddReader{TReader}"/>), in the same process. That one could not run is in the server's log
-        /// alone.
+        /// (<see cref="AddReader{TReader}"/>), in the same process. That one could not run is logged, and
+        /// admins see why.
         /// </summary>
         /// <param name="makes">What it makes, each kind once. Of two plugins making one kind from a type, one that names it exactly goes before one that names its family, then the first by id.</param>
         /// <exception cref="InvalidOperationException">The plugin has one already.</exception>

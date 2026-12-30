@@ -10,9 +10,10 @@ namespace ByteShelf.Plugins
     public interface IByteShelfPlugin
     {
         /// <summary>
-        /// Registers what the plugin adds. It counts only if this returns and the plugin's controllers can
-        /// be built, and a plugin that throws is not loaded. Controllers need no registering: every one in
-        /// the plugin's assembly answers under <c>/api/plugins/{id}/</c>.
+        /// Registers what the plugin adds. It counts only if this returns, all its services take is registered,
+        /// the server's own services are as they were and the plugin's controllers can be built: otherwise the plugin is not
+        /// loaded. Controllers need no registering: every one in the plugin's assembly answers under
+        /// <c>/api/plugins/{id}/</c>.
         /// </summary>
         void Configure(IPluginBuilder builder);
     }
