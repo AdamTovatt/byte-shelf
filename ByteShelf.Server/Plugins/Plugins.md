@@ -56,7 +56,12 @@ registered, or whose controllers' routes would fail the server (every endpoint i
 does when it starts) is logged, skipped and listed for admins with the reason. The services are tried among
 the server's own without making any, so the server registers everything a plugin may take, `InstalledPlugins`
 too, before it loads any. What a controller takes is not looked at: one that takes something missing loads,
-and its requests fail. A loaded plugin can stop the server: hosted services that throw are its full trust.
+and its requests fail.
+
+A hosted service of a loaded plugin's that throws as it starts or runs is logged and not started again, and one
+that has not started within 30 seconds is logged and no longer waited for: the server and the rest of the plugin
+go on. What else a loaded plugin does can stop the server, such as an `IStartupFilter` that throws: it is its
+full trust.
 
 `--check-plugin <folder>` loads one plugin as the server does, among the same
 registrations of the server's own (`Program.AddServerServicesOnNoRoot`), which are thrown away. The check
@@ -77,8 +82,10 @@ It is written against `ByteShelf.Plugins`, which like `ByteShelfCommon` is MIT-l
 ([LICENSE](../../ByteShelf.Plugins/LICENSE)). It holds one public class implementing
 `IByteShelfPlugin`, which registers what it adds through an `IPluginBuilder`: its services, in a
 copy of the server's collection, taken over only once the plugin can be loaded, so one that fails
-leaves nothing registered and no controller behind. The exception is what a registration does to an
-object already registered: `AddHttpClient<T>` keeps the names of typed clients in one, so a typed
+leaves nothing registered and no controller behind. It may add to the collection, not change what is
+there: one that removes, moves or replaces a service, or adds another of a type that does not take
+several, as `IHostedService` does, is skipped. What a failed one leaves behind is what its registration
+did to an object already registered: `AddHttpClient<T>` keeps the names of typed clients in one, so a typed
 client needs a class name no other plugin's has, and a failed plugin's stays taken until the server
 restarts. A copy rather than an empty collection, because the framework's own registrations
 (`AddHttpClient`, `AddLogging`) add to what is already there, and a second set beside the server's
