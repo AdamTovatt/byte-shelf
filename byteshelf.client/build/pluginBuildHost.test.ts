@@ -2,8 +2,9 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import ts from 'typescript';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { pluginHost } from './pluginHost';
+import { build, type Rollup } from 'vite';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pluginBuildHost } from './pluginBuildHost';
 
 /** How long a test that builds may take: builds are slow on a busy machine. */
 const BUILD_MS = 120_000;
@@ -13,15 +14,34 @@ const SHARED = ['react', 'react/jsx-runtime', 'react-dom', '@tanstack/react-quer
 
 describe('the modules plugins share with the app', () => {
   it('are those plugins are promised', () => {
-    expect(pluginHost.shared.map(({ name }) => name)).toEqual(SHARED);
+    expect(pluginBuildHost.shared.map(({ name }) => name)).toEqual(SHARED);
   });
 
   it('each have their types in what a plugin\'s tsconfig extends', () => {
     const { config } = ts.readConfigFile(resolve('../plugins/tsconfig.base.json'), (path) => readFileSync(path, 'utf8')) as { config: { compilerOptions: { paths: Record<string, string[]> } } };
     const patterns = Object.keys(config.compilerOptions.paths).map((pattern) => new RegExp(`^${pattern.replace('*', '.+')}$`));
 
-    expect(pluginHost.shared.map(({ name }) => name).filter((name) => !patterns.some((pattern) => pattern.test(name)))).toEqual([]);
+    expect(pluginBuildHost.shared.map(({ name }) => name).filter((name) => !patterns.some((pattern) => pattern.test(name)))).toEqual([]);
   });
+
+  it('each export what they do elsewhere, where the app\'s import map says', async () => {
+    // As a release is: Vitest's own is `test`.
+    vi.stubEnv('NODE_ENV', 'production');
+    const { output } = await build({ configFile: resolve('vite.config.ts'), logLevel: 'silent', build: { write: false } }).finally(() => vi.unstubAllEnvs()) as Rollup.RollupOutput;
+
+    const page = String((output.find((each) => each.fileName === 'index.html') as Rollup.OutputAsset).source);
+    const { imports } = JSON.parse(/<script type="importmap">([^<]+)<\/script>/.exec(page)![1]) as { imports: Record<string, string> };
+    const exported = Object.entries(imports).map(([name, address]) => [name, (output.find((each) => `/${each.fileName}` === address) as Rollup.OutputChunk).exports]);
+
+    expect(Object.fromEntries(exported)).toEqual({
+      'react': expect.arrayContaining(['default', 'useState', 'createContext', 'lazy']),
+      'react/jsx-runtime': expect.arrayContaining(['jsx', 'jsxs', 'Fragment']),
+      'react-dom': expect.arrayContaining(['default', 'createPortal', 'flushSync']),
+      '@tanstack/react-query': expect.arrayContaining(['useQuery', 'useQueryClient', 'QueryClient']),
+      'react-router-dom': expect.arrayContaining(['useNavigate', 'Link']),
+      '@byteshelf/plugin': expect.arrayContaining(['definePlugin', 'Card']),
+    });
+  }, BUILD_MS);
 });
 
 describe('a plugin built against the app', () => {
@@ -102,10 +122,10 @@ describe('a plugin built against the app', () => {
 
 describe('a plugin released beside the server', () => {
   it.each(['linux-x64', 'images-linux-arm64', 'win', 'images-linux', 'linux-x64-fonts'])('is refused as %s, which reads as a server\'s zip', (id) => {
-    expect(() => pluginHost.checks!({ id, version: '1.0.0' })).toThrow(`The plugin ${id} would be released under a name that reads as a server's zip.`);
+    expect(() => pluginBuildHost.checks!({ id, version: '1.0.0' })).toThrow(`The plugin ${id} would be released under a name that reads as a server's zip.`);
   });
 
   it.each(['windows', 'linuxfonts'])('may be called %s', (id) => {
-    expect(pluginHost.checks!({ id, version: '1.0.0' })).toEqual([]);
+    expect(pluginBuildHost.checks!({ id, version: '1.0.0' })).toEqual([]);
   });
 });

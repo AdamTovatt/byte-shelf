@@ -98,6 +98,14 @@ namespace ByteShelf.Server.Tests.TestUtilities
             return folder;
         }
 
+        /// <summary>A plugin that registers a service of its own under the full name of one of the server's.</summary>
+        public string AddServerPluginReplacing(string id, string serviceName)
+        {
+            string folder = AddServerPlugin(id);
+            Write(folder, "replaced-service", serviceName);
+            return folder;
+        }
+
         /// <summary>Writes a file of the plugin in <paramref name="folder"/>, making the folders on its way.</summary>
         public static void Write(string folder, string relativePath, string contents)
         {

@@ -5,10 +5,10 @@ import { uiPreset } from '../src/ui/tailwind/preset.js';
 import appStyles from '../tailwind.config.js';
 
 /** This app as plugins are built against it: what they share with it, the styles they get, and what their builds refuse. */
-export const pluginHost = definePluginHost({
+export const pluginBuildHost = definePluginHost({
   name: 'byteshelf',
   root: resolve(import.meta.dirname, '..'),
-  // plugins/tsconfig.base.json gives each its types.
+  // Part of what a plugin's `api` promises: raise it when one goes. plugins/tsconfig.base.json gives each its types.
   shared: [
     { name: 'react', isCommonJs: true },
     { name: 'react/jsx-runtime', isCommonJs: true },
