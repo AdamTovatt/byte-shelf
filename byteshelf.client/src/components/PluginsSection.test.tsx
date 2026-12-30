@@ -119,6 +119,22 @@ describe('the plugins in settings', () => {
     );
   });
 
+  it('says why each of a plugin\'s background services does not run, two that say the same too', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const sync = 'Its background service Sync could not be started: No connection.';
+    const plugins = [
+      pluginView('failing', { version: '1.0.0', hostedServiceProblems: [sync, sync, 'Its background service Mail stopped: Refused.'] }),
+      pluginView('healthy', { version: '1.0.0', hostedServiceProblems: [] }),
+    ];
+
+    await show(() => json({ plugins, skipped: [] }));
+
+    await shows('healthy');
+    expect(document.body.textContent).toBe('Pluginsfailing' + 'Version 1.0.0' + sync + sync + 'Its background service Mail stopped: Refused.' + 'healthy' + 'Version 1.0.0');
+    // React's, of two with one key, which it may drop.
+    expect(logged.mock.calls.filter(([message]) => String(message).includes('same key'))).toEqual([]);
+  });
+
   it('says why when they cannot be loaded', async () => {
     await show(() => json({ message: 'The server is busy.' }, 503));
 

@@ -264,9 +264,9 @@ beforehand whether this server would load the plugin in a folder: exit code 0 if
 with the reason, 2 for wrong arguments. It starts nothing, needs no root and goes by none of the
 settings above. What it cannot tell is in
 [Plugins](ByteShelf.Server/Plugins/Plugins.md#loading-byteshelfpluginhost): above all, whether
-the plugin works once running. One whose background work fails goes on without it, and the server's log
-says why; other failures of a plugin's can still stop the server, as it starts or later. One whose reader of
-files' contents cannot run reads nothing until it can, which every pass tries anew, and the Settings page says
+the plugin works once running. One whose background work fails goes on without it, and the Settings page says
+why; other failures of a plugin's can still stop the server, as it starts or later. One whose reader of files'
+contents cannot run reads nothing until it can, which every pass tries anew, and the Settings page says
 why, as it does of what keeps its maker of thumbnails and the like from running. Contents either fails on are in
 the server's log alone.
 

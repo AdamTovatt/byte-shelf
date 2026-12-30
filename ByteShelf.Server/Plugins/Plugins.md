@@ -48,7 +48,8 @@ serves plugins. `ByteShelfPluginHost` is what it needs to know of this server: t
 `BYTESHELF_PLUGINS` names a folder; every folder directly under it, and every link, is taken for a
 plugin, so a link that leads nowhere is listed as skipped. Links are resolved once, at startup,
 since updaemon changes them under a running server; a change takes a restart. `PluginCatalog` is
-what was loaded and what was skipped, and does not change while the server runs.
+what was loaded and what was skipped, which does not change while the server runs, and what is wrong with the
+loaded plugins' hosted services, which does.
 
 A problem with a plugin never stops the server: one that is malformed, for another `api`, whose
 assembly fails to load, whose registration throws, one of whose services takes something that is not
@@ -60,8 +61,8 @@ and its requests fail.
 
 A hosted service of a loaded plugin's that throws as it starts or runs is logged and not started again, and one
 that has not started within 30 seconds is logged and no longer waited for: the server and the rest of the plugin
-go on. What else a loaded plugin does can stop the server, such as an `IStartupFilter` that throws: it is its
-full trust.
+go on, and admins see why on the Settings page. What else a loaded plugin does can stop the server, such as an
+`IStartupFilter` that throws: it is its full trust.
 
 `--check-plugin <folder>` loads one plugin as the server does, among the same
 registrations of the server's own (`Program.AddServerServicesOnNoRoot`), which are thrown away. The check
@@ -144,8 +145,8 @@ refuse writes on a replica.
 `GET /api/plugins` lists the loaded plugins with the addresses of their module and stylesheet, for
 any signed-in user or shelf key, and for an admin those skipped and why a plugin's reader could not run
 when it last had something to read (`readerProblem`), and its maker when it last had something to make
-(`makerProblem`). The `ui` folder, and nothing else
-of the plugin, is served at `/plugins/{id}/{hash}/...` (`UsePluginAssets`), to anyone, as a browser
+(`makerProblem`), and why its hosted services do not run (`hostedServiceProblems`). The `ui` folder, and
+nothing else of the plugin, is served at `/plugins/{id}/{hash}/...` (`UsePluginAssets`), to anyone, as a browser
 loads modules without the session's token. The hash is of every file in the folder, so each may be
 cached for good, and is in the deploy id ([Version](../Version/Version.md)), so open tabs are told
 of a new version. It is taken once, at startup, so a plugin's folder must not change under a running

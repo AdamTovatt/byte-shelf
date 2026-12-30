@@ -355,6 +355,22 @@ namespace ByteShelf.Server.Tests.Plugins
         }
 
         [Fact]
+        public async Task List_ForAdminsAlone_SaysWhyAHostedServiceDoesNotRun()
+        {
+            _plugins.AddServerPluginWithAFailingHostedService("failing");
+            _plugins.AddServerPlugin("healthy");
+            await using ServerTestHost host = await ServerTestHost.StartAsync(pluginsPath: _plugins.Path);
+
+            PluginList? admins = await host.AdminClient.GetFromJsonAsync<PluginList>("/api/plugins");
+            Assert.Equal(["failing", "healthy"], admins!.Plugins.Select(plugin => plugin.Id));
+            Assert.Equal(["Its background service FailingHostedService could not be started: It was told to fail."], admins.Plugins[0].HostedServiceProblems!);
+            Assert.Empty(admins.Plugins[1].HostedServiceProblems!);
+
+            PluginList? members = await host.MemberClient.GetFromJsonAsync<PluginList>("/api/plugins");
+            Assert.All(members!.Plugins, plugin => Assert.Null(plugin.HostedServiceProblems));
+        }
+
+        [Fact]
         public async Task AMaker_OfALoadedPlugin_MakesTheTypesItTakesAtItsVersion()
         {
             _plugins.AddMakingServerPlugin("making", "3 text/plain");

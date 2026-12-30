@@ -23,7 +23,7 @@ namespace ByteShelf.Server.Plugins.Controllers
 
         /// <summary>
         /// The plugins this server loaded, for any signed-in user or shelf key, and for an admin those it
-        /// skipped and why, and why one's reader or maker could not run. Not public, as the release is not: the version
+        /// skipped and why, and why one's reader, maker or hosted services could not run. Not public, as the release is not: the version
         /// of a plugin released with the server is the server's.
         /// </summary>
         [HttpGet]
@@ -51,6 +51,7 @@ namespace ByteShelf.Server.Plugins.Controllers
                 StylesheetUrl = plugin.Ui?.StylesheetAddress,
                 ReaderProblem = isAdmin ? _problems.Of(plugin.Manifest.Id, PluginPart.Reader) : null,
                 MakerProblem = isAdmin ? _problems.Of(plugin.Manifest.Id, PluginPart.Maker) : null,
+                HostedServiceProblems = isAdmin ? _catalog.ProblemsOf(plugin.Manifest.Id).Select(problem => $"Its background service {problem}").ToList() : null,
             };
         }
 

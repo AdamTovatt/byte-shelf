@@ -6,24 +6,27 @@ using Microsoft.Extensions.DependencyInjection;
 namespace ByteShelf.Server.Tests.Plugin
 {
     /// <summary>
-    /// Registers <see cref="PluginGreeting"/> and, for every line of <see cref="ReadersFileName"/> in its folder,
-    /// <see cref="WordsReader"/> of the version and for the media types it names
-    /// (TestPlugins.AddReadingServerPlugin), and for every line of <see cref="MakersFileName"/> <see cref="WordsMaker"/>
-    /// of thumbnails so (TestPlugins.AddMakingServerPlugin), then throws if its folder holds <see cref="FailingFileName"/>
-    /// (TestPlugins.AddFailingServerPlugin), or if <see cref="NeededFileName"/> in it names a service that
-    /// was not registered before it; one that was, a service of its own takes (TestPlugins.AddServerPluginNeeding). The service <see cref="ReplacedFileName"/> names it
-    /// registers itself (TestPlugins.AddServerPluginReplacing).
+    /// Registers <see cref="PluginGreeting"/>, an HTTP client and its controllers. Files in its folder have it do more, or fail:
+    /// <c>TestPlugins</c>, in the tests, writes them.
     /// </summary>
     public sealed class TestPlugin : IByteShelfPlugin
     {
+        /// <summary>There, the registration throws at its end (<c>AddFailingServerPlugin</c>).</summary>
         private const string FailingFileName = "fail-registration";
 
+        /// <summary>There, it adds <see cref="FailingHostedService"/> (<c>AddServerPluginWithAFailingHostedService</c>).</summary>
+        private const string FailingHostedServiceFileName = "fail-hosted-service";
+
+        /// <summary>Names a service that a service of its own takes; the registration throws when that is not registered before it (<c>AddServerPluginNeeding</c>).</summary>
         private const string NeededFileName = "needed-service";
 
+        /// <summary>Names a service of the server's that it registers one of its own as (<c>AddServerPluginReplacing</c>).</summary>
         private const string ReplacedFileName = "replaced-service";
 
+        /// <summary>A line for each <see cref="WordsReader"/> it adds: the version and the media types (<c>AddReadingServerPlugin</c>).</summary>
         private const string ReadersFileName = "readers";
 
+        /// <summary>A line for each <see cref="WordsMaker"/> of thumbnails it adds: the version and the media types (<c>AddMakingServerPlugin</c>).</summary>
         private const string MakersFileName = "makers";
 
         public void Configure(IPluginBuilder builder)
@@ -45,6 +48,11 @@ namespace ByteShelf.Server.Tests.Plugin
             {
                 Type service = services.First(descriptor => descriptor.ServiceType.FullName == File.ReadAllText(replaced)).ServiceType;
                 services.AddScoped(service, _ => throw new InvalidOperationException("Never made."));
+            }
+
+            if (File.Exists(Path.Combine(folder, FailingHostedServiceFileName)))
+            {
+                services.AddHostedService<FailingHostedService>();
             }
 
             string readers = Path.Combine(folder, ReadersFileName);

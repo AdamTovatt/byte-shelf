@@ -23,7 +23,7 @@ export function PluginsSection() {
               key={plugin.id}
               name={plugin.name}
               details={`Version ${plugin.version}`}
-              problems={[failures.has(plugin.id) && `Its part in the web UI failed: ${failures.get(plugin.id)}`, plugin.readerProblem, plugin.makerProblem]}
+              problems={[failures.has(plugin.id) && `Its part in the web UI failed: ${failures.get(plugin.id)}`, plugin.readerProblem, plugin.makerProblem, ...plugin.hostedServiceProblems ?? []]}
             />
           ))}
           {skipped.map((plugin) => (
@@ -45,7 +45,7 @@ function PluginRow({ name, details, problems }: { name: string; details: string;
     <div className="px-4 py-3">
       <div className="truncate text-body-md text-fg">{name}</div>
       <div className="truncate text-body-sm text-muted">{details}</div>
-      {problems.map((problem) => problem && <div key={problem} className="text-body-sm text-danger-11 [overflow-wrap:anywhere]">{problem}</div>)}
+      {problems.map((problem, index) => problem && <div key={index} className="text-body-sm text-danger-11 [overflow-wrap:anywhere]">{problem}</div>)}
     </div>
   );
 }
