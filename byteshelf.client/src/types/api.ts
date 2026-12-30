@@ -6470,6 +6470,7 @@ export interface components {
             stylesheetUrl: string | null;
             readerProblem: string | null;
             makerProblem: string | null;
+            hostedServiceProblems: string[] | null;
         };
         PromoteResponse: {
             primaryTold: boolean;

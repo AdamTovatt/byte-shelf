@@ -106,6 +106,14 @@ namespace ByteShelf.Server.Tests.TestUtilities
             return folder;
         }
 
+        /// <summary>A plugin that loads and whose hosted service, <c>FailingHostedService</c>, throws as the server starts it.</summary>
+        public string AddServerPluginWithAFailingHostedService(string id)
+        {
+            string folder = AddServerPlugin(id);
+            Write(folder, "fail-hosted-service", string.Empty);
+            return folder;
+        }
+
         /// <summary>Writes a file of the plugin in <paramref name="folder"/>, making the folders on its way.</summary>
         public static void Write(string folder, string relativePath, string contents)
         {
